@@ -17,7 +17,7 @@ jobs:
   # The checks every repository of the suite runs, held once in EH3D-DOCS as a reusable workflow; the reference is a full
   # commit, so a change there reaches this repository only when this line is moved.
   validate:
-    uses: JuanenRac/EH3D-DOCS/.github/workflows/validate.yml@b585ca2866e28b53d4ad12e011fbbc2a044804f8
+    uses: JuanenRac/EH3D-DOCS/.github/workflows/validate.yml@fedeabfd5ef9d242b26513bd5656bd10f42c0ca5
     with:
       python-version: "3.12"
       check-pictures: true
