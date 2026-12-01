@@ -138,6 +138,10 @@ impl<C: Controller> Controller for FaultyController<C> {
         r
     }
 
+    fn machine_trusted(&self) -> [bool; AXES] {
+        self.inner.machine_trusted()
+    }
+
     fn set_travel(&mut self, travel: [(f64, f64); AXES]) -> bool {
         self.inner.set_travel(travel)
     }
