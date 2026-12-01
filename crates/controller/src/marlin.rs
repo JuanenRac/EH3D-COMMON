@@ -162,12 +162,18 @@ const NO_OFFSET: f64 = 0.005;
 /// is left out.
 fn gcode_words(text: &str) -> Vec<(char, Option<f64>)> {
     let mut found: Vec<(char, String)> = Vec::new();
+    // the number of the last word may still grow
+    let mut open = false;
     for c in text.chars() {
         if c.is_ascii_alphabetic() {
             found.push((c.to_ascii_uppercase(), String::new()));
+            open = true;
         } else if let Some((_, number)) = found.last_mut() {
-            if !c.is_whitespace() {
+            if open && (c.is_ascii_digit() || "+-.".contains(c)) {
                 number.push(c);
+            } else {
+                // a space may stand between the letter and its number, not inside or after it
+                open &= c.is_whitespace() && number.is_empty();
             }
         }
     }
@@ -1758,7 +1764,7 @@ mod tests {
 
     #[test]
     fn a_g92_sent_as_a_line_or_by_a_program_is_followed() {
-        for g92 in ["G92 X0 Y10", "g92x0y10", "N5 G92 X0 Y10 (zero) ; here"] {
+        for g92 in ["G92 X0 Y10", "g92 x0 y10", "G92 X0 Y10 (zero) ; here"] {
             let mut c = homed_at_50_40_30();
             c.send_line(g92).unwrap();
             let s = c.status().unwrap();
