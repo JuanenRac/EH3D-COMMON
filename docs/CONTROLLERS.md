@@ -82,6 +82,26 @@ What it does not have: TLS (Moonraker listens on plain HTTP on a trusted network
 * **Units of a GRBL jog and report:** a jog says `G21` itself. A controller set to report in inches (`$13=1`) is read in mm once that setting has been seen: in `max_travel`, in the answer to `$$` or in a line the program sends.
 * **Units of a Marlin jog:** Marlin has no jog of its own, so after a `G20` sent through the controller the jog is made between `G21` and `G20`.
 
+## When the machine position can be believed
+
+`Controller::machine_trusted()` answers, for each axis, whether `Status::machine_mm` can be believed. The default is `true`: the machine reports its own position (the answer says nothing about a homing). A program that protects something by the machine position (jog limits, a tool sensor, a fixed place of the table) asks first, and a wrapper around a controller passes the method on.
+
+Marlin reports the position only in the coordinates in force (`M114`), so `MarlinController` follows the offset. An axis is trusted once it was homed through the controller and everything since could be followed.
+
+| What happens | What the controller does |
+|---|---|
+| `G92`, `G92.1`, `G53` to `G59.3` on a line of their own, `G10 L`, `M206`, `M428`, `M501`, `M502` | asks for the position before and after; stays trusted. The line is not sent when the first question is not answered |
+| `G92` with `E` only | nothing: no axis of the machine |
+| `G28` | the home is a fixed place, so the position after it gives the offset, whether the board kept it or not (the place of the home is learned at the first homing with no offset) |
+| `G92` before the first homing, then `G28` | that axis stays untrusted until the board restarts |
+| `G28 O` | proves nothing; with an offset in force the axis is no longer trusted |
+| `M410` (also `Stop`, `JogStop` and a move that got no answer), `M112`, a halt, `M18`, `M84`, `M92` | the place is lost: home again |
+| `M24`, `M32`, `M810` to `M819`, a lost answer to a change of the offset | the offset is not known: home again |
+| a broken link | both: home again |
+| the greeting of a restart | offsets zero, nothing trusted: home again |
+
+A new controller (so also a new connection) trusts nothing until the homing. It cannot see an offset that an earlier session left in a board that did not restart, if the homing of that board keeps it: restart the board when in doubt. Not followed: the offsets of the hotends of a tool change, the bed levelling, and orders that reach the board by another way. All of this was tried against `MarlinDevice` only.
+
 ## Safe when a controller goes silent
 
 The controllers of this crate stop what moves when the answers stop coming, and they do not send the order again.

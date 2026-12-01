@@ -7,6 +7,17 @@
 //! for again (`Resend: 12`); with the numbering off, which is how Marlin is usually driven, a spoiled line is executed as it arrived, so the
 //! numbering is a choice of the program that drives it (`with_numbering`). The emergency stop is `M112`; a halted Marlin refuses everything but
 //! `M999`. Nothing here has run on a real Marlin: the evidence is the simulator.
+//!
+//! **The machine position.** `M114` reports the position in the coordinates in force and Marlin does not say how far they are from the
+//! machine, so the controller follows it: around every line that changes them without moving (`G92` and `G92.1`, `G53` to `G59.3` on a line of
+//! their own, `G10 L`, `M206`, `M428`, `M501`, `M502`) it asks for the position before and after. [`Controller::machine_trusted`] is `true`
+//! for an axis only when it was homed through this controller and everything that happened since could be followed. A new controller trusts
+//! nothing until the homing. The place of the home that the first clean homing shows is what lets a later homing recover an offset that
+//! could not be known. What is lost, and why: an offset set before the first homing, after that homing (whether Marlin keeps it is not
+//! documented; a restart of the board recovers); the place after a quick stop, an emergency stop, a halt, disabled motors (`M18`, `M84`),
+//! `M92` or a broken link (home again); the offset after a lost answer, a file of the card (`M24`, `M32`) or a stored macro (`M810` to
+//! `M819`) (home again); and everything after a restart. Not followed: the offsets of the hotends of a tool change, the bed levelling, and
+//! what a person or another program tells the board by another way.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -141,6 +152,113 @@ enum Reply {
     Resend(u32),
 }
 
+/// The axes that Marlin has here (X, Y and Z).
+const MARLIN_AXES: usize = 3;
+
+/// An offset smaller than this (mm) is none: `M114` says hundredths.
+const NO_OFFSET: f64 = 0.005;
+
+/// The words of a line, upper case: the letter and its number, when it has one (`G92X0 y` is `G` 92, `X` 0 and `Y`). A leading line number
+/// is left out.
+fn gcode_words(text: &str) -> Vec<(char, Option<f64>)> {
+    let mut found: Vec<(char, String)> = Vec::new();
+    for c in text.chars() {
+        if c.is_ascii_alphabetic() {
+            found.push((c.to_ascii_uppercase(), String::new()));
+        } else if let Some((_, number)) = found.last_mut() {
+            if !c.is_whitespace() {
+                number.push(c);
+            }
+        }
+    }
+    let mut words: Vec<(char, Option<f64>)> = found
+        .into_iter()
+        .map(|(letter, number)| (letter, number.parse::<f64>().ok()))
+        .collect();
+    if matches!(words.first(), Some(('N', Some(_)))) {
+        words.remove(0);
+    }
+    words
+}
+
+/// What a line does to what the controller knows about the position.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Effect {
+    /// Nothing that has to be followed.
+    None,
+    /// The coordinates change and the machine does not move: the position before and after tells by how much.
+    Offset,
+    /// A homing of these axes; `skippable` when Marlin may leave out an axis it trusts (`G28 O`).
+    Home {
+        axes: [bool; MARLIN_AXES],
+        skippable: bool,
+    },
+    /// These axes are no longer where the controller thinks (stopped short, disabled, rescaled).
+    Lose([bool; MARLIN_AXES]),
+    /// The coordinates may change in a way that cannot be measured.
+    Unknown,
+}
+
+/// The axes a line names; all of them when it names none.
+fn named_axes(words: &[(char, Option<f64>)]) -> [bool; MARLIN_AXES] {
+    let named = ['X', 'Y', 'Z'].map(|a| words.iter().any(|(l, _)| *l == a));
+    if named == [false; MARLIN_AXES] {
+        [true; MARLIN_AXES]
+    } else {
+        named
+    }
+}
+
+/// Reads a line (without comments) for what it does to the position. Marlin takes one command per line (`G53` in front of a move apart).
+fn effect(text: &str) -> Effect {
+    let words = gcode_words(text);
+    let Some(&(letter, Some(code))) = words.first() else {
+        return Effect::None;
+    };
+    let rest = &words[1..];
+    let has = |letters: &str| rest.iter().any(|(l, _)| letters.contains(*l));
+    let changes = |c: f64| (92.0..93.0).contains(&c) || (54.0..60.0).contains(&c);
+    match letter {
+        'G' if (92.0..93.0).contains(&code) => {
+            // `G92 E0`, the commonest line of a print, touches no axis of the machine
+            if has("XYZ") || code != 92.0 || rest.is_empty() {
+                Effect::Offset
+            } else {
+                Effect::None
+            }
+        }
+        'G' if code == 53.0 && rest.iter().any(|(l, _)| *l == 'G') => Effect::None,
+        'G' if (53.0..60.0).contains(&code) => {
+            if has("XYZ") {
+                Effect::Unknown
+            } else {
+                Effect::Offset
+            }
+        }
+        'G' if code == 10.0 && has("L") => Effect::Offset,
+        'G' if code == 28.0 => Effect::Home {
+            axes: named_axes(rest),
+            skippable: has("O"),
+        },
+        // a second command on the line that Marlin may or may not take
+        'G' if rest
+            .iter()
+            .any(|(l, n)| *l == 'G' && n.is_some_and(changes)) =>
+        {
+            Effect::Unknown
+        }
+        'M' if [206.0, 428.0, 501.0, 502.0].contains(&code) => Effect::Offset,
+        'M' if code == 410.0 || code == 112.0 => Effect::Lose([true; MARLIN_AXES]),
+        // with `S` it only sets the time of inactivity; with `E` alone it is the extruder
+        'M' if (code == 18.0 || code == 84.0) && !has("S") && (has("XYZ") || !has("E")) => {
+            Effect::Lose(named_axes(rest))
+        }
+        'M' if code == 92.0 && has("XYZ") => Effect::Lose(named_axes(rest)),
+        'M' if code == 24.0 || code == 32.0 || (810.0..=819.0).contains(&code) => Effect::Unknown,
+        _ => Effect::None,
+    }
+}
+
 /// Marlin over a line transport.
 pub struct MarlinController<T: LineTransport> {
     transport: T,
@@ -153,8 +271,14 @@ pub struct MarlinController<T: LineTransport> {
     next_n: u32,
     /// The lines the last exchange read that were not an answer to it (the data of `M114`, `M211`...).
     capture: Vec<String>,
-    /// The offset of the work from the machine, which `G92` makes and Marlin does not report.
+    /// The offset of the work from the machine, which `G92` and its relatives make and Marlin does not report.
     offset: [f64; AXES],
+    /// The offset of the axis is the one in force.
+    offset_known: [bool; MARLIN_AXES],
+    /// The axis was homed through this controller and has not been lost since.
+    homed: [bool; MARLIN_AXES],
+    /// Where the home of the axis is in machine coordinates, once a clean homing has shown it.
+    home: [Option<f64>; MARLIN_AXES],
     feed: f64,
     spindle_rpm: f64,
     halted: bool,
@@ -178,6 +302,9 @@ impl<T: LineTransport> MarlinController<T> {
             next_n: 1,
             capture: Vec::new(),
             offset: [0.0; AXES],
+            offset_known: [true; MARLIN_AXES],
+            homed: [false; MARLIN_AXES],
+            home: [None; MARLIN_AXES],
             feed: 0.0,
             spindle_rpm: 0.0,
             halted: false,
@@ -221,6 +348,131 @@ impl<T: LineTransport> MarlinController<T> {
         Error::Link(e.to_string())
     }
 
+    /// The board started again: its offsets are gone, and so is the place of the machine.
+    fn restarted(&mut self) {
+        self.offset = [0.0; AXES];
+        self.offset_known = [true; MARLIN_AXES];
+        self.homed = [false; MARLIN_AXES];
+        self.home = [None; MARLIN_AXES];
+        self.inches = false;
+        self.spindle_rpm = 0.0;
+    }
+
+    /// The machine is no longer where it was thought to be (a homing finds it again).
+    fn lose_place(&mut self) {
+        self.homed = [false; MARLIN_AXES];
+    }
+
+    fn lose_offset(&mut self) {
+        self.offset_known = [false; MARLIN_AXES];
+    }
+
+    /// The position in the coordinates in force, by `M114`.
+    fn work_position(&mut self) -> Result<[f64; 3], Error> {
+        self.exchange("M114")?;
+        self.capture
+            .iter()
+            .find_map(|l| parse_position(l))
+            .ok_or_else(|| Error::Link("the controller gave no position".to_string()))
+    }
+
+    /// Sends a line of the program or of an order, following what it does to the position.
+    fn run(&mut self, text: &str) -> Result<(), Error> {
+        match effect(text) {
+            Effect::None => self.exchange(text),
+            Effect::Offset => self.follow_offset(text),
+            Effect::Home { axes, skippable } => self.follow_homing(text, axes, skippable),
+            Effect::Lose(axes) => {
+                for (homed, lost) in self.homed.iter_mut().zip(axes) {
+                    *homed &= !lost;
+                }
+                self.exchange(text)
+            }
+            Effect::Unknown => {
+                self.lose_offset();
+                self.exchange(text)
+            }
+        }
+    }
+
+    /// A line that changes the coordinates without moving. When the position cannot be read first, the line is not sent.
+    fn follow_offset(&mut self, text: &str) -> Result<(), Error> {
+        let before = self.work_position()?;
+        let done = self.exchange(text);
+        match &done {
+            Ok(()) => {}
+            Err(Error::Refused(t)) if t == RESTARTED => return done,
+            Err(Error::Refused(t)) if t != INTERRUPTED => {}
+            Err(_) => {
+                self.lose_offset();
+                return done;
+            }
+        }
+        // a refused line is measured too: whatever the board did with it is what it reports
+        match self.work_position() {
+            Ok(after) => {
+                for (offset, (was, is)) in self.offset.iter_mut().zip(before.iter().zip(after)) {
+                    *offset += was - is;
+                }
+                done
+            }
+            Err(e) => {
+                if !matches!(&e, Error::Refused(t) if t == RESTARTED) {
+                    self.lose_offset();
+                }
+                done.and(Err(e))
+            }
+        }
+    }
+
+    /// A homing leaves the machine at a fixed place, so what `M114` then says is the offset, whatever Marlin did with the one it had.
+    fn follow_homing(
+        &mut self,
+        text: &str,
+        axes: [bool; MARLIN_AXES],
+        skippable: bool,
+    ) -> Result<(), Error> {
+        let none = |offset: f64, known: bool| known && offset.abs() < NO_OFFSET;
+        let named = (0..MARLIN_AXES).filter(|&i| axes[i]);
+        if skippable {
+            // the axis may not have moved at all: nothing is learned, and an offset may or may not have been dropped
+            for i in named.clone() {
+                if !none(self.offset[i], self.offset_known[i]) {
+                    self.offset_known[i] = false;
+                }
+            }
+            return self.exchange(text);
+        }
+        for i in named.clone() {
+            self.homed[i] = false;
+        }
+        self.exchange(text)?;
+        let after = match self.work_position() {
+            Ok(after) => after,
+            Err(e) => {
+                if !matches!(&e, Error::Refused(t) if t == RESTARTED) {
+                    for i in named {
+                        self.offset_known[i] = false;
+                    }
+                }
+                return Err(e);
+            }
+        };
+        for i in named {
+            self.homed[i] = true;
+            if let Some(home) = self.home[i] {
+                self.offset[i] = home - after[i];
+                self.offset_known[i] = true;
+            } else if none(self.offset[i], self.offset_known[i]) {
+                self.offset[i] = 0.0;
+                self.home[i] = Some(after[i]);
+            } else {
+                self.offset_known[i] = false;
+            }
+        }
+        Ok(())
+    }
+
     fn watched(&self) -> bool {
         self.urgent.handles() > 1
     }
@@ -240,6 +492,7 @@ impl<T: LineTransport> MarlinController<T> {
                 Urgent::Status | Urgent::Resume => None,
             };
             if let Some(b) = bytes {
+                self.lose_place();
                 self.transport.write_all(b).map_err(Self::link)?;
                 self.resync = true;
             }
@@ -282,9 +535,9 @@ impl<T: LineTransport> MarlinController<T> {
         while n < 256 {
             match self.transport.read_line(wait) {
                 Ok(Some(l)) => {
-                    // a start read off here is a start all the same: the controller is back in mm
+                    // a start read off here is a start all the same
                     if l.trim() == "start" {
-                        self.inches = false;
+                        self.restarted();
                     }
                     n += 1;
                 }
@@ -310,7 +563,7 @@ impl<T: LineTransport> MarlinController<T> {
             };
             let l = raw.trim();
             if l == "start" {
-                self.inches = false;
+                self.restarted();
                 if self.reset_expected {
                     self.reset_expected = false;
                     continue;
@@ -348,6 +601,7 @@ impl<T: LineTransport> MarlinController<T> {
                 };
                 if matches!(class, E_HALTED | E_THERMAL) {
                     self.halted = true;
+                    self.lose_place();
                     return Err(e);
                 }
                 pending = Some(e);
@@ -359,16 +613,30 @@ impl<T: LineTransport> MarlinController<T> {
 
     /// Whether a line moves the machine (a rapid, a cut, an arc, the homing, a probe).
     fn moves(text: &str) -> bool {
-        let t = text.trim().to_ascii_uppercase();
-        let first = t.split_whitespace().next().unwrap_or("");
-        first
-            .strip_prefix('G')
-            .and_then(|n| n.parse::<f64>().ok())
-            .is_some_and(|g| [0.0, 1.0, 2.0, 3.0, 28.0].contains(&g) || (38.0..39.0).contains(&g))
+        let words = gcode_words(text);
+        let motion = |(l, n): &(char, Option<f64>)| {
+            *l == 'G'
+                && n.is_some_and(|g| {
+                    [0.0, 1.0, 2.0, 3.0, 28.0].contains(&g) || (38.0..39.0).contains(&g)
+                })
+        };
+        // `G53` may stand in front of the move
+        let skip = usize::from(words.first() == Some(&('G', Some(53.0))));
+        words.get(skip).is_some_and(motion)
+    }
+
+    /// Sends one line and waits for its end. A link that failed leaves nothing certain behind it.
+    fn exchange(&mut self, text: &str) -> Result<(), Error> {
+        let done = self.transmit(text);
+        if matches!(done, Err(Error::Link(_))) {
+            self.lose_place();
+            self.lose_offset();
+        }
+        done
     }
 
     /// Sends one line and waits for its end, asking for it again when it arrived spoiled.
-    fn exchange(&mut self, text: &str) -> Result<(), Error> {
+    fn transmit(&mut self, text: &str) -> Result<(), Error> {
         let limit = if text.trim().to_ascii_uppercase().starts_with("G28") {
             self.timeouts.homing
         } else {
@@ -434,6 +702,7 @@ impl<T: LineTransport> MarlinController<T> {
             // an answer that comes late must not be taken for the answer to the next line
             self.resync = true;
             if Self::moves(text) {
+                self.lose_place();
                 let _ = self.transport.write_all(b"M410\n");
             }
         }
@@ -470,13 +739,9 @@ impl<T: LineTransport> Controller for MarlinController<T> {
         }
     }
 
+    /// `machine_mm` is the best the controller can say; [`Controller::machine_trusted`] says whether it may be believed.
     fn status(&mut self) -> Result<Status, Error> {
-        self.exchange("M114")?;
-        let work = self
-            .capture
-            .iter()
-            .find_map(|l| parse_position(l))
-            .ok_or_else(|| Error::Link("the controller gave no position".to_string()))?;
+        let work = self.work_position()?;
         let mut st = Status {
             state: self.motion_state(),
             feed_mm_min: self.feed,
@@ -488,6 +753,14 @@ impl<T: LineTransport> Controller for MarlinController<T> {
             st.machine_mm[i] = w + self.offset[i];
         }
         Ok(st)
+    }
+
+    fn machine_trusted(&self) -> [bool; AXES] {
+        let mut trusted = [false; AXES];
+        for (i, t) in trusted.iter_mut().take(MARLIN_AXES).enumerate() {
+            *t = self.homed[i] && self.offset_known[i];
+        }
+        trusted
     }
 
     fn command(&mut self, command: Command) -> Result<(), Error> {
@@ -517,20 +790,21 @@ impl<T: LineTransport> Controller for MarlinController<T> {
                 }
                 done
             }
-            Command::JogStop | Command::Stop => self.exchange("M410"),
+            Command::JogStop | Command::Stop => self.run("M410"),
             Command::Home(axes) => {
                 let mut line = String::from("G28");
                 for a in axes {
                     line.push(' ');
                     line.push(axis_name(a)?);
                 }
-                self.exchange(&line)
+                self.run(&line)
             }
             Command::Pause => Err(Error::Unsupported("pause")),
             Command::Resume => Err(Error::Unsupported("resume")),
             Command::EmergencyStop => {
                 self.halted = true;
                 self.resync = true;
+                self.lose_place();
                 self.transport.write_all(b"M112\n").map_err(Self::link)
             }
             Command::Unlock => {
@@ -540,16 +814,11 @@ impl<T: LineTransport> Controller for MarlinController<T> {
             }
             Command::ZeroWork(axes) => {
                 let axes = if axes.is_empty() { vec![0, 1, 2] } else { axes };
-                let here = self.status()?;
                 let mut words = String::new();
-                for a in &axes {
-                    words.push_str(&format!(" {}0", axis_name(*a)?));
-                }
-                self.exchange(&format!("G92{words}"))?;
                 for a in axes {
-                    self.offset[a] = here.machine_mm[a];
+                    words.push_str(&format!(" {}0", axis_name(a)?));
                 }
-                Ok(())
+                self.run(&format!("G92{words}"))
             }
             Command::Spindle { rpm, clockwise } => {
                 let line = if rpm <= 0.0 {
@@ -570,7 +839,7 @@ impl<T: LineTransport> Controller for MarlinController<T> {
         if text.is_empty() {
             return Ok(());
         }
-        self.exchange(&text)?;
+        self.run(&text)?;
         // the feed of the program is what the status says, and its units are what a jog has to put back
         for w in text.to_ascii_uppercase().split_whitespace() {
             match w {
@@ -616,6 +885,16 @@ pub struct MarlinDevice {
     pub unknown: Vec<String>,
     /// The travel of each axis, from 0 to this many mm (Marlin clamps what goes past it).
     pub travel: [f64; 3],
+    /// Where a homing leaves each axis (mm).
+    pub home: [f64; 3],
+    /// Whether a homing drops the offset of `G92` on the axes it homes (off: the offset stays). Both are tried, as the documentation of
+    /// Marlin does not say which one a board does.
+    pub homing_clears_offset: bool,
+    /// The home offsets of `M206` and `M428`.
+    home_offset: [f64; 3],
+    /// The workspaces of `G54` to `G59.3` (1 to 9); 0 is the machine itself.
+    workspaces: [[f64; 3]; 10],
+    workspace: usize,
 }
 
 impl Default for MarlinDevice {
@@ -638,7 +917,30 @@ impl MarlinDevice {
             executed: Vec::new(),
             unknown: Vec::new(),
             travel: [200.0, 200.0, 100.0],
+            home: [0.0; 3],
+            homing_clears_offset: false,
+            home_offset: [0.0; 3],
+            workspaces: [[0.0; 3]; 10],
+            workspace: 0,
         }
+    }
+
+    /// The board starts again, as after a reset: the offsets of the session are gone and the position is zero. The greeting is not sent
+    /// ([`WireLink::push_unsolicited`](crate::wire::WireLink::push_unsolicited) does that).
+    pub fn restart(&mut self) {
+        self.machine = [0.0; 3];
+        self.offset = [0.0; 3];
+        self.workspaces = [[0.0; 3]; 10];
+        self.workspace = 0;
+        self.relative = false;
+        self.halted = false;
+        self.last_n = 0;
+        self.rx.clear();
+    }
+
+    /// How far the coordinates in force are from the machine.
+    fn shift(&self, ax: usize) -> f64 {
+        self.offset[ax] + self.workspaces[self.workspace][ax] - self.home_offset[ax]
     }
 
     /// The greeting of a start, as the controller prints it when it is reset.
@@ -656,9 +958,9 @@ impl MarlinDevice {
 
     fn work(&self) -> [f64; 3] {
         [
-            self.machine[0] - self.offset[0],
-            self.machine[1] - self.offset[1],
-            self.machine[2] - self.offset[2],
+            self.machine[0] - self.shift(0),
+            self.machine[1] - self.shift(1),
+            self.machine[2] - self.shift(2),
         ]
     }
 
@@ -765,8 +1067,18 @@ impl MarlinDevice {
         let up = body.to_ascii_uppercase();
         let words = Self::words(&up);
         let code = words.first().copied();
+        // the words of the axes that carry a number
+        let axes: Vec<(usize, f64)> = words
+            .iter()
+            .skip(1)
+            .filter(|(_, n)| !n.is_nan())
+            .filter_map(|(l, n)| ['X', 'Y', 'Z'].iter().position(|a| a == l).map(|i| (i, *n)))
+            .collect();
+        // `G53` in front of a move: that move is told in machine coordinates
+        let native = code == Some(('G', 53.0))
+            && matches!(words.get(1), Some(('G', g)) if *g == 0.0 || *g == 1.0);
         let reply = match code {
-            Some(('G', g)) if g == 0.0 || g == 1.0 => {
+            Some(('G', g)) if g == 0.0 || g == 1.0 || native => {
                 for (letter, n) in &words[1..] {
                     let ax = match letter {
                         'X' => 0,
@@ -779,8 +1091,10 @@ impl MarlinDevice {
                     }
                     let target = if self.relative {
                         self.machine[ax] + n
+                    } else if native {
+                        *n
                     } else {
-                        n + self.offset[ax]
+                        n + self.shift(ax)
                     };
                     self.machine[ax] = target.clamp(0.0, self.travel[ax]);
                 }
@@ -799,7 +1113,10 @@ impl MarlinDevice {
                 let all = which.is_empty();
                 for ax in 0..3 {
                     if all || which.contains(&ax) {
-                        self.machine[ax] = 0.0;
+                        self.machine[ax] = self.home[ax];
+                        if self.homing_clears_offset {
+                            self.offset[ax] = 0.0;
+                        }
                     }
                 }
                 "echo:busy: processing\necho:busy: processing\nok\n".to_string()
@@ -813,15 +1130,51 @@ impl MarlinDevice {
                 "ok\n".to_string()
             }
             Some(('G', 92.0)) => {
-                for (letter, n) in &words[1..] {
-                    let ax = match letter {
-                        'X' => 0,
-                        'Y' => 1,
-                        'Z' => 2,
-                        _ => continue,
-                    };
-                    self.offset[ax] = self.machine[ax] - n;
+                // with a workspace in force it is that workspace that moves
+                for &(ax, n) in &axes {
+                    let want = self.machine[ax] - n + self.home_offset[ax];
+                    if self.workspace == 0 {
+                        self.offset[ax] = want;
+                    } else {
+                        self.workspaces[self.workspace][ax] = want - self.offset[ax];
+                    }
                 }
+                "ok\n".to_string()
+            }
+            Some(('G', 92.1)) => {
+                if self.workspace == 0 {
+                    self.offset = [0.0; 3];
+                } else {
+                    self.workspaces[self.workspace] = [0.0; 3];
+                }
+                "ok\n".to_string()
+            }
+            Some(('G', g)) if (53.0..60.0).contains(&g) => {
+                // G53 is the machine, G54 to G59 the workspaces 1 to 6, G59.1 to G59.3 the workspaces 7 to 9
+                self.workspace = if g > 59.0 {
+                    6 + ((g - 59.0) * 10.0).round() as usize
+                } else {
+                    (g - 53.0).round() as usize
+                }
+                .min(9);
+                "ok\n".to_string()
+            }
+            Some(('M', 206.0)) => {
+                for &(ax, n) in &axes {
+                    self.home_offset[ax] = n;
+                }
+                "ok\n".to_string()
+            }
+            Some(('M', 428.0)) => {
+                // where the machine is becomes zero, and the shift of G92 goes
+                self.offset = [0.0; 3];
+                for ax in 0..3 {
+                    self.home_offset[ax] = self.workspaces[self.workspace][ax] - self.machine[ax];
+                }
+                "ok\n".to_string()
+            }
+            Some(('M', m)) if m == 501.0 || m == 502.0 => {
+                self.home_offset = [0.0; 3];
                 "ok\n".to_string()
             }
             Some(('G', g)) if g == 20.0 || g == 21.0 || g == 4.0 || g == 38.2 => {
@@ -849,8 +1202,11 @@ impl MarlinDevice {
             }
             Some(('M', 105.0)) => "ok T:21.0 /0.0 B:21.0 /0.0\n".to_string(),
             Some(('M', m))
-                if [3.0, 4.0, 5.0, 7.0, 8.0, 9.0, 17.0, 18.0, 84.0, 110.0, 400.0, 410.0, 999.0]
-                    .contains(&m) =>
+                if [
+                    3.0, 4.0, 5.0, 7.0, 8.0, 9.0, 17.0, 18.0, 24.0, 32.0, 84.0, 92.0, 110.0, 400.0,
+                    410.0, 810.0, 999.0,
+                ]
+                .contains(&m) =>
             {
                 "ok\n".to_string()
             }
@@ -1281,6 +1637,360 @@ mod tests {
                 .count();
         }
         assert!(wrong > 0, "no spoiled line was ever executed");
+    }
+
+    const NONE: [bool; 3] = [false; 3];
+    const ALL: [bool; 3] = [true; 3];
+
+    fn trusted(c: &Marlin) -> [bool; 3] {
+        let t = c.machine_trusted();
+        assert_eq!(t[3..], [false; 3]);
+        [t[0], t[1], t[2]]
+    }
+
+    /// The machine position the controller gives, which has to be the one of the device.
+    fn machine(c: &mut Marlin) -> [f64; 3] {
+        let s = c.status().unwrap();
+        let real = c.transport().device().position();
+        assert_eq!(&s.machine_mm[..3], &real);
+        real
+    }
+
+    fn lines(c: &mut Marlin, program: &[&str]) {
+        for l in program {
+            c.send_line(l).unwrap_or_else(|e| panic!("{l}: {e:?}"));
+        }
+    }
+
+    /// A controller on a homed machine that stands at X50 Y40 Z30.
+    fn homed_at_50_40_30() -> Marlin {
+        let mut c = marlin(Impair::clean(), false);
+        c.command(Command::Home(vec![])).unwrap();
+        lines(&mut c, &["G90", "G1 X50 Y40 Z30 F600"]);
+        assert_eq!(trusted(&c), ALL);
+        c
+    }
+
+    #[test]
+    fn the_words_and_the_effect_of_a_line_are_read_however_it_is_written() {
+        assert_eq!(
+            gcode_words("n10 g92x0 Y -1.5 z"),
+            vec![
+                ('G', Some(92.0)),
+                ('X', Some(0.0)),
+                ('Y', Some(-1.5)),
+                ('Z', None)
+            ]
+        );
+        for l in [
+            "G92 X0",
+            "g92x1 y2",
+            "N7 G92 Z5",
+            "G92",
+            "G92.1",
+            "G92.9 X0",
+            "G54",
+            "G59.3",
+            "G53",
+            "G10 L20 P1 X0",
+            "M206 X1",
+            "M428",
+            "M501",
+            "M502",
+        ] {
+            assert_eq!(effect(l), Effect::Offset, "{l}");
+        }
+        for l in [
+            "G92 E0",
+            "G1 X1",
+            "G53 G0 X0",
+            "G10",
+            "G90",
+            "M84 S60",
+            "M18 E",
+            "M92 E93",
+            "M117 G92 X0",
+            "T1",
+            "M999",
+        ] {
+            assert_eq!(effect(l), Effect::None, "{l}");
+        }
+        for l in ["G54 X1", "G90 G92 X0", "M24", "M32 /a.g", "M810", "M819"] {
+            assert_eq!(effect(l), Effect::Unknown, "{l}");
+        }
+        for (l, axes) in [
+            ("M410", ALL),
+            ("M112", ALL),
+            ("M84", ALL),
+            ("M18 X", [true, false, false]),
+            ("M92 Z400", [false, false, true]),
+        ] {
+            assert_eq!(effect(l), Effect::Lose(axes), "{l}");
+        }
+        assert_eq!(
+            effect("G28 R10 Y"),
+            Effect::Home {
+                axes: [false, true, false],
+                skippable: false
+            }
+        );
+        assert_eq!(
+            effect("G28 O"),
+            Effect::Home {
+                axes: ALL,
+                skippable: true
+            }
+        );
+        assert!(Marlin::moves("G1X5") && Marlin::moves("G53 G0 X0") && !Marlin::moves("G92 X0"));
+    }
+
+    #[test]
+    fn nothing_is_trusted_until_the_homing_and_each_axis_is_trusted_by_its_own() {
+        let mut c = marlin(Impair::clean(), false);
+        assert_eq!(trusted(&c), NONE);
+        c.status().unwrap();
+        assert_eq!(trusted(&c), NONE);
+        c.command(Command::Home(vec![0])).unwrap();
+        assert_eq!(trusted(&c), [true, false, false]);
+        c.send_line("G28").unwrap();
+        assert_eq!(trusted(&c), ALL);
+    }
+
+    #[test]
+    fn a_g92_sent_as_a_line_or_by_a_program_is_followed() {
+        for g92 in ["G92 X0 Y10", "g92x0y10", "N5 G92 X0 Y10 (zero) ; here"] {
+            let mut c = homed_at_50_40_30();
+            c.send_line(g92).unwrap();
+            let s = c.status().unwrap();
+            assert_eq!(&s.work_mm[..3], &[0.0, 10.0, 30.0], "{g92}");
+            assert_eq!(machine(&mut c), [50.0, 40.0, 30.0], "{g92}");
+            // and the moves of the program that follow are in the new coordinates
+            lines(&mut c, &["G1 X5 Y11", "G92 X100", "G1 X101 Z31"]);
+            assert_eq!(machine(&mut c), [56.0, 41.0, 31.0], "{g92}");
+            assert_eq!(trusted(&c), ALL, "{g92}");
+        }
+    }
+
+    #[test]
+    fn the_g92_of_the_extruder_costs_no_question() {
+        let mut c = marlin(Impair::clean(), false);
+        // the simulated device takes the line and moves no axis
+        c.send_line("G92 E0").unwrap();
+        assert_eq!(c.transport().device().executed, ["G92 E0"]);
+    }
+
+    #[test]
+    fn the_workspaces_the_home_offsets_and_the_reset_of_the_offsets_are_followed() {
+        let mut c = homed_at_50_40_30();
+        let work = |c: &mut Marlin| c.status().unwrap().work_mm[0];
+        for (line, want) in [
+            ("G92 X0", 0.0),
+            ("G92.1", 50.0),
+            ("G54", 50.0),
+            ("G92 X5", 5.0),
+            ("G53", 50.0),
+            ("G59.3", 50.0),
+            ("G92 X7", 7.0),
+            ("G54", 5.0),
+            ("G53", 50.0),
+            ("M206 X3", 53.0),
+            ("M501", 50.0),
+            ("M428", 0.0),
+            ("M502", 50.0),
+        ] {
+            c.send_line(line).unwrap();
+            assert_eq!(work(&mut c), want, "{line}");
+            assert_eq!(machine(&mut c), [50.0, 40.0, 30.0], "{line}");
+            assert_eq!(trusted(&c), ALL, "{line}");
+        }
+        // a move in machine coordinates is a move, not a change of the offset
+        lines(&mut c, &["G54", "G53 G0 X20"]);
+        assert_eq!(machine(&mut c), [20.0, 40.0, 30.0]);
+        assert_eq!(work(&mut c), -25.0);
+    }
+
+    #[test]
+    fn a_homing_after_a_g92_gives_the_right_position_whatever_the_board_does_with_the_offset() {
+        for clears in [false, true] {
+            let mut dev = MarlinDevice::new();
+            dev.home = [1.0, 2.0, 90.0];
+            dev.homing_clears_offset = clears;
+            let mut c = MarlinController::new(WireLink::new(dev, Impair::clean()));
+            c.command(Command::Home(vec![])).unwrap();
+            lines(&mut c, &["G1 X50 Y40 Z30 F600"]);
+            c.command(Command::ZeroWork(vec![])).unwrap();
+            c.command(Command::Home(vec![0])).unwrap();
+            assert_eq!(machine(&mut c), [1.0, 40.0, 30.0], "{clears}");
+            assert_eq!(c.status().unwrap().work_mm[1], 0.0, "{clears}");
+            c.send_line("G28").unwrap();
+            assert_eq!(machine(&mut c), [1.0, 2.0, 90.0], "{clears}");
+            let want = if clears { 1.0 } else { -49.0 };
+            assert_eq!(c.status().unwrap().work_mm[0], want, "{clears}");
+            assert_eq!(trusted(&c), ALL, "{clears}");
+        }
+    }
+
+    #[test]
+    fn an_offset_made_before_the_first_homing_is_not_trusted_after_it_until_the_board_restarts() {
+        let mut c = marlin(Impair::clean(), false);
+        lines(&mut c, &["G1 X50 F600", "G92 X0", "G28"]);
+        assert_eq!(trusted(&c), [false, true, true]);
+        c.send_line("G28").unwrap();
+        assert_eq!(trusted(&c), [false, true, true]);
+        // the restart is told by its greeting
+        c.transport_mut().device_mut().restart();
+        c.transport_mut().push_unsolicited(MarlinDevice::greeting());
+        assert!(c.send_line("G90").is_err());
+        assert_eq!(trusted(&c), NONE);
+        c.send_line("G28").unwrap();
+        assert_eq!(trusted(&c), ALL);
+        assert_eq!(machine(&mut c), [0.0; 3]);
+    }
+
+    #[test]
+    fn a_homing_that_may_be_skipped_proves_nothing() {
+        let mut c = homed_at_50_40_30();
+        c.send_line("G28 O").unwrap();
+        assert_eq!(trusted(&c), ALL);
+        lines(&mut c, &["G1 X20 F600", "G92 X0", "G28 O"]);
+        assert_eq!(trusted(&c), [false, true, true]);
+        c.send_line("G28").unwrap();
+        assert_eq!(trusted(&c), ALL);
+        assert_eq!(machine(&mut c), [0.0; 3]);
+        let mut fresh = marlin(Impair::clean(), false);
+        fresh.send_line("G28 O").unwrap();
+        assert_eq!(trusted(&fresh), NONE);
+    }
+
+    #[test]
+    fn a_restart_drops_the_offset_and_the_trust_however_the_greeting_is_read() {
+        for drained in [false, true] {
+            let mut c = homed_at_50_40_30();
+            c.send_line("G92 X0").unwrap();
+            c.transport_mut().device_mut().restart();
+            if drained {
+                c.resync = true;
+            }
+            c.transport_mut().push_unsolicited(MarlinDevice::greeting());
+            // read off before the next line, or met while its answer is waited for
+            assert_eq!(c.status().is_ok(), drained);
+            assert_eq!(trusted(&c), NONE, "{drained}");
+            c.resync = true;
+            let s = c.status().unwrap();
+            assert_eq!((s.work_mm[0], s.machine_mm[0]), (0.0, 0.0), "{drained}");
+        }
+    }
+
+    #[test]
+    fn what_stops_or_frees_the_motors_loses_the_place_and_a_homing_finds_it_again() {
+        let stop = |c: &mut Marlin| c.command(Command::Stop).unwrap();
+        let jog_stop = |c: &mut Marlin| c.command(Command::JogStop).unwrap();
+        let line = |c: &mut Marlin| c.send_line("M410").unwrap();
+        let free = |c: &mut Marlin| c.send_line("M84").unwrap();
+        let halt = |c: &mut Marlin| {
+            c.command(Command::EmergencyStop).unwrap();
+            c.command(Command::Unlock).unwrap();
+        };
+        let ways: [&dyn Fn(&mut Marlin); 5] = [&stop, &jog_stop, &line, &free, &halt];
+        for (i, way) in ways.iter().enumerate() {
+            let mut c = homed_at_50_40_30();
+            c.send_line("G92 X0").unwrap();
+            way(&mut c);
+            assert_eq!(trusted(&c), NONE, "{i}");
+            c.send_line("G28").unwrap();
+            assert_eq!(trusted(&c), ALL, "{i}");
+            assert_eq!(machine(&mut c), [0.0; 3], "{i}");
+        }
+        let mut c = homed_at_50_40_30();
+        lines(&mut c, &["M84 S60", "M18 E"]);
+        assert_eq!(trusted(&c), ALL);
+    }
+
+    #[test]
+    fn a_card_file_or_a_macro_may_change_the_offset_and_a_homing_recovers_it() {
+        for l in ["M24", "M810"] {
+            let mut c = homed_at_50_40_30();
+            c.send_line(l).unwrap();
+            assert_eq!(trusted(&c), NONE, "{l}");
+            c.send_line("G28").unwrap();
+            assert_eq!(trusted(&c), ALL, "{l}");
+        }
+    }
+
+    #[test]
+    fn a_g92_whose_answer_is_lost_is_not_guessed() {
+        // the lines are G28, M114, then for the G92: M114, G92, M114
+        for lost in [4usize, 5] {
+            let mut c = marlin(
+                Impair {
+                    mute_from: Some(lost),
+                    mute_lines: 1,
+                    ..Impair::clean()
+                },
+                false,
+            );
+            c.send_line("G28").unwrap();
+            assert_eq!(c.send_line("G92 X5"), Err(Error::Timeout), "{lost}");
+            assert_eq!(trusted(&c), NONE, "{lost}");
+            c.send_line("G28").unwrap();
+            assert_eq!(trusted(&c), ALL, "{lost}");
+            assert_eq!(machine(&mut c), [0.0; 3], "{lost}");
+        }
+        // with no position to start from the line is not sent at all
+        let mut c = marlin(
+            Impair {
+                mute_from: Some(1),
+                mute_lines: 1,
+                ..Impair::clean()
+            },
+            false,
+        );
+        assert_eq!(c.send_line("G92 X5"), Err(Error::Timeout));
+        assert_eq!(c.transport().device().executed, ["M114"]);
+    }
+
+    #[test]
+    fn a_refused_g92_is_measured_and_a_move_without_answer_loses_the_place() {
+        let mut dev = MarlinDevice::new();
+        // G28, M114, M114, then the G92 is refused
+        dev.fail.insert(4, "Error:Something odd".into());
+        let mut c = MarlinController::new(WireLink::new(dev, Impair::clean()));
+        c.send_line("G28").unwrap();
+        assert_eq!(c.send_line("G92 X5").unwrap_err().code(), Some(E_OTHER));
+        assert_eq!(trusted(&c), ALL);
+        assert_eq!(c.status().unwrap().work_mm[0], 0.0);
+        // a move that got no answer is stopped, and where it stopped is not known
+        let mut c = marlin(
+            Impair {
+                mute_from: Some(3),
+                mute_lines: 1,
+                ..Impair::clean()
+            },
+            false,
+        );
+        c.send_line("G28").unwrap();
+        assert_eq!(c.send_line("G1 X5 F100"), Err(Error::Timeout));
+        assert_eq!(trusted(&c), NONE);
+    }
+
+    #[test]
+    fn numbered_lines_follow_the_offset_too() {
+        let mut c = marlin(Impair::clean(), true);
+        lines(&mut c, &["G28", "G1 X12 F100", "G92 X0", "G1 X3"]);
+        assert_eq!(machine(&mut c), [15.0, 0.0, 0.0]);
+        assert_eq!(trusted(&c), ALL);
+    }
+
+    #[test]
+    fn a_wrapper_passes_the_trust_on_and_a_controller_that_reports_the_machine_is_trusted() {
+        let mut inner = marlin(Impair::clean(), false);
+        inner.send_line("G28 X").unwrap();
+        let wrapped = crate::faulty::FaultyController::new(inner, Vec::new());
+        assert_eq!(wrapped.machine_trusted()[..3], [true, false, false]);
+        assert_eq!(
+            crate::sim::SimController::new().machine_trusted(),
+            [true; AXES]
+        );
     }
 
     /// A transport that puts an urgent order in the channel the first time the controller waits, as another thread would.
