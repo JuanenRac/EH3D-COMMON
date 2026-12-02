@@ -797,12 +797,12 @@ mod tests {
         let mut rng = Seeded(0x1E5E_11AB_2026_1202);
         let (mut read, mut refused) = (0, 0);
         for _ in 0..4000 {
-            let grid_pool = if rng.next() % 2 == 0 {
+            let grid_pool = if rng.next().is_multiple_of(2) {
                 &POOL[..]
             } else {
                 &POOL[..6]
             };
-            let cell_pool = if rng.next() % 2 == 0 {
+            let cell_pool = if rng.next().is_multiple_of(2) {
                 &CELLS[..]
             } else {
                 &CELLS[..5]
