@@ -415,18 +415,13 @@ fn hidden_or_reordering(c: char) -> bool {
 }
 
 fn reserved_on_windows(stem: &str) -> bool {
-    let stem = stem.trim_end().to_ascii_uppercase();
-    matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || ["COM", "LPT"].iter().any(|p| {
-        stem.strip_prefix(p).is_some_and(|n| {
-            matches!(
-                n,
-                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-    })
+    let stem = stem.trim_end();
+    // the rule of the suite decides; a file name is rewritten, not refused, so `COM0` and `LPT0` (which the suite rule
+    // takes for ordinary names but this function always rewrote) stay in
+    eh3d_safepath::is_reserved_name(stem) || {
+        let upper = stem.to_ascii_uppercase();
+        upper == "COM0" || upper == "LPT0"
+    }
 }
 
 /// A file name that is safe on every system: only the last part of a path, no separators, controls, invisible or reordering

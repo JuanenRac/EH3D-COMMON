@@ -68,6 +68,15 @@ if let Err(error) = &text {
 }
 ```
 
+## Who uses the rule inside COMMON
+
+The name of a device of Windows is decided in one place, `is_reserved_name`, and two crates of COMMON take it from there instead of keeping their own copy. Each keeps its own behaviour around it, and each has a test that holds the rule it had before inside the test and compares it with the crate over a list of odd names (every device name, with and without digits, `¹ ² ³`, extensions, spaces, tabs, no-break and wide spaces, other letter cases):
+
+* `eh3d-container` (`is_windows_reserved`, used by the strict name policy to refuse a name). White space that ends the text before the first dot is cut as before, not only spaces. Every name the old rule refused is still refused; the strict policy now also refuses `COM¹`, `LPT²` and `COM³` (with or without extension), which Windows takes for devices and the old rule let through.
+* `eh3d-filekind` (`sanitize_file_name`, which **rewrites** a name and never refuses it). The rewriting is unchanged: a device name gets a `_` in front, and `COM0` and `LPT0`, which the suite rule counts as ordinary names, are still rewritten there, so no name that was rewritten before is left as it was.
+
+`eh3d-attachpanel` (`PanelLimits`) holds no path rule (it reads the numbers of a settings file), so it has nothing to take from this crate. Both crates depend on `eh3d-safepath`, which has no dependency, so no cycle is possible.
+
 ## Tests
 
 46 tests: the paths (every device name with every spelling, every control character, every limit and the order of the reasons), the codes and their words (eight languages, the formal register of German and French, European Portuguese), the reading (limits, the mark, bytes that are not UTF-8, a source with no end, a source that fails or is interrupted, a file that grows, devices and pipes, links) and eight fuzz tests with a fixed seed that compare the crate with the same rule written again apart, for 20000 random paths, 10000 random limits and 20000 random texts, cut in pieces of any size.

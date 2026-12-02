@@ -9,6 +9,8 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+# the one rule for the name of a device of Windows
+eh3d-safepath = { version = ">=0.0.1", path = "../safepath" }
 
 [dev-dependencies]
 # the tests make their own archives
