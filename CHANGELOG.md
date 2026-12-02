@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.2] - The Marlin controller follows every coordinate change and says whether its position can be believed
+
 - **The Marlin controller follows every change of the coordinates (`eh3d-controller`, fix):** a `G92` sent with `send_line` or by a program was not followed, so the machine position it reported was wrong. It now asks for the position before and after `G92`, `G92.1`, `G53` to `G59.3`, `G10 L`, `M206`, `M428`, `M501` and `M502`, and recovers the offset after a homing; a restart of the board drops it. Tried against the simulated device only.
 - **A controller says whether its machine position can be believed (`Controller::machine_trusted`):** per axis; all `true` by default. The Marlin controller answers `false` until the axis is homed and after what loses it (a quick or emergency stop, a halt, disabled motors, a broken link, a restart, a file of the card or a stored macro, an offset set before the first homing). A program that wraps a controller has to pass the method on. The simulated Marlin takes the workspaces and the home offsets, has a settable home and a restart.
 
