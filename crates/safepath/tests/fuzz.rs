@@ -335,11 +335,7 @@ fn read_apart(bytes: &[u8], max: u64) -> Result<String, SafeCode> {
     if bytes.len() as u64 > max {
         return Err(SafeCode::TooLarge);
     }
-    let body = if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
-        &bytes[3..]
-    } else {
-        bytes
-    };
+    let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     String::from_utf8(body.to_vec()).map_err(|_| SafeCode::NotUtf8)
 }
 

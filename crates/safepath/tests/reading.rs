@@ -240,7 +240,7 @@ fn a_regular_file_is_read_with_or_without_the_mark() {
 fn a_file_over_the_limit_is_refused_by_its_size_and_one_at_the_limit_is_read() {
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("big.txt");
-    std::fs::write(&file, vec![b'a'; 1000]).unwrap();
+    std::fs::write(&file, [b'a'; 1000]).unwrap();
     assert_eq!(read_text_file(&file, 1000).unwrap().len(), 1000);
     let error = read_text_file(&file, 999).unwrap_err();
     assert_eq!(error.code, SafeCode::TooLarge);
@@ -286,7 +286,7 @@ fn a_file_that_grew_after_it_was_measured_is_cut_at_the_limit() {
     // the size said by the folder is below the limit; what is read is not: the reader is the one that has the last word
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("grows.txt");
-    std::fs::write(&file, vec![b'a'; 10]).unwrap();
+    std::fs::write(&file, [b'a'; 10]).unwrap();
     let handle = std::fs::File::open(&file).unwrap();
     let mut appended = std::fs::OpenOptions::new()
         .append(true)

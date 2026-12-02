@@ -281,10 +281,10 @@ fn the_default_limits_are_1024_and_255_bytes() {
     let part = "a".repeat(255);
     assert!(check_path(&part).is_ok());
     assert_eq!(code_of(&"a".repeat(256)), SafeCode::PathTooLong);
-    let path = vec![part.as_str(); 4].join("/");
+    let path = [part.as_str(); 4].join("/");
     assert_eq!(path.len(), 255 * 4 + 3);
     assert!(check_path(&path).is_ok());
-    let long = vec![part.as_str(); 5].join("/");
+    let long = [part.as_str(); 5].join("/");
     assert!(long.len() > 1024);
     assert_eq!(code_of(&long), SafeCode::PathTooLong);
 }
