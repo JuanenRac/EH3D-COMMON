@@ -338,7 +338,7 @@ pub trait Controller {
     fn status(&mut self) -> Result<Status, Error>;
     /// Which axes of [`Status::machine_mm`] can be believed, as of the last order or question. The default is all of them: a controller
     /// whose machine reports its own position has nothing to doubt here (it says nothing about whether the machine was homed). A controller
-    /// that has to work the position out, as the Marlin one does, answers `false` for an axis while it cannot know it; a program that
+    /// that has to work the position out, as the Marlin one does, or whose position before a homing is not real, as the Klipper one's, answers `false` for an axis while it cannot know it; a program that
     /// protects something by the machine position (jog limits, a tool sensor, a fixed place of the table) asks before it relies on it.
     fn machine_trusted(&self) -> [bool; AXES] {
         [true; AXES]

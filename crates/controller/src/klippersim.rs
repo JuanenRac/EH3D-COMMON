@@ -108,6 +108,11 @@ impl KlipperDevice {
         self.homed
     }
 
+    /// Klipper forgets the homing by itself (its idle timeout turns the motors off): the way a test makes that happen.
+    pub fn forget_homing(&mut self) {
+        self.homed = [false; 3];
+    }
+
     fn work(&self) -> [f64; 3] {
         [
             self.machine[0] - self.origin[0],
@@ -214,6 +219,8 @@ impl KlipperDevice {
                 self.shutdown = Some("Shutdown due to M112 command".to_string());
                 self.emergency_stops += 1;
             }
+            // turning the motors off takes the homing away, as in Klipper
+            "M18" | "M84" => self.homed = [false; 3],
             "PAUSE" => self.paused = true,
             "RESUME" => self.paused = false,
             "FIRMWARE_RESTART" | "RESTART" => self.restart(),
