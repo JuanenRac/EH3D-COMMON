@@ -1,0 +1,18 @@
+[package]
+name = "eh3d-safepath"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "The one rule of the suite for a path that is safe on every system and for reading a text file with a size limit, with stable codes and their words in eight languages"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+# the tests make their own files
+tempfile = "3"
+
+[lints]
+workspace = true
