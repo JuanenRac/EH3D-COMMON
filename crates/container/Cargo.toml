@@ -16,6 +16,8 @@ sha2 = "0.10"
 thiserror = "2"
 # the codes build common diagnostics
 eh3d-diagnostic = { version = ">=0.0.1", path = "../diagnostic" }
+# the one rule for the name of a device of Windows
+eh3d-safepath = { version = ">=0.0.1", path = "../safepath" }
 # zip: the reader and the writer of the generic container (deflate only), as in eh3d-common.
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 # flate2: the pure Rust deflate backend that the zip crate leaves open; it keeps the written bytes the same as before.

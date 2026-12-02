@@ -465,6 +465,7 @@ name = "eh3d-container"
 version = "0.0.1"
 dependencies = [
  "eh3d-diagnostic",
+ "eh3d-safepath",
  "flate2",
  "serde",
  "serde_json",
@@ -507,6 +508,7 @@ version = "0.0.1"
 name = "eh3d-filekind"
 version = "0.0.1"
 dependencies = [
+ "eh3d-safepath",
  "flate2",
  "zip",
 ]

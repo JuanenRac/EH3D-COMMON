@@ -338,3 +338,66 @@ fn a_cleaned_name_cleans_to_itself() {
         );
     }
 }
+
+/// The rule `reserved_on_windows` had before it took the one of `eh3d-safepath`, kept here to compare.
+fn old_reserved_on_windows(stem: &str) -> bool {
+    let stem = stem.trim_end().to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ["COM", "LPT"].iter().any(|p| {
+        stem.strip_prefix(p).is_some_and(|n| {
+            matches!(
+                n,
+                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    })
+}
+
+#[test]
+fn the_reserved_name_rule_is_the_one_it_was_before_the_suite_rule() {
+    let mut corpus: Vec<String> = Vec::new();
+    for base in [
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        "CONIN$",
+        "CONOUT$",
+        "COM",
+        "LPT",
+        "NULL",
+        "CONSOLE",
+        "CONIN",
+        "AUXILIARY",
+        "",
+        "a",
+    ] {
+        for suffix in [
+            "", "0", "1", "5", "9", "10", "\u{b9}", "\u{b2}", "\u{b3}", " ", "  ", "\t", "\u{a0}",
+            "\u{2003}", "\u{200b}", "x",
+        ] {
+            let text = format!("{base}{suffix}");
+            corpus.push(text.to_ascii_lowercase());
+            corpus.push(text.clone());
+            corpus.push(text.chars().rev().collect());
+        }
+    }
+    for name in &corpus {
+        assert_eq!(
+            reserved_on_windows(name),
+            old_reserved_on_windows(name),
+            "{name:?}"
+        );
+    }
+    // and through the whole cleaning
+    for (given, safe) in [
+        ("COM0", "_COM0"),
+        ("lpt0.txt", "_lpt0.txt"),
+        ("NUL .x", "_NUL .x"),
+        ("COM\u{b9}", "_COM\u{b9}"),
+    ] {
+        assert_eq!(sanitize_file_name(given), safe, "{given:?}");
+    }
+}
