@@ -11,6 +11,11 @@
 //! either, is stopped that way and the controller refuses everything that is not a stop, an unlock or a question until the operator unlocks it.
 //! Klipper says its errors in words; this module gives each kind a number of its own, 201 and up, so that they are told apart and cannot be
 //! mistaken for the numbers of GRBL (1 to 53) or of Marlin (101 to 108). Nothing here has run on a real Klipper: the evidence is the simulator.
+//!
+//! **The machine position.** Before a homing the position that Klipper reports is a `0, 0, 0` that is not real, so, as the Marlin controller does,
+//! [`Controller::machine_trusted`] is `true` for an axis only after a homing of it through this controller, and the emergency stop, the unlock,
+//! the motors turned off, a restart and a homing that was refused take it away (home again). `G92` earns nothing and takes nothing. What
+//! Klipper says it holds as homed can only take trust away.
 
 use std::io;
 use std::time::{Duration, Instant};
@@ -19,7 +24,57 @@ use serde_json::{json, Value};
 
 use crate::grbl::{Timeouts, MAX_BUSY_WAIT};
 use crate::urgent::{Urgent, UrgentChannel};
-use crate::{Capabilities, Command, Controller, Error, Family, State, Status};
+use crate::{Capabilities, Command, Controller, Error, Family, State, Status, AXES};
+
+/// The axes whose place Klipper gives (X, Y and Z).
+const KLIPPER_AXES: usize = 3;
+
+/// What a line of G-code does to the knowledge of where the machine is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Effect {
+    /// Nothing that has to be followed (`G92` is here: it moves the coordinates of the work, not the toolhead).
+    None,
+    /// A homing of these axes.
+    Home([bool; KLIPPER_AXES]),
+    /// The machine is no longer where it was thought to be (motors off, a restart, a place set by hand, a forced move).
+    Lose,
+}
+
+/// Reads a line for what it does to the place of the machine.
+fn effect(line: &str) -> Effect {
+    let code = line.split(';').next().unwrap_or("").to_ascii_uppercase();
+    let mut words = code.split_whitespace();
+    let first = words.next().unwrap_or("");
+    if first
+        .strip_prefix('G')
+        .and_then(|n| n.parse::<f64>().ok())
+        .is_some_and(|g| g == 28.0)
+    {
+        let named =
+            ['X', 'Y', 'Z'].map(|a| code.split_whitespace().skip(1).any(|w| w.starts_with(a)));
+        return Effect::Home(if named == [false; KLIPPER_AXES] {
+            [true; KLIPPER_AXES]
+        } else {
+            named
+        });
+    }
+    let name = first.strip_prefix('M').and_then(|n| n.parse::<f64>().ok());
+    if name.is_some_and(|m| m == 18.0 || m == 84.0 || m == 112.0)
+        || [
+            "FIRMWARE_RESTART",
+            "RESTART",
+            "SET_KINEMATIC_POSITION",
+            "FORCE_MOVE",
+            "STEPPER_BUZZ",
+            "SET_STEPPER_ENABLE",
+            "EMERGENCY_STOP",
+        ]
+        .contains(&first)
+    {
+        return Effect::Lose;
+    }
+    Effect::None
+}
 
 /// The numbers of the kinds of error of Klipper.
 pub const E_UNKNOWN: u32 = 201;
@@ -119,6 +174,8 @@ pub struct KlipperController<T: JsonRpcTransport> {
     /// The liveness probes the last line sent.
     probes: u32,
     feed: f64,
+    /// The axis was homed through this controller and has not been lost since (Klipper's own `homed_axes` can only take it away).
+    homed: [bool; KLIPPER_AXES],
 }
 
 impl<T: JsonRpcTransport> KlipperController<T> {
@@ -133,6 +190,7 @@ impl<T: JsonRpcTransport> KlipperController<T> {
             resync: false,
             probes: 0,
             feed: 0.0,
+            homed: [false; KLIPPER_AXES],
         }
     }
 
@@ -188,6 +246,7 @@ impl<T: JsonRpcTransport> KlipperController<T> {
     fn emergency(&mut self) -> Result<(), Error> {
         self.halted = true;
         self.resync = true;
+        self.homed = [false; KLIPPER_AXES];
         let id = self.take_id();
         self.send("printer.emergency_stop", &json!({}), id)
     }
@@ -362,12 +421,38 @@ impl<T: JsonRpcTransport> KlipperController<T> {
         self.flush_urgent()?;
         self.refuse_if_halted()?;
         let moves = Self::moves(script);
+        // what the lines do to the place of the machine: it is lost as the line goes out and found again only when the homing is taken
+        let effects: Vec<Effect> = script.lines().map(effect).collect();
+        for e in &effects {
+            match e {
+                Effect::Home(axes) => {
+                    for (homed, named) in self.homed.iter_mut().zip(axes) {
+                        *homed &= !named;
+                    }
+                }
+                Effect::Lose => self.homed = [false; KLIPPER_AXES],
+                Effect::None => {}
+            }
+        }
         let r = self.call(
             "printer.gcode.script",
             &json!({ "script": script }),
             limit,
             probe && moves,
         );
+        if r.is_ok() {
+            for e in &effects {
+                match e {
+                    Effect::Home(axes) => {
+                        for (homed, named) in self.homed.iter_mut().zip(axes) {
+                            *homed |= named;
+                        }
+                    }
+                    Effect::Lose => self.homed = [false; KLIPPER_AXES],
+                    Effect::None => {}
+                }
+            }
+        }
         self.after(moves, r.map(|_| ()))
     }
 
@@ -446,6 +531,17 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
         }
     }
 
+    /// An axis is trusted only when it was homed through this controller, nothing since has lost it, the machine is not stopped and, when
+    /// Klipper says which axes it holds as homed, it is one of them. The place of a new controller is not believed until the homing, and a
+    /// `G92` before the first homing earns nothing.
+    fn machine_trusted(&self) -> [bool; AXES] {
+        let mut trusted = [false; AXES];
+        for (t, homed) in trusted.iter_mut().zip(self.homed) {
+            *t = homed && !self.halted;
+        }
+        trusted
+    }
+
     fn status(&mut self) -> Result<Status, Error> {
         let st = self.query(json!({
             "webhooks": ["state", "state_message"],
@@ -464,6 +560,17 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
             .and_then(|g| g.get("gcode_position"))
             .and_then(|p| numbers(p, 3))
             .unwrap_or_else(|| machine.clone());
+        // Klipper forgets a homing by itself (the motors are turned off by its idle timeout): what it no longer holds is lost for good
+        if let Some(held) = st
+            .get("toolhead")
+            .and_then(|t| t.get("homed_axes"))
+            .and_then(Value::as_str)
+        {
+            let held = held.to_ascii_lowercase();
+            for (homed, name) in self.homed.iter_mut().zip(['x', 'y', 'z']) {
+                *homed &= held.contains(name);
+            }
+        }
         let speed = st
             .get("gcode_move")
             .and_then(|g| g.get("speed"))
@@ -574,6 +681,8 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
                 )?;
                 self.halted = false;
                 self.resync = true;
+                // the restart takes the homing away
+                self.homed = [false; KLIPPER_AXES];
                 // the restart is not trusted until Klipper says it is ready
                 if self.status()?.state == State::Alarm {
                     self.halted = true;

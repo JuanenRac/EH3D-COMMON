@@ -84,7 +84,7 @@ What it does not have: TLS (Moonraker listens on plain HTTP on a trusted network
 
 ## When the machine position can be believed
 
-`Controller::machine_trusted()` answers, for each axis, whether `Status::machine_mm` can be believed. The default is `true`: the machine reports its own position (the answer says nothing about a homing). A program that protects something by the machine position (jog limits, a tool sensor, a fixed place of the table) asks first, and a wrapper around a controller passes the method on.
+`Controller::machine_trusted()` answers, for each axis, whether `Status::machine_mm` can be believed. The default is `true` for a controller whose machine reports its own position and nothing is worked out (the answer says nothing about a homing); Marlin and Klipper answer `false` for an axis until it was homed through the controller. A program that protects something by the machine position (jog limits, a tool sensor, a fixed place of the table) asks first, and a wrapper around a controller passes the method on.
 
 Marlin reports the position only in the coordinates in force (`M114`), so `MarlinController` follows the offset. An axis is trusted once it was homed through the controller and everything since could be followed.
 
@@ -101,6 +101,21 @@ Marlin reports the position only in the coordinates in force (`M114`), so `Marli
 | the greeting of a restart | offsets zero, nothing trusted: home again |
 
 A new controller (so also a new connection) trusts nothing until the homing. It cannot see an offset that an earlier session left in a board that did not restart, if the homing of that board keeps it: restart the board when in doubt. Not followed: the offsets of the hotends of a tool change, the bed levelling, and orders that reach the board by another way. All of this was tried against `MarlinDevice` only.
+
+### Klipper
+
+Klipper reports the position of the toolhead in machine coordinates (`G92` moves the coordinates of the work and not the toolhead), so there is no offset to follow, but before a homing that position is a `0, 0, 0` that is not real. `KlipperController` has the same states as the Marlin one for the place: nothing is trusted until the homing, and an axis is trusted only after a homing of it that was taken through the controller (`Command::Home`, or `G28` in a line sent with `send_line`).
+
+| What happens | What the controller does |
+|---|---|
+| a new controller, also on a machine that was homed before | trusts nothing until it homes the axis itself |
+| `G92`, `ZeroWork`, a jog | nothing: a `G92` before the first homing earns no trust and one after it takes none away |
+| `G28` (all axes, or the ones named) | those axes are trusted when Klipper takes the line; they are lost while it goes and stay lost if it is refused |
+| the emergency stop (also a hold, a stop of the job or a reset that went out of turn, a move that got no answer, a shutdown Klipper announced), `M112` | nothing is trusted, and the unlock (`firmware_restart`) does not give it back: home again |
+| `M18`, `M84`, `FIRMWARE_RESTART`, `RESTART`, `SET_KINEMATIC_POSITION`, `FORCE_MOVE`, `STEPPER_BUZZ`, `SET_STEPPER_ENABLE` | the place is lost: home again |
+| the status says Klipper no longer holds an axis as homed (its idle timeout turns the motors off) | that axis is lost for good until the controller homes it again |
+
+The `homed_axes` of Klipper can only take trust away, never give it: an axis that someone else homed is not trusted. A program that protects something by the machine position (the soft limits of a jog, `G53`) therefore does not rely on the `0, 0, 0` of a machine that was not homed. The simulated Klipper turns its homing off with `M18` and `M84` and has `forget_homing()` for the idle timeout; none of this has run on a real Klipper.
 
 ## Safe when a controller goes silent
 

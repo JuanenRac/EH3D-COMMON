@@ -101,6 +101,77 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// The codes of the faults of a saved map that have a code of their own (the rest of the faults of [`Error::BadMap`] have only words).
+pub const CODE_GRID_NOT_FINITE: &str = "LEV-001";
+pub const CODE_HEIGHT_NOT_FINITE: &str = "LEV-002";
+pub const CODE_AREA_TOO_WIDE: &str = "LEV-003";
+
+/// The language codes, in the order of the columns of the table of [`explain`].
+pub const LANGS: [&str; 8] = ["en", "es", "de", "fr", "it", "ja", "zh", "pt"];
+
+/// The words of a code of a fault of a map in the language (English for a language that is not one of the eight, Portuguese of Portugal for
+/// `pt`); `None` for a code that is not one of this crate.
+pub fn explain(code: &str, lang: &str) -> Option<&'static str> {
+    let column = LANGS.iter().position(|l| *l == lang).unwrap_or(0);
+    let row: [&'static str; 8] = match code {
+        CODE_GRID_NOT_FINITE => [
+            "The grid of the map has a number that is not finite (nan or inf).",
+            "La rejilla del mapa tiene un número que no es finito (nan o inf).",
+            "Das Raster der Karte enthält eine Zahl, die nicht endlich ist (nan oder inf).",
+            "La grille de la carte contient un nombre qui n'est pas fini (nan ou inf).",
+            "La griglia della mappa contiene un numero non finito (nan o inf).",
+            "マップのグリッドに有限でない数値（nan または inf）があります。",
+            "地图的网格中有一个不是有限数的数字（nan 或 inf）。",
+            "A grelha do mapa tem um número que não é finito (nan ou inf).",
+        ],
+        CODE_HEIGHT_NOT_FINITE => [
+            "A height of the map is not a finite number (nan or inf).",
+            "Una altura del mapa no es un número finito (nan o inf).",
+            "Eine Höhe der Karte ist keine endliche Zahl (nan oder inf).",
+            "Une hauteur de la carte n'est pas un nombre fini (nan ou inf).",
+            "Un'altezza della mappa non è un numero finito (nan o inf).",
+            "マップの高さに有限でない数値（nan または inf）があります。",
+            "地图中有一个高度不是有限数（nan 或 inf）。",
+            "Uma altura do mapa não é um número finito (nan ou inf).",
+        ],
+        CODE_AREA_TOO_WIDE => [
+            "The area of the map is so wide that its width or height is not a number.",
+            "El área del mapa es tan ancha que su ancho o su alto no es un número.",
+            "Der Bereich der Karte ist so groß, dass seine Breite oder Höhe keine Zahl ist.",
+            "La zone de la carte est si large que sa largeur ou sa hauteur n'est pas un nombre.",
+            "L'area della mappa è così ampia che la sua larghezza o altezza non è un numero.",
+            "マップの領域が広すぎて、幅または高さが数値になりません。",
+            "地图区域过大，其宽度或高度不是一个数。",
+            "A área do mapa é tão larga que a sua largura ou altura não é um número.",
+        ],
+        _ => return None,
+    };
+    Some(row[column])
+}
+
+/// The words of a code in English, as the text of [`Error::BadMap`] says them.
+fn coded(code: &str) -> Error {
+    Error::BadMap(format!("{code}: {}", explain(code, "en").unwrap_or("")))
+}
+
+impl Error {
+    /// The code of the fault, when it has one (see [`explain`] for its words in eight languages). Nothing else of the error changes: a map
+    /// that is refused is still [`Error::BadMap`].
+    pub fn code(&self) -> Option<&'static str> {
+        let Error::BadMap(text) = self else {
+            return None;
+        };
+        let head = text.split(':').next()?;
+        [
+            CODE_GRID_NOT_FINITE,
+            CODE_HEIGHT_NOT_FINITE,
+            CODE_AREA_TOO_WIDE,
+        ]
+        .into_iter()
+        .find(|c| *c == head)
+    }
+}
+
 /// The heights measured in the points of a grid, in mm (up is positive).
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeightMap {
@@ -296,6 +367,8 @@ impl HeightMap {
         t
     }
 
+    /// Reads a map kept as text. A map with a number that is not finite (`nan`, `inf`) in its grid or in a height, or with an area so wide that
+    /// its width is not a number, is refused with a code of its own ([`Error::code`]) and not read in silence.
     pub fn from_text(text: &str) -> Result<HeightMap, Error> {
         let bad = |s: &str| Error::BadMap(s.to_string());
         let mut lines = text.lines();
@@ -310,13 +383,26 @@ impl HeightMap {
         if head.len() != 7 || head[0] != "grid" {
             return Err(bad("the second line is not a grid"));
         }
-        let f = |s: &str| s.parse::<f64>().map_err(|_| bad(s));
+        let f = |s: &str, code: &str| {
+            let v = s.parse::<f64>().map_err(|_| bad(s))?;
+            if v.is_finite() {
+                Ok(v)
+            } else {
+                Err(coded(code))
+            }
+        };
         let u = |s: &str| s.parse::<usize>().map_err(|_| bad(s));
-        let grid = Grid::new(
-            (f(head[1])?, f(head[2])?, f(head[3])?, f(head[4])?),
-            u(head[5])?,
-            u(head[6])?,
+        let area = (
+            f(head[1], CODE_GRID_NOT_FINITE)?,
+            f(head[2], CODE_GRID_NOT_FINITE)?,
+            f(head[3], CODE_GRID_NOT_FINITE)?,
+            f(head[4], CODE_GRID_NOT_FINITE)?,
         );
+        let grid = Grid::new(area, u(head[5])?, u(head[6])?);
+        // the width and the height of the area are numbers too (two finite corners can be so far apart that the distance is not)
+        if !(grid.x1 - grid.x0).is_finite() || !(grid.y1 - grid.y0).is_finite() {
+            return Err(coded(CODE_AREA_TOO_WIDE));
+        }
         // the size comes from the text: it is checked before anything is reserved for it
         let points = grid.cols.checked_mul(grid.rows);
         if !points.is_some_and(|n| n <= MAX_MAP_POINTS) {
@@ -334,7 +420,7 @@ impl HeightMap {
             }
             for (c, cell) in cells.iter().enumerate() {
                 if *cell != "-" {
-                    map.set(r * grid.cols + c, f(cell)?)?;
+                    map.set(r * grid.cols + c, f(cell, CODE_HEIGHT_NOT_FINITE)?)?;
                 }
             }
         }
@@ -559,5 +645,229 @@ mod tests {
         }
         let (_, _, spread) = m.spread().unwrap();
         assert!(spread > 0.1 && spread < 0.3, "{spread}");
+    }
+
+    fn code_of(text: &str) -> Option<&'static str> {
+        match HeightMap::from_text(text) {
+            Err(e) => {
+                assert!(matches!(e, Error::BadMap(_)), "{text:?}: {e:?}");
+                e.code()
+            }
+            Ok(_) => panic!("{text:?} was read"),
+        }
+    }
+
+    #[test]
+    fn a_grid_with_a_number_that_is_not_finite_is_refused_with_its_code() {
+        let nonfinite = [
+            "nan",
+            "NaN",
+            "inf",
+            "-inf",
+            "+inf",
+            "Inf",
+            "infinity",
+            "-Infinity",
+            "1e999",
+            "-1e999",
+        ];
+        for token in nonfinite {
+            for at in 0..4 {
+                let mut v = ["0", "0", "100", "50"];
+                v[at] = token;
+                let text = format!(
+                    "levelling 1\ngrid {} {} {} {} 2 2\n- -\n- -\n",
+                    v[0], v[1], v[2], v[3]
+                );
+                assert_eq!(code_of(&text), Some(CODE_GRID_NOT_FINITE), "{text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_height_that_is_not_finite_is_refused_with_its_code_and_a_gap_is_still_a_gap() {
+        for token in ["nan", "inf", "-inf", "NaN", "infinity", "1e999"] {
+            let text = format!("levelling 1\ngrid 0 0 100 50 2 2\n0.1 {token}\n- 0.2\n");
+            assert_eq!(code_of(&text), Some(CODE_HEIGHT_NOT_FINITE), "{text:?}");
+        }
+        let ok = HeightMap::from_text("levelling 1\ngrid 0 0 100 50 2 2\n0.1 -\n- 0.2\n").unwrap();
+        assert_eq!(ok.measured(), 2);
+    }
+
+    #[test]
+    fn an_area_so_wide_that_its_width_is_not_a_number_is_refused_but_a_big_one_is_read() {
+        let wide = "levelling 1\ngrid -1e308 0 1e308 1 2 2\n- -\n- -\n";
+        assert_eq!(code_of(wide), Some(CODE_AREA_TOO_WIDE));
+        let tall = "levelling 1\ngrid 0 -1.5e308 1 1.5e308 2 2\n- -\n- -\n";
+        assert_eq!(code_of(tall), Some(CODE_AREA_TOO_WIDE));
+        let big =
+            HeightMap::from_text("levelling 1\ngrid -1e300 0 1e300 1 2 2\n- -\n- -\n").unwrap();
+        assert!(big.grid.step().0.is_finite());
+        // an area with no width is still a valid map
+        assert!(
+            HeightMap::from_text("levelling 1\ngrid 5 0 5 100 3 3\n- - -\n- - -\n- - -\n").is_ok()
+        );
+    }
+
+    #[test]
+    fn a_fault_that_has_no_code_of_its_own_has_none_and_the_format_that_was_valid_still_is() {
+        assert_eq!(code_of("levelling 1\ngrid 0 0 1 abc 2 2\n- -\n- -\n"), None);
+        assert_eq!(code_of("levelling 1\ngrid 0 0 1 1 2 2\n- -\n"), None);
+        assert_eq!(code_of("levelling 2\n"), None);
+        assert_eq!(Error::NoSuchPoint(1).code(), None);
+        assert_eq!(Error::BadReading("LEV-001".to_string()).code(), None);
+        assert_eq!(Error::BadMap("LEV-999: x".to_string()).code(), None);
+        let m = measured();
+        assert_eq!(
+            HeightMap::from_text(&m.to_text()).unwrap().to_text(),
+            m.to_text()
+        );
+        // the text of the error still reads as before
+        let e = HeightMap::from_text("levelling 1\ngrid 0 0 1 nan 2 2\n").unwrap_err();
+        assert!(
+            e.to_string().starts_with("not a height map: LEV-001: "),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn the_codes_are_said_in_eight_languages_and_the_portuguese_is_that_of_portugal() {
+        assert_eq!(LANGS.len(), 8);
+        for code in [
+            CODE_GRID_NOT_FINITE,
+            CODE_HEIGHT_NOT_FINITE,
+            CODE_AREA_TOO_WIDE,
+        ] {
+            let texts: Vec<&str> = LANGS.iter().map(|l| explain(code, l).unwrap()).collect();
+            for (i, t) in texts.iter().enumerate() {
+                assert!(!t.trim().is_empty(), "{code} {}", LANGS[i]);
+                for (j, other) in texts.iter().enumerate() {
+                    assert!(
+                        i == j || t != other,
+                        "{code}: {} and {} are the same",
+                        LANGS[i],
+                        LANGS[j]
+                    );
+                }
+            }
+            assert_eq!(explain(code, "xx"), explain(code, "en"));
+        }
+        assert!(explain(CODE_GRID_NOT_FINITE, "pt")
+            .unwrap()
+            .contains("grelha"));
+        assert!(explain(CODE_HEIGHT_NOT_FINITE, "pt")
+            .unwrap()
+            .contains("Uma altura"));
+        assert_eq!(explain("LEV-000", "en"), None);
+        // the English words are the ones the error carries
+        let e = coded(CODE_AREA_TOO_WIDE);
+        assert_eq!(
+            e,
+            Error::BadMap(format!("LEV-003: {}", explain("LEV-003", "en").unwrap()))
+        );
+    }
+
+    /// A small deterministic generator (SplitMix64).
+    struct Seeded(u64);
+
+    impl Seeded {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        }
+
+        fn pick<'a>(&mut self, pool: &[&'a str]) -> &'a str {
+            pool[(self.next() % pool.len() as u64) as usize]
+        }
+    }
+
+    #[test]
+    fn a_seeded_run_of_hostile_maps_is_never_read_with_a_number_that_is_not_finite() {
+        // the first of each list are the good ones
+        const POOL: [&str; 11] = [
+            "0", "1.5", "-3", "100", "1e308", "-1e308", "nan", "inf", "-inf", "1e999", "abc",
+        ];
+        const CELLS: [&str; 10] = [
+            "-", "0.1", "-0.2", "0.3", "-", "nan", "inf", "-inf", "abc", "1e999",
+        ];
+        let bad_number = |t: &str| !t.parse::<f64>().is_ok_and(f64::is_finite);
+        let mut rng = Seeded(0x1E5E_11AB_2026_1202);
+        let (mut read, mut refused) = (0, 0);
+        for _ in 0..4000 {
+            let grid_pool = if rng.next().is_multiple_of(2) {
+                &POOL[..]
+            } else {
+                &POOL[..6]
+            };
+            let cell_pool = if rng.next().is_multiple_of(2) {
+                &CELLS[..]
+            } else {
+                &CELLS[..5]
+            };
+            let g: Vec<&str> = (0..4).map(|_| rng.pick(grid_pool)).collect();
+            let rows: Vec<Vec<&str>> = (0..2)
+                .map(|_| (0..3).map(|_| rng.pick(cell_pool)).collect())
+                .collect();
+            let mut text = format!("levelling 1\ngrid {} 3 2\n", g.join(" "));
+            for r in &rows {
+                text.push_str(&r.join(" "));
+                text.push('\n');
+            }
+            // what the text should give, read by the rule and not by the code of the crate
+            let first_bad_grid = g.iter().copied().find(|t| bad_number(t));
+            let first_bad_cell = rows
+                .iter()
+                .flatten()
+                .copied()
+                .find(|t| *t != "-" && bad_number(t));
+            let nums: Vec<f64> = g.iter().filter_map(|t| t.parse().ok()).collect();
+            let wide = nums.len() == 4
+                && (!(nums[0] - nums[2]).is_finite() || !(nums[1] - nums[3]).is_finite());
+            let result = HeightMap::from_text(&text);
+            match (&first_bad_grid, wide, &first_bad_cell) {
+                (Some(t), _, _) => {
+                    let e = result.unwrap_err();
+                    let expected = if t.parse::<f64>().is_ok() {
+                        Some(CODE_GRID_NOT_FINITE)
+                    } else {
+                        None
+                    };
+                    assert_eq!(e.code(), expected, "{text:?}");
+                    refused += 1;
+                }
+                (None, true, _) => {
+                    assert_eq!(
+                        result.unwrap_err().code(),
+                        Some(CODE_AREA_TOO_WIDE),
+                        "{text:?}"
+                    );
+                    refused += 1;
+                }
+                (None, false, Some(t)) => {
+                    let e = result.unwrap_err();
+                    let expected = if t.parse::<f64>().is_ok() {
+                        Some(CODE_HEIGHT_NOT_FINITE)
+                    } else {
+                        None
+                    };
+                    assert_eq!(e.code(), expected, "{text:?}");
+                    refused += 1;
+                }
+                (None, false, None) => {
+                    let m = result.unwrap_or_else(|e| panic!("{text:?}: {e}"));
+                    let gr = m.grid;
+                    assert!([gr.x0, gr.y0, gr.x1, gr.y1].iter().all(|v| v.is_finite()));
+                    let (sx, sy) = gr.step();
+                    assert!(sx.is_finite() && sy.is_finite(), "{text:?}");
+                    assert!((0..gr.len()).all(|i| m.get(i).is_none_or(f64::is_finite)));
+                    read += 1;
+                }
+            }
+        }
+        // both sides of the rule were reached
+        assert!(read > 200 && refused > 500, "{read} {refused}");
     }
 }

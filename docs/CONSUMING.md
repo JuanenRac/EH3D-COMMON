@@ -52,6 +52,16 @@ A feature of a sibling is passed on with the name of the crate: `serial = ["eh3d
 
 `Ortho::fit_box` and `Ortho::fit` put a box of the machine (or the table and the machine height) in an area of pixels, centred and with a margin, at the largest scale that holds it; a box with no extent keeps one pixel per millimetre. `StandardView::orbit_angles` gives the turn and tilt, in degrees, that a program with an orbit made of a turn and a tilt of `Iso` uses for each view (front 315 and 0, side 225 and 0, isometric 0 and 30), and `Iso::standard` builds the fitted `Iso` of the three views that have one. All of it is new: `Iso`, `Iso::fit` and `Iso::project` are unchanged.
 
+## A saved height map is read or refused (`eh3d_levelling::HeightMap::from_text`)
+
+The text of a height map (`levelling 1`, the `grid` line and the rows) is read only when every number in it is a real number. A map with `nan` or `inf` (also `-inf`, `infinity` and a number too big to be one, such as `1e999`) in the `grid` line or in a height, or with an area so wide that its width or height is not a number, is refused with `Error::BadMap`, as before, but with a code at the start of its text that `Error::code()` reads and `eh3d_levelling::explain(code, lang)` says in the eight languages of the suite (`en`, `es`, `de`, `fr`, `it`, `ja`, `zh`, `pt` in European Portuguese). The format of a valid map does not change: a gap is still `-`, and an area with no width is still a valid map. The other faults of a map have words and no code.
+
+| Code | What it is |
+|---|---|
+| `LEV-001` | a number of the `grid` line is not finite |
+| `LEV-002` | a height of a row is not finite (it used to be refused as `Error::BadReading`) |
+| `LEV-003` | the width or the height of the area is not a number: two finite corners that are too far apart |
+
 ## The CI of the repository that uses it
 
 The workflow `rust.yml` of a consuming repository has a variable that names the **tag** of each sibling it is built against, so that a change of `main` here does not break it by surprise:
