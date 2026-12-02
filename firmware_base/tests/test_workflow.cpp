@@ -462,6 +462,7 @@ static void a_job_is_held_and_a_stop_reaches_the_job_of_the_machine() {
     CHECK(w.cancel_request().path == "/api/v1/jobs/j42/cancel");
     w.on_fleet(fleet_of("j42", "waiting", 30, "hold"), "m1");
     CHECK(w.stage() == Stage::Waiting && w.held() && !w.tool_wait());
+    CHECK(w.held_clear());  // a drilling job of this screen: its waits are told apart from those of a G-code job
     CHECK(w.release_request().path == "/api/v1/jobs/j42/resume" && w.pause_request().path.empty());
     CHECK(w.confirm_request().path.empty());  // a held job is not at a tool change
     w.on_fleet(fleet_of("j42", "waiting", 30, "resume"), "m1");
@@ -480,6 +481,7 @@ static void a_job_is_held_and_a_stop_reaches_the_job_of_the_machine() {
     CHECK(w.plunge_wait() && w.held() && !w.power_wait());
     w.on_fleet(fleet_of("j42", "busy", 31, ""), "m1");
     CHECK(w.stage() == Stage::Running && !w.held() && w.release_request().path.empty());
+    CHECK(!w.held_clear());
     // the tool change is answered with confirm, not with resume
     w.on_fleet(fleet_of("j42", "waiting", 50, "tool_change"), "m1");
     CHECK(w.tool_wait() && !w.held());

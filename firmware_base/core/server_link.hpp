@@ -319,7 +319,7 @@ inline Request machine_stop_request(const std::string& machine) { return {"POST"
 /// the job asks something else by then. A server of an earlier version gives no identifier and gets none.
 inline std::string answer_body(const std::string& question) { return question.empty() ? std::string("{}") : "{\"question\":" + json_quote(question) + "}"; }
 inline Request job_confirm_request(const std::string& id, const std::string& question = {}) { return {"POST", "/api/v1/jobs/" + id + "/confirm", answer_body(question)}; }
-/// Holds a running job where it is (`POST /jobs/:id/pause`) and lets a held one go on (`POST /jobs/:id/resume`); the server holds only G-code jobs.
+/// Holds a running job where it is (`POST /jobs/:id/pause`) and lets a held one go on (`POST /jobs/:id/resume`). A drilling or routing job holds at the end of a hole or path.
 inline Request job_pause_request(const std::string& id) { return {"POST", "/api/v1/jobs/" + id + "/pause", "{}"}; }
 inline Request job_resume_request(const std::string& id, const std::string& question = {}) { return {"POST", "/api/v1/jobs/" + id + "/resume", answer_body(question)}; }
 /// Asks the server to make a new job, ready and not started, from the saved request of a stopped one (`POST /jobs/:id/resume-from`): it brings the `skip` forward

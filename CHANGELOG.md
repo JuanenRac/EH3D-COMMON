@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Shared base of the touch screens, brought up to date with the screens (`firmware_base`):** the base now holds the version of the two screens that send the seven allowed settings to the server: the editor limits and texts (`core/hmi_config.hpp`, `core/ui_text.hpp`, `core/locales.hpp`, `core/workflow.hpp`), the refusals of the server in the eight languages (`core/server_errors_gen.hpp`), the client of the server (`core/server_link.hpp`), the fonts with the new characters and the tests of the texts and of the workflow. The copies of both screens match the base again (`FIRMWARE_BASE=PASS`). Host-tested only.
+
 ## [0.4.2] - The Marlin controller follows every coordinate change and says whether its position can be believed
 
 - **The Marlin controller follows every change of the coordinates (`eh3d-controller`, fix):** a `G92` sent with `send_line` or by a program was not followed, so the machine position it reported was wrong. It now asks for the position before and after `G92`, `G92.1`, `G53` to `G59.3`, `G10 L`, `M206`, `M428`, `M501` and `M502`, and recovers the offset after a homing; a restart of the board drops it. Tried against the simulated device only.
