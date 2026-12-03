@@ -1,0 +1,18 @@
+[package]
+name = "eh3d-corpus-private"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "Test helper of the suite: finds a private folder of sample files named by an environment variable, lists its files with limits, and makes the same damaged copies of a sample for every program"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+# the tests make their own folders
+tempfile = "3"
+
+[lints]
+workspace = true
