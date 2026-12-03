@@ -484,6 +484,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "eh3d-corpus-private"
+version = "0.0.1"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "eh3d-diagnostic"
 version = "0.0.1"
 dependencies = [
