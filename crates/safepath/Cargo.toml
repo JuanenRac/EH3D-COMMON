@@ -11,6 +11,8 @@ repository.workspace = true
 [dependencies]
 
 [dev-dependencies]
+# the damaged copies of a text that every program must survive
+eh3d-corpus-private = { path = "../corpus" }
 # the tests make their own files
 tempfile = "3"
 
