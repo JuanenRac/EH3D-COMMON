@@ -83,7 +83,10 @@ pub fn apply(ctx: &egui::Context, program: Phoenix, mode: ThemeMode) {
         (TextStyle::Body, prop(BODY)),
         (TextStyle::Button, prop(BODY)),
         (TextStyle::Heading, prop(HEADING)),
-        (TextStyle::Monospace, FontId::new(MONO, FontFamily::Monospace)),
+        (
+            TextStyle::Monospace,
+            FontId::new(MONO, FontFamily::Monospace),
+        ),
     ]
     .into();
     style.spacing.item_spacing = Vec2::new(8.0, 6.0);
@@ -129,7 +132,14 @@ pub fn paint_icon(painter: &egui::Painter, rect: egui::Rect, icon: Icon, ink: Co
     }
 }
 
-fn tool(ui: &mut Ui, icon: Icon, words: &str, show_words: bool, on: bool, enabled: bool) -> Response {
+fn tool(
+    ui: &mut Ui,
+    icon: Icon,
+    words: &str,
+    show_words: bool,
+    on: bool,
+    enabled: bool,
+) -> Response {
     let enabled = enabled && ui.is_enabled();
     let font = FontId::proportional(BODY);
     let ink_text = ui.visuals().widgets.inactive.fg_stroke.color;
@@ -202,13 +212,7 @@ pub fn tool_button(ui: &mut Ui, icon: Icon, words: &str, on: bool, enabled: bool
 }
 
 /// A button of a tool bar with its drawing and its words.
-pub fn tool_button_labelled(
-    ui: &mut Ui,
-    icon: Icon,
-    words: &str,
-    on: bool,
-    enabled: bool,
-) -> bool {
+pub fn tool_button_labelled(ui: &mut Ui, icon: Icon, words: &str, on: bool, enabled: bool) -> bool {
     tool(ui, icon, words, true, on, enabled).clicked()
 }
 
@@ -452,7 +456,7 @@ mod tests {
         let ctx = egui::Context::default();
         apply(&ctx, Phoenix::Cad, ThemeMode::Light);
         let mut pressed = false;
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             tool_bar(ui, "tools", |ui| {
                 for icon in Icon::ALL {
                     pressed |= tool_button(ui, *icon, "words", false, true);
@@ -472,13 +476,21 @@ mod tests {
                 ui.label("2");
                 ui.end_row();
             });
-            pressed |= empty_state(ui, Phoenix::Cad, Icon::Open, "Nothing", "Open", Some("Open"));
+            pressed |= empty_state(
+                ui,
+                Phoenix::Cad,
+                Icon::Open,
+                "Nothing",
+                "Open",
+                Some("Open"),
+            );
             let ctx = ui.ctx().clone();
             let answer = dialog(&ctx, Phoenix::Cad, "Title", "OK", "Cancel", true, |ui| {
                 ui.label("body");
             });
             pressed |= answer.is_some();
         });
+        out.textures_delta.clear();
         assert!(!pressed);
     }
 }
