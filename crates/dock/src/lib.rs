@@ -6,13 +6,14 @@
 //! of a window ([`geom`], [`arrange`]), the text form of a layout ([`serial`]), the workspaces ([`workspaces`]), the settings lines ([`config`],
 //! [`recent`], [`recent_store`]), the shortcuts ([`shortcuts`]), the menus ([`menu`], [`stdmenus`]), the panels and workspaces proposed for each sector of the
 //! suite ([`sectors`]), what the window about a program of the PHOENIX family says ([`about`]), the colours of that family ([`palette`]), the whole state of the frame ([`core`]) and a picture of a layout as SVG ([`preview`]). With the feature `gui` the same state is drawn with
-//! egui 0.37 ([`gui`]).
+//! egui 0.37 ([`gui`]), with the look the programs share ([`tokens`], [`icons`] and, drawn, `style`).
 
 pub mod about;
 pub mod arrange;
 pub mod config;
 pub mod core;
 pub mod geom;
+pub mod icons;
 pub mod key_store;
 pub mod menu;
 pub mod model;
@@ -25,7 +26,13 @@ pub mod serial;
 pub mod shortcuts;
 pub mod stdmenus;
 pub mod texts;
+pub mod tokens;
 pub mod workspaces;
 
+/// The compact controls: the ribbon, lists of tools, the switch and the functions that do not exist yet.
+#[cfg(feature = "gui")]
+pub mod controls;
 #[cfg(feature = "gui")]
 pub mod gui;
+#[cfg(feature = "gui")]
+pub mod style;

@@ -32,6 +32,7 @@ enum class T : unsigned {
     Elapsed, EndsAt, Routed, Changes, StageDone, FollowRouting, BoardOut, JogLimit, JogRaise, WhyJobRunning, Continuous, RackTitle, RackNoSlot, RackShared, RackUndefined, RackNotChained,
     WhyNoSpindleHere, SrvDegraded,
     ResumeStarts, ResumeRefused, PowerStarts, PlungeStarts,
+    HeldClear, HeldPower, HeldPlunge,
     Count
 };
 
@@ -167,6 +168,9 @@ inline const Row& text_row(T t) {
         {"The server does not go on by itself", "El servidor no continúa por sí solo", "Il server non riprende da solo", "Der Server setzt nicht selbst fort", "Le serveur ne reprend pas seul", "O servidor não continua sozinho", "服务器无法自行继续", "サーバーは自動で続行しません"},
         {"Continue again to switch the spindle or the laser on: keep clear", "Al seguir otra vez se enciende el husillo o el láser: apártese", "Continuando ancora si accende il mandrino o il laser: stare lontani", "Beim erneuten Fortsetzen gehen Spindel oder Laser an: Abstand!", "En continuant encore, la broche ou le laser s'allume : écartez-vous", "Ao continuar de novo, o fuso ou o laser liga-se: afaste-se", "再次继续将开启主轴或激光：请远离", "もう一度続行するとスピンドルかレーザーが始動します。離れてください"},
         {"Continue again to take the tool down into the work: keep clear", "Al seguir otra vez la herramienta baja a la pieza: apártese", "Continuando ancora l'utensile scende nel pezzo: stare lontani", "Beim erneuten Fortsetzen taucht das Werkzeug ein: Abstand!", "En continuant encore, l'outil descend dans la pièce : écartez-vous", "Ao continuar de novo, a ferramenta desce para a peça: afaste-se", "再次继续后刀具下到工件：请远离", "もう一度続行すると工具がワークへ下ります：離れてください"},
+        {"Held with the head clear: Resume lets the job go on", "En pausa con el cabezal apartado: Reanudar sigue el trabajo", "In pausa con la testa lontana: Riprendi continua il lavoro", "Angehalten, Kopf ist frei: Fortsetzen führt den Auftrag weiter", "En pause, tête dégagée : Reprendre continue le travail", "Em pausa com a cabeça afastada: Retomar continua o trabalho", "已暂停，加工头已离开工件：按继续让作业接着做", "一時停止中、ヘッドは離れています：再開でジョブが続きます"},
+        {"Spindle stopped: Resume starts it; the job asks again before the head goes back", "Husillo parado: Reanudar lo arranca; se vuelve a preguntar antes de que el cabezal regrese", "Mandrino fermo: Riprendi lo avvia; si chiede ancora prima che la testa torni", "Spindel steht: Fortsetzen startet sie; vor der Rückfahrt wird erneut gefragt", "Broche arrêtée : Reprendre la démarre ; on redemande avant le retour de la tête", "Fuso parado: Retomar arranca-o; volta a perguntar antes de a cabeça regressar", "主轴已停止：按继续启动主轴；加工头返回前会再次确认", "スピンドル停止中：再開で始動します。ヘッドが戻る前にもう一度確認します"},
+        {"The spindle turns: Resume moves the head and takes the tool down into the work", "El husillo gira: Reanudar mueve el cabezal y baja la herramienta a la pieza", "Il mandrino gira: Riprendi muove la testa e fa scendere l'utensile nel pezzo", "Spindel läuft: Fortsetzen bewegt den Kopf und taucht das Werkzeug ins Werkstück", "La broche tourne : Reprendre déplace la tête et descend l'outil dans la pièce", "O fuso roda: Retomar move a cabeça e desce a ferramenta para a peça", "主轴在转：按继续移动加工头，刀具下到工件中", "スピンドル回転中：再開でヘッドが動き、工具がワークに下ります"},
     }};
     return rows[static_cast<std::size_t>(t)];
 }

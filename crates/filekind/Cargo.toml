@@ -9,8 +9,12 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+# the one rule for the name of a device of Windows
+eh3d-safepath = { version = ">=0.0.1", path = "../safepath" }
 
 [dev-dependencies]
+# the damaged copies of a text that every program must survive
+eh3d-corpus-private = { path = "../corpus" }
 # the tests make their own archives
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

@@ -273,7 +273,7 @@ public:
         if (!own.path.empty() && job_id_ != on_machine) out.push_back(own);
         return out;
     }
-    /// Holds the running job (the server holds only G-code jobs: for a drilling or routing job it answers with the reason, which the screen shows; the job is never cancelled).
+    /// Holds the running job: a G-code job where it is, a drilling or routing job at the end of the hole or path it is on (a server of an earlier version answers with the reason, which the screen shows; the job is never cancelled).
     Request pause_request() const { return stage_ == Stage::Running ? job_pause_request(job_id_) : Request{}; }
     /// True while the operator's hold keeps the job waiting (the server shows it waiting with a `hold` or `resume` pause), as opposed to a tool change.
     bool held() const { return stage_ == Stage::Waiting && (pause_ == "hold" || pause_ == "resume"); }
@@ -284,6 +284,9 @@ public:
     bool power_wait() const { return resume_wait() && power_on_; }
     /// True while that job waits with the head over the point, before the server takes the tool down into the work again.
     bool plunge_wait() const { return resume_wait() && plunge_; }
+    /// True while a drilling or routing job of this screen is held with the head clear of the work: its waits are told apart from those of a G-code job. A job followed again after a
+    /// reset, whose file the screen does not have, keeps the general sentences.
+    bool held_clear() const { return held() && slots_[cur_].loaded && !slots_[cur_].gcode; }
     /// True while the job waits for the operator at a tool change.
     bool tool_wait() const { return stage_ == Stage::Waiting && !held(); }
     /// The request that lets a held job go on.

@@ -445,7 +445,7 @@ version = "0.0.1"
 
 [[package]]
 name = "eh3d-common"
-version = "0.4.1"
+version = "0.4.4"
 dependencies = [
  "chrono",
  "eh3d-container",
@@ -465,6 +465,7 @@ name = "eh3d-container"
 version = "0.0.1"
 dependencies = [
  "eh3d-diagnostic",
+ "eh3d-safepath",
  "flate2",
  "serde",
  "serde_json",
@@ -480,6 +481,13 @@ version = "0.0.1"
 dependencies = [
  "serde_json",
  "serialport",
+]
+
+[[package]]
+name = "eh3d-corpus-private"
+version = "0.0.1"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]
@@ -507,6 +515,8 @@ version = "0.0.1"
 name = "eh3d-filekind"
 version = "0.0.1"
 dependencies = [
+ "eh3d-corpus-private",
+ "eh3d-safepath",
  "flate2",
  "zip",
 ]
@@ -585,6 +595,14 @@ dependencies = [
  "thiserror",
  "zeroize",
  "zip",
+]
+
+[[package]]
+name = "eh3d-safepath"
+version = "0.0.1"
+dependencies = [
+ "eh3d-corpus-private",
+ "tempfile",
 ]
 
 [[package]]

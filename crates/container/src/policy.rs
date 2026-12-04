@@ -50,22 +50,13 @@ pub fn check_name(policy: Policy, name: &str, max_name_bytes: usize) -> Result<(
 
 /// True for the names Windows treats as devices (`CON`, `NUL`, `COM1`, ...), with or without an
 /// extension and in any letter case.
+///
+/// The rule of the suite (`eh3d_safepath::is_reserved_name`) decides; the text before the first dot is also cut of any white
+/// space that ends it (not only spaces), which the old rule did and which is kept. The superscript digits (`COM¹`) are
+/// devices too, as the suite rule says.
 pub fn is_windows_reserved(part: &str) -> bool {
-    let stem = part
-        .split('.')
-        .next()
-        .unwrap_or(part)
-        .trim_end()
-        .to_ascii_uppercase();
-    match stem.as_str() {
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" => true,
-        _ => {
-            let digits = stem
-                .strip_prefix("COM")
-                .or_else(|| stem.strip_prefix("LPT"));
-            matches!(digits, Some(d) if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() && d != "0")
-        }
-    }
+    let stem = part.split('.').next().unwrap_or(part).trim_end();
+    eh3d_safepath::is_reserved_name(stem)
 }
 
 /// The old rule without its fixed length limit.
@@ -142,6 +133,105 @@ mod tests {
             "design/auxiliary",
         ] {
             assert!(check_name(Policy::Strict, ok, 240).is_ok(), "{ok}");
+        }
+    }
+
+    /// The rule this function had before it took the one of `eh3d-safepath`, kept here to compare.
+    fn old_is_windows_reserved(part: &str) -> bool {
+        let stem = part
+            .split('.')
+            .next()
+            .unwrap_or(part)
+            .trim_end()
+            .to_ascii_uppercase();
+        match stem.as_str() {
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" => true,
+            _ => {
+                let digits = stem
+                    .strip_prefix("COM")
+                    .or_else(|| stem.strip_prefix("LPT"));
+                matches!(digits, Some(d) if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() && d != "0")
+            }
+        }
+    }
+
+    #[test]
+    fn the_reserved_name_rule_refuses_everything_the_old_rule_refused() {
+        let mut corpus: Vec<String> = Vec::new();
+        for base in [
+            "CON",
+            "PRN",
+            "AUX",
+            "NUL",
+            "CONIN$",
+            "CONOUT$",
+            "COM",
+            "LPT",
+            "NULL",
+            "CONSOLE",
+            "CONIN",
+            "AUXILIARY",
+            "",
+            "a",
+        ] {
+            corpus.push(base.to_string());
+            for suffix in [
+                "",
+                "0",
+                "1",
+                "5",
+                "9",
+                "10",
+                "\u{b9}",
+                "\u{b2}",
+                "\u{b3}",
+                ".txt",
+                ".tar.gz",
+                ". ",
+                " ",
+                "  .x",
+                "\t",
+                "\u{a0}",
+                "\u{2003}.json",
+                ".",
+                "..",
+                " .",
+            ] {
+                for case in 0..3 {
+                    let text = format!("{base}{suffix}");
+                    corpus.push(match case {
+                        0 => text,
+                        1 => text.to_ascii_lowercase(),
+                        _ => {
+                            let mut chars = text.chars();
+                            match chars.next() {
+                                Some(first) => {
+                                    first.to_ascii_uppercase().to_string()
+                                        + &chars.as_str().to_ascii_lowercase()
+                                }
+                                None => text,
+                            }
+                        }
+                    });
+                }
+            }
+        }
+        for name in &corpus {
+            if old_is_windows_reserved(name) {
+                assert!(
+                    is_windows_reserved(name),
+                    "{name:?} was refused and is not now"
+                );
+            }
+        }
+        // what the suite rule adds: the superscript digits, which Windows takes for devices
+        for added in ["COM\u{b9}", "lpt\u{b2}.txt", "Com\u{b3}"] {
+            assert!(!old_is_windows_reserved(added), "{added:?}");
+            assert!(is_windows_reserved(added), "{added:?}");
+        }
+        // and what stays an ordinary name
+        for ok in ["COM0", "LPT0", "COM10", "NULL", "CONSOLE", "COM", ""] {
+            assert!(!is_windows_reserved(ok), "{ok:?}");
         }
     }
 

@@ -1,6 +1,6 @@
 [package]
 name = "eh3d-common"
-version = "0.4.1"
+version = "0.4.4"
 edition = "2021"
 rust-version = "1.89"
 description = "Shared data model of the EH3D Fabrication Suite: the .eh3dproj project container, its metadata, integrity checks and the machine telemetry types."
@@ -13,9 +13,9 @@ categories = ["data-structures", "parser-implementations"]
 
 [workspace]
 # the data crate of the suite is the root package; the crates beside it may draw, read files or talk to machines
-members = [".", "crates/view", "crates/archive", "crates/controller", "crates/formats", "crates/filedialog", "crates/fleet", "crates/levelling", "crates/auxnode", "crates/inspect", "crates/image", "crates/summary", "crates/diagnostic", "crates/container", "crates/project", "crates/materials", "crates/printmaterials", "crates/printers", "crates/serverclient", "crates/dock", "crates/viewer", "crates/filekind", "crates/attachpanel"]
+members = [".", "crates/view", "crates/archive", "crates/controller", "crates/formats", "crates/filedialog", "crates/fleet", "crates/levelling", "crates/auxnode", "crates/inspect", "crates/image", "crates/summary", "crates/diagnostic", "crates/container", "crates/project", "crates/materials", "crates/printmaterials", "crates/printers", "crates/serverclient", "crates/dock", "crates/viewer", "crates/filekind", "crates/attachpanel", "crates/safepath", "crates/corpus"]
 # a plain `cargo test` or `cargo clippy` covers the same crates as the CI
-default-members = [".", "crates/view", "crates/archive", "crates/controller", "crates/formats", "crates/filedialog", "crates/fleet", "crates/levelling", "crates/auxnode", "crates/inspect", "crates/image", "crates/summary", "crates/diagnostic", "crates/container", "crates/project", "crates/materials", "crates/printmaterials", "crates/printers", "crates/serverclient", "crates/dock", "crates/viewer", "crates/filekind", "crates/attachpanel"]
+default-members = [".", "crates/view", "crates/archive", "crates/controller", "crates/formats", "crates/filedialog", "crates/fleet", "crates/levelling", "crates/auxnode", "crates/inspect", "crates/image", "crates/summary", "crates/diagnostic", "crates/container", "crates/project", "crates/materials", "crates/printmaterials", "crates/printers", "crates/serverclient", "crates/dock", "crates/viewer", "crates/filekind", "crates/attachpanel", "crates/safepath", "crates/corpus"]
 resolver = "2"
 
 [workspace.package]

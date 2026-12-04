@@ -987,6 +987,12 @@ impl Dock {
             pal.tab_ink = pal.accent;
             pal.marked = true;
         }
+        if crate::style::is_applied(ui.ctx()) {
+            // a window with the shared look: the tab in use is joined to its panel and the others lie on the bar
+            pal.tab = pal.bar;
+            pal.tab_active = pal.bg;
+            pal.tab_ink = ui.visuals().hyperlink_color;
+        }
         let v = View {
             defs: &defs,
             lang: self.core.lang,
