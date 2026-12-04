@@ -206,3 +206,13 @@ Only the accents of a window take the colour of its program: main buttons, what 
 * The frame has been run with egui 0.37 in a window-less context in the tests (frames, shortcuts, dragging a tab, dragging a divider, locked layouts); it has not been seen in a real window on every system. The check marks of a menu are drawn as the highlight of the entry.
 * The title of a workspace the person types is not translated.
 * A panel cannot be dropped on a window that belongs to another program; a floating window lives inside the window of the program.
+
+## The shared look
+
+A program that wants the look of the family calls `style::apply(ctx, Phoenix::…, ThemeMode::Dark)` once, and again to change between dark and light. It sets the visuals, the text sizes and the spacing, and puts the accent of the program on what is selected.
+
+* `style::tool_bar` and `style::status_bar` are the bars above and below the panels; `style::tool_button` and `style::tool_button_labelled` draw an `icons::Icon` (drawn for this project, no outside picture), with the words under the pointer and for screen readers.
+* `style::section`, `style::form` with `style::field`, and `style::table` lay out the inside of a panel.
+* `style::empty_state` says what a panel is for when it has nothing, with the button that fills it; `style::dialog` is a dialog with its buttons in the usual place and Escape to leave.
+
+The words are the ones of the program, in its eight languages.
