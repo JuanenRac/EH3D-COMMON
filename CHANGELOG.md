@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Compact controls for the PHOENIX windows (`eh3d-dock`, new module `controls` with the feature `gui`):** a ribbon of captioned groups, a tool that opens a list, a switch, and a tool for a function that does not exist yet (shown off, with "not available yet" in eight languages). New drawings for the constraints, the dimensions and the changes of a sketch, for reports and for the functions to come. Big buttons with their name under them, coloured drawings, two rows of small tools beside them, a field for a quantity with its unit, a slider, a list to choose from and a list under a tool that can be held open.
+
 ## [0.4.4] - Shared look for the PHOENIX windows: themes, icons, toolbars, status bar and forms
 
 - **A shared look for the windows of the programs (`eh3d-dock`, new modules `tokens`, `icons` and, with the feature `gui`, `style`):** `style::apply(ctx, program, mode)` sets the colours (dark and light, every ink checked at 4.5 to 1), the sizes of the text and the spacing of a whole window with the accent of the program; `style` also has a tool bar with drawn tools (icons made for this project, kept as data in `icons`), a status bar, headings, aligned forms, striped tables, empty pages with a main button and dialogs, and `ThemeMode::label` names the two looks in eight languages. In a window with this look the tab in use is joined to its panel. A program that does not call `apply` looks as before; nothing public is removed or changed.

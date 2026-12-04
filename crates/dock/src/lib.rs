@@ -29,6 +29,9 @@ pub mod texts;
 pub mod tokens;
 pub mod workspaces;
 
+/// The compact controls: the ribbon, lists of tools, the switch and the functions that do not exist yet.
+#[cfg(feature = "gui")]
+pub mod controls;
 #[cfg(feature = "gui")]
 pub mod gui;
 #[cfg(feature = "gui")]
