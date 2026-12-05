@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.5] - Compact controls for the windows of the PHOENIX programs
+
 - **Compact controls for the PHOENIX windows (`eh3d-dock`, new module `controls` with the feature `gui`):** a ribbon of captioned groups, a tool that opens a list, a switch, and a tool for a function that does not exist yet (shown off, with "not available yet" in eight languages). New drawings for the constraints, the dimensions and the changes of a sketch, for reports and for the functions to come. Big buttons with their name under them, coloured drawings, two rows of small tools beside them, a field for a quantity with its unit, a slider, a list to choose from and a list under a tool that can be held open.
 
 ## [0.4.4] - Shared look for the PHOENIX windows: themes, icons, toolbars, status bar and forms
