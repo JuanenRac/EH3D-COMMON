@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The refusals of the server are all known again (fix):** the table of the client library had 163 of the 191 codes of the server and the table of the firmware base 176; both are generated again from the catalog and say every refusal in the eight languages. A new job of the CI fails when either table is not the one the catalog gives (`tools/gen_server_errors.py --check` and `--check-firmware`).
+- **Taking a branch out of a project is all or nothing, and never through a link (security):** `extract_branch` wrote the files one by one into the target folder, so a branch that failed half way left files behind and the next try stopped on them, and a symbolic link (or a junction) in the target folder sent the files elsewhere. The files are now written into a hidden folder beside the target and moved into place only when every one was read whole; a file already there or a link on the way is refused before anything is written. 2 new tests and a stronger one.
+- **Addresses of the documentation range in the examples, texts and tests:** the address of a real machine is replaced by `192.0.2.10` (and by the private `10.20.30.40` where a test needs a private address), in the client library, the settings, the server panel and its texts in the eight languages, and the tests of the firmware base.
+- **The validation of the repository refuses the address of a real machine of the workshop:** `tools/ci_validate.py` fails when a tracked file holds it.
+
 ## [0.4.5] - Compact controls for the windows of the PHOENIX programs
 
 - **Compact controls for the PHOENIX windows (`eh3d-dock`, new module `controls` with the feature `gui`):** a ribbon of captioned groups, a tool that opens a list, a switch, and a tool for a function that does not exist yet (shown off, with "not available yet" in eight languages). New drawings for the constraints, the dimensions and the changes of a sketch, for reports and for the functions to come. Big buttons with their name under them, coloured drawings, two rows of small tools beside them, a field for a quantity with its unit, a slider, a list to choose from and a list under a tool that can be held open.

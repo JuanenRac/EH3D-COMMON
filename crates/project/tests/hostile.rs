@@ -91,6 +91,60 @@ fn a_branch_that_cannot_be_taken_out_whole_leaves_no_half_file() {
     let out = dir.path().join("out");
     assert!(project.extract_branch("cnc", &out).is_err());
     assert!(!out.join("part.json").exists());
+    // no file of the branch was left, and no hidden folder of the extraction either
+    assert!(!out.join("branch.json").exists());
+    let left: Vec<String> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".extract-"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn a_file_already_there_stops_the_extraction_before_anything_is_written_and_it_can_be_tried_again()
+{
+    let dir = tempdir().unwrap();
+    let path = synthetic(dir.path()).path().to_owned();
+    let mut project = Project::open(&path, &OpenOptions::default()).unwrap();
+    let out = dir.path().join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(out.join("part.json"), b"mine").unwrap();
+    assert!(project.extract_branch("cnc", &out).is_err());
+    assert_eq!(fs::read(out.join("part.json")).unwrap(), b"mine");
+    assert_eq!(
+        fs::read_dir(&out).unwrap().count(),
+        1,
+        "nothing else was written"
+    );
+    fs::remove_file(out.join("part.json")).unwrap();
+    assert!(project.extract_branch("cnc", &out).unwrap() >= 2);
+    assert!(out.join("part.json").exists() && out.join("branch.json").exists());
+}
+
+#[test]
+fn a_symbolic_link_on_the_way_is_refused_and_nothing_is_written_through_it() {
+    let dir = tempdir().unwrap();
+    let path = synthetic(dir.path()).path().to_owned();
+    let mut project = Project::open(&path, &OpenOptions::default()).unwrap();
+    let elsewhere = dir.path().join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    let out = dir.path().join("out");
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(&elsewhere, &out).is_ok();
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_dir(&elsewhere, &out).is_ok();
+    if !made {
+        // Windows without the right to make links: nothing to try here
+        return;
+    }
+    match project.extract_branch("cnc", &out) {
+        Err(eh3d_container::ContainerError::Rejected(v)) => {
+            assert_eq!(v.code, PkgCode::SpecialEntry)
+        }
+        other => panic!("not refused as a link: {other:?}"),
+    }
+    assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
 }
 
 #[test]

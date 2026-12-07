@@ -434,7 +434,7 @@ mod tests {
 
     fn settings() -> Settings {
         let mut s = Settings::default();
-        s.set("server_address", "192.168.0.180:18200").unwrap();
+        s.set("server_address", "192.0.2.10:18200").unwrap();
         s.set("server_machine", "bungard").unwrap();
         s.set("server_token", "kept-value").unwrap();
         s

@@ -1112,7 +1112,7 @@ fn addresses_are_checked_strictly_and_other_networks_need_their_switch() {
         "10.1.2.3",
         "172.16.0.1",
         "172.31.255.254",
-        "192.168.0.180",
+        "10.20.30.40",
         "169.254.1.1",
         "fe80::1",
         "fd00::1",

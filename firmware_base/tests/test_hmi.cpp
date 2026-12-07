@@ -468,7 +468,7 @@ static void the_stop_is_a_flag_and_is_tried_again() {
 // A settings file damaged at every place and in many copies (a fixed seed, so a failure is the same failure every time): it is always read, and no value ever leaves its range.
 static void settings_file_damaged() {
     const std::string seed =
-        "# the screen\nlanguage = es\ntheme = forge\norientation = landscape\nbrightness_percent = 60\nidle_dim_s = 300\nserver_host = 192.168.0.180\nserver_port = 18200\n"
+        "# the screen\nlanguage = es\ntheme = forge\norientation = landscape\nbrightness_percent = 60\nidle_dim_s = 300\nserver_host = 192.0.2.10\nserver_port = 18200\n"
         "poll_s = 5\nconfirm_moves = on\nconfirm_timeout_ms = 8000\njog_max_mm = 20\nspindle_max_rpm = 24000\ntoken = abcdefgh12345678\nvoice_orders = off\n";
     auto in_range = [](const Settings& s) {
         return s.brightness_percent >= 10 && s.brightness_percent <= 100 && s.idle_dim_s <= 3600 && s.server_port >= 1 && s.poll_s >= 1 && s.poll_s <= 60 &&

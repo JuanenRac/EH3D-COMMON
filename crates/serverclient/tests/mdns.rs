@@ -28,7 +28,7 @@ fn answer() -> Vec<u8> {
         "EH3D Server on cm5",
         "cm5.local",
         18200,
-        Ipv4Addr::new(192, 168, 0, 180),
+        Ipv4Addr::new(192, 0, 2, 10),
         120,
     )
     .unwrap()
@@ -79,10 +79,7 @@ fn with_the_key_on_the_client_gives_the_addresses_found() {
         .with_bind("127.0.0.1:0".parse().unwrap());
     let c =
         Client::new(settings("on"), Box::new(SimServer::new())).with_discovery(Box::new(resolver));
-    assert_eq!(
-        c.discover().unwrap(),
-        vec!["192.168.0.180:18200".to_string()]
-    );
+    assert_eq!(c.discover().unwrap(), vec!["192.0.2.10:18200".to_string()]);
     handle.join().unwrap();
 }
 
@@ -117,10 +114,7 @@ fn a_hostile_answer_from_the_network_gives_nothing_and_does_not_stop_the_search(
         .with_bind("127.0.0.1:0".parse().unwrap());
     let c =
         Client::new(settings("on"), Box::new(SimServer::new())).with_discovery(Box::new(resolver));
-    assert_eq!(
-        c.discover().unwrap(),
-        vec!["192.168.0.180:18200".to_string()]
-    );
+    assert_eq!(c.discover().unwrap(), vec!["192.0.2.10:18200".to_string()]);
     handle.join().unwrap();
 }
 

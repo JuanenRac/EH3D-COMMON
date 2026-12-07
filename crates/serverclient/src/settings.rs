@@ -1,7 +1,7 @@
 //! The settings of the link to the server, read from the keys of the machine file every program already has.
 //!
 //! ```text
-//! server_address = 192.168.0.180:18200   # host:port of EH3D-SERVER; empty = no server
+//! server_address = 192.0.2.10:18200      # host:port of EH3D-SERVER; empty = no server
 //! server_token = ...                      # the token of a program (write-only: never shown, never logged)
 //! server_machine = bungard                # the machine the jobs are for
 //! server_timeout_s = 15                   # 1 to 120: how long a request may take before it is given up

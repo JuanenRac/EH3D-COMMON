@@ -431,7 +431,7 @@ mod tests {
             "EH3D Server on cm5",
             "cm5.local",
             18200,
-            Ipv4Addr::new(192, 168, 0, 180),
+            Ipv4Addr::new(192, 0, 2, 10),
             ttl,
         )
         .unwrap()
@@ -455,7 +455,7 @@ mod tests {
         assert_eq!(found[0].instance, "EH3D Server on cm5");
         assert_eq!(found[0].host, "cm5.local");
         assert_eq!(found[0].port, 18200);
-        assert_eq!(found[0].address(), "192.168.0.180:18200");
+        assert_eq!(found[0].address(), "192.0.2.10:18200");
     }
 
     #[test]
@@ -587,7 +587,7 @@ mod tests {
             .with_bind("127.0.0.1:0".parse().unwrap());
         let list = resolver.find(Duration::from_secs(5));
         handle.join().unwrap();
-        assert_eq!(list, vec!["192.168.0.180:18200".to_string()]);
+        assert_eq!(list, vec!["192.0.2.10:18200".to_string()]);
     }
 
     #[test]

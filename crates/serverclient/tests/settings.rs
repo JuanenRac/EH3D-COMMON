@@ -89,9 +89,9 @@ fn an_address_or_token_with_a_space_or_a_line_break_is_refused() {
 
 #[test]
 fn the_file_text_is_read_with_comments_and_the_other_keys_of_the_program_skipped() {
-    let text = "# EH3D machine connection\nconnection = server\nserver_address = 192.168.0.180:18200  # the CM5\n; another comment\nserver_token = tok-123\nserver_machine = bungard\nserver_timeout_s = 30\nserver_retries = 4\nserver_mdns = on\njog_max_mm = 20\n";
+    let text = "# EH3D machine connection\nconnection = server\nserver_address = 192.0.2.10:18200  # the CM5\n; another comment\nserver_token = tok-123\nserver_machine = bungard\nserver_timeout_s = 30\nserver_retries = 4\nserver_mdns = on\njog_max_mm = 20\n";
     let s = Settings::from_text(text).unwrap();
-    assert_eq!(s.server_address, "192.168.0.180:18200");
+    assert_eq!(s.server_address, "192.0.2.10:18200");
     assert_eq!(s.server_token.expose(), "tok-123");
     assert_eq!(s.server_machine, "bungard");
     assert_eq!(s.server_timeout_s, 30);
@@ -159,7 +159,7 @@ fn the_plain_token_warning_is_for_networks_that_are_not_the_owners() {
         "",
         "127.0.0.1:18200",
         "localhost:18200",
-        "192.168.0.180:18200",
+        "10.20.30.40:18200",
         "10.1.2.3:1",
         "172.20.0.1:1",
         "[::1]:18200",

@@ -903,7 +903,7 @@ mod tests {
 
     fn settings() -> Settings {
         let mut s = Settings::default();
-        s.set("server_address", "192.168.0.180:18200").unwrap();
+        s.set("server_address", "192.0.2.10:18200").unwrap();
         s.set("server_machine", "bungard").unwrap();
         s
     }
@@ -922,7 +922,7 @@ mod tests {
     #[test]
     fn the_form_starts_as_the_settings_and_is_not_dirty() {
         let f = ServerForm::from_settings(&settings());
-        assert_eq!(f.address, "192.168.0.180:18200");
+        assert_eq!(f.address, "192.0.2.10:18200");
         assert_eq!(f.machine, "bungard");
         assert_eq!(f.timeout_s, "15");
         assert_eq!(f.retries, "2");
@@ -975,11 +975,11 @@ mod tests {
     fn an_address_must_be_host_and_port() {
         for (a, good) in [
             ("", true),
-            ("192.168.0.180:18200", true),
+            ("192.0.2.10:18200", true),
             ("cm5.local:18200", true),
             ("http://cm5.local:18200/", true),
             ("[::1]:18200", true),
-            ("192.168.0.180", false),
+            ("192.0.2.10", false),
             (":18200", false),
             ("host:0", false),
             ("host:65536", false),

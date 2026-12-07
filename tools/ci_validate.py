@@ -60,6 +60,10 @@ PRIVATE_FILES = re.compile(
 MAX_TRACKED_BYTES = 1_500_000
 
 
+# The address of a real machine of the workshop must not be published; it is written in two pieces so that this file does not hold it.
+PRIVATE_ADDRESS = re.compile(rb"(?<![0-9.])" + re.escape(b"192.168.0." + b"180") + rb"(?![0-9])")
+
+
 def hygiene_problems() -> list[str]:
     """Build folders, private data, keys, logs and big files must never be tracked by git."""
     import subprocess
@@ -84,6 +88,12 @@ def hygiene_problems() -> list[str]:
         path = ROOT / name
         if path.is_file() and path.stat().st_size > MAX_TRACKED_BYTES and path.suffix.lower() not in {".png", ".jpg", ".svg", ".pdf", ".stl", ".step"}:
             found.append(f"{name} is bigger than {MAX_TRACKED_BYTES // 1000} KB: build output does not belong in the repository")
+        elif path.is_file() and name != "tools/ci_validate.py":
+            try:
+                if PRIVATE_ADDRESS.search(path.read_bytes()):
+                    found.append(f"{name} holds the address of a real machine of the workshop: use one of the documentation range 192.0.2.0/24")
+            except OSError:
+                pass
     for folder, count in sorted(folders.items()):
         found.append(f"{folder}/ is a build or private folder and {count} of its files are tracked")
     return found

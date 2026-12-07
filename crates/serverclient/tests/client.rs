@@ -487,13 +487,13 @@ fn discovery_is_off_by_default_and_asks_nothing_of_the_network() {
     struct One;
     impl eh3d_serverclient::Discover for One {
         fn find(&self, _: Duration) -> Vec<String> {
-            vec!["192.168.0.180:18200".to_string()]
+            vec!["192.0.2.10:18200".to_string()]
         }
     }
     let mut s = settings();
     s.set("server_mdns", "on").unwrap();
     let c = client_for(&sim, s).with_discovery(Box::new(One));
-    assert_eq!(c.discover().unwrap(), vec!["192.168.0.180:18200"]);
+    assert_eq!(c.discover().unwrap(), vec!["192.0.2.10:18200"]);
     // on, but with no resolver: a clear error, not a silent nothing
     let mut s = settings();
     s.set("server_mdns", "on").unwrap();

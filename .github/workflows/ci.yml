@@ -76,3 +76,26 @@ jobs:
             g++ -std=c++17 -Wall -Wextra -O1 -Ifirmware_base/tests/stub -o "/tmp/$test" "firmware_base/tests/$test.cpp"
             "/tmp/$test"
           done
+
+  server-errors:
+    name: The tables of the refusals of the server are the ones the catalog gives
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: EH3D-COMMON
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # the catalog of the server, the texts of Studio and the table of the phone app are the sources of the two generated tables
+      - name: The repositories the tables come from
+        run: |
+          for project in EH3D-SERVER EH3D-STUDIO EH3D-ANDROID-CONTROL; do
+            git clone --quiet --depth 1 "https://github.com/JuanenRac/${project}.git" "${project}"
+          done
+      - name: The table of the client library
+        run: python -I EH3D-COMMON/tools/gen_server_errors.py --check
+      - name: The table of the firmware base
+        run: python -I EH3D-COMMON/tools/gen_server_errors.py --check-firmware

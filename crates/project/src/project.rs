@@ -1634,34 +1634,179 @@ impl Project {
 
     /// Takes the files of a branch out into `directory`, `branch.json` included, byte for byte
     /// (an encrypted branch comes out as it is stored). Files that already exist are not
-    /// replaced. Returns the number of files written.
+    /// replaced, and a symbolic link on the way to a file (or `directory` itself being one) is
+    /// refused, so nothing is written outside `directory`. The files are first written into a
+    /// hidden folder beside `directory` and only moved into place once every one of them was
+    /// read whole: a branch that cannot be read leaves nothing behind, and the extraction can be
+    /// tried again. Returns the number of files written.
     pub fn extract_branch(&mut self, id: &str, directory: &Path) -> Result<usize> {
         let branch = self
             .branches
             .get(id)
             .ok_or_else(|| refuse_at(PkgCode::BranchRef, "there is no such branch", id))?;
         let rels: Vec<String> = branch.files.keys().cloned().collect();
-        let mut count = 0;
+        // everything that would stop the move is found before a byte is written
+        for rel in &rels {
+            check_extract_target(directory, rel)?;
+        }
+        let staging = extract_staging(directory)?;
+        let result = self.extract_into(id, &rels, &staging, directory);
+        let _ = std::fs::remove_dir_all(&staging);
+        result
+    }
+
+    /// Writes the files into `staging`, then moves them into `directory`; on any failure the
+    /// files already moved are taken back out, so `directory` is as it was.
+    fn extract_into(
+        &mut self,
+        id: &str,
+        rels: &[String],
+        staging: &Path,
+        directory: &Path,
+    ) -> Result<usize> {
         for rel in rels {
-            let target = directory.join(&rel);
+            let target = staging.join(rel);
             if let Some(parent) = target.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            let mut stream = self.container.read_stream(&entry_name(id, &rel))?;
+            let mut stream = self.container.read_stream(&entry_name(id, rel))?;
             let mut file = std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&target)?;
-            if let Err(e) = io::copy(&mut stream, &mut file) {
-                // half a file is not left: it looks whole and it stops the next try
-                drop(file);
-                let _ = std::fs::remove_file(&target);
-                return Err(e.into());
-            }
-            count += 1;
+            io::copy(&mut stream, &mut file)?;
+            file.sync_all()?;
         }
-        Ok(count)
+        let mut moved: Vec<PathBuf> = Vec::with_capacity(rels.len());
+        let mut made: Vec<PathBuf> = Vec::new();
+        let outcome = (|| -> Result<()> {
+            for rel in rels {
+                // the check again, right before the move: the folder may have changed meanwhile
+                check_extract_target(directory, rel)?;
+                let target = directory.join(rel);
+                if let Some(parent) = target.parent() {
+                    create_dirs_noting(parent, &mut made)?;
+                }
+                std::fs::rename(staging.join(rel), &target)?;
+                moved.push(target);
+            }
+            Ok(())
+        })();
+        if let Err(e) = outcome {
+            for path in moved.iter().rev() {
+                let _ = std::fs::remove_file(path);
+            }
+            for dir in made.iter().rev() {
+                let _ = std::fs::remove_dir(dir);
+            }
+            return Err(e);
+        }
+        Ok(moved.len())
     }
+}
+
+/// Refuses an extraction to `directory/rel` when the file is already there or when
+/// `directory`, or a folder between it and the file, is a symbolic link (or a junction).
+fn check_extract_target(directory: &Path, rel: &str) -> Result<()> {
+    let link = |path: &Path| -> Result<()> {
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if is_link(&meta) => Err(refuse_at(
+                PkgCode::SpecialEntry,
+                "the place to take the branch out to goes through a symbolic link",
+                &path.display().to_string(),
+            )),
+            Ok(_) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.into()),
+        }
+    };
+    link(directory)?;
+    let mut at = directory.to_path_buf();
+    let parts: Vec<&str> = rel.split('/').collect();
+    for (i, part) in parts.iter().enumerate() {
+        at.push(part);
+        link(&at)?;
+        if i + 1 == parts.len() && std::fs::symlink_metadata(&at).is_ok() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("{} already exists and is not replaced", at.display()),
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
+/// Whether a file is a symbolic link, or on Windows any reparse point (a junction too).
+fn is_link(meta: &std::fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+/// A new, empty, hidden folder beside `directory` (on the same disk, so the files can be
+/// moved with a rename) for the files of an extraction.
+fn extract_staging(directory: &Path) -> Result<PathBuf> {
+    let parent = match directory.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    std::fs::create_dir_all(&parent)?;
+    let name = directory
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "branch".into());
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    for attempt in 0..100u32 {
+        let candidate = parent.join(format!(
+            ".{name}.extract-{}-{stamp:x}-{attempt}",
+            std::process::id()
+        ));
+        match std::fs::create_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "no free name for the folder of the extraction",
+    )
+    .into())
+}
+
+/// Creates `dir` and the folders above it that are missing, noting the ones it made (the
+/// highest first), so that a failed extraction can take them away again.
+fn create_dirs_noting(dir: &Path, made: &mut Vec<PathBuf>) -> Result<()> {
+    let mut missing = Vec::new();
+    let mut at = Some(dir);
+    while let Some(path) = at {
+        if path.as_os_str().is_empty() || std::fs::symlink_metadata(path).is_ok() {
+            break;
+        }
+        missing.push(path.to_path_buf());
+        at = path.parent();
+    }
+    for path in missing.into_iter().rev() {
+        match std::fs::create_dir(&path) {
+            Ok(()) => made.push(path),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(())
 }
 
 /// Reads a `.eh3dproj` package as the content of the `manufacturing` branch (format `1.0`).

@@ -8,6 +8,8 @@ eight texts in either place is an error: no text is ever invented here, and a ro
 
     py -3 tools/gen_server_errors.py          write the table
     py -3 tools/gen_server_errors.py --check  fail when the table on disk is not the one the sources give
+    py -3 tools/gen_server_errors.py --check-firmware  the same for firmware_base/core/server_errors_gen.hpp (its generator, firmware_base/tools/gen_server_errors.py,
+                                                       reads the table of EH3D-ANDROID-CONTROL; every code of the catalog must have its eight texts)
 """
 import json
 import re
@@ -69,7 +71,29 @@ def build() -> str:
     return "\n".join(out) + "\n"
 
 
+def check_firmware() -> None:
+    """Runs the generator of the firmware base with the places of this repository (it is written for the copy in a node) and fails on any difference."""
+    import importlib.util
+
+    base = ROOT / "firmware_base"
+    spec = importlib.util.spec_from_file_location("firmware_gen", base / "tools" / "gen_server_errors.py")
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    gen.ROOT = base
+    gen.CODES = CODES
+    gen.TABLE = GITHUB / "EH3D-ANDROID-CONTROL" / "app" / "src" / "main" / "assets" / "server-errors.json"
+    gen.OUT = base / "core" / "server_errors_gen.hpp"
+    if not gen.CODES.is_file() or not gen.TABLE.is_file():
+        sys.exit("EH3D-SERVER or EH3D-ANDROID-CONTROL is not next to this repository")
+    sys.argv = [sys.argv[0], "--strict", "--check"]
+    if gen.main() != 0:
+        sys.exit("firmware_base/core/server_errors_gen.hpp is not the one the sources give: run firmware_base/tools/gen_server_errors.py from a node, or this check's paths")
+
+
 def main() -> None:
+    if "--check-firmware" in sys.argv:
+        check_firmware()
+        return
     text = build()
     if "--check" in sys.argv:
         have = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
