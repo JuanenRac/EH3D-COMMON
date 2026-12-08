@@ -16,7 +16,8 @@ gui = ["dep:egui"]
 [dependencies]
 eh3d-common = { version = ">=0.1.1", path = "../.." }
 # the settings of the server, the link and the login: the panel shows what this client says
-eh3d-serverclient = { version = ">=0.0.1", path = "../serverclient" }
+# without the feature tls of the client: the panel only reads the settings and the state of a client; the program that connects chooses the TLS
+eh3d-serverclient = { version = ">=0.0.1", path = "../serverclient", default-features = false }
 # the window, only with the feature `gui`
 egui = { version = "0.37.0", default-features = false, optional = true }
 
