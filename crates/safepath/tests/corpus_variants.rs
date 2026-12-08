@@ -6,7 +6,7 @@ use std::io::Cursor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use eh3d_corpus_private::{
-    corpus_files, mutate, redacted_label, short_hash, skip_unless_corpus, Variant,
+    corpus_files, mutate, redacted_label, require_samples, short_hash, skip_unless_corpus, Variant,
 };
 use eh3d_safepath::{decode_text, read_text_file, read_text_from, SafeCode};
 
@@ -150,15 +150,16 @@ fn label_of(stem: &str, code: &str, bytes: &[u8]) -> String {
         .find(|v| stem.ends_with(&format!("__{}", v.name())))
     {
         Some(variant) => redacted_label(variant, code, bytes),
-        None => format!("sin_variante: {} ({})", code, short_hash(bytes)),
+        None => format!("no_variant: {} ({})", code, short_hash(bytes)),
     }
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_text_reader_does_not_panic_on_the_damaged_samples_of_the_private_folder() {
     let _root = skip_unless_corpus!();
     let mut read = 0usize;
+    let mut unreadable = 0usize;
     let mut failures: Vec<String> = Vec::new();
     for ext in DAMAGED_EXTENSIONS {
         for path in corpus_files("rechazo_generados", ext) {
@@ -167,7 +168,10 @@ fn the_text_reader_does_not_panic_on_the_damaged_samples_of_the_private_folder()
                 .and_then(|s| s.to_str())
                 .unwrap_or_default()
                 .to_string();
-            let bytes = std::fs::read(&path).unwrap_or_default();
+            let Ok(bytes) = std::fs::read(&path) else {
+                unreadable += 1;
+                continue;
+            };
             let outcome = catch_unwind(AssertUnwindSafe(|| {
                 // the answer may be an error: only a panic is a failure
                 let _ = read_text_file(&path, 64 * 1024 * 1024);
@@ -179,6 +183,10 @@ fn the_text_reader_does_not_panic_on_the_damaged_samples_of_the_private_folder()
             }
         }
     }
-    println!("muestras leidas: {read}, panicos: {}", failures.len());
     assert!(failures.is_empty(), "{}", failures.join("; "));
+    require_samples(
+        "the_text_reader_does_not_panic_on_the_damaged_samples_of_the_private_folder",
+        read,
+        unreadable,
+    );
 }

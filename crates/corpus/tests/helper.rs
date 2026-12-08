@@ -123,3 +123,26 @@ fn without_the_variable_a_test_is_skipped() {
         eh3d_corpus_private::corpus_root().is_some()
     );
 }
+
+#[test]
+fn samples_that_prove_nothing_are_named_and_the_others_pass() {
+    use eh3d_corpus_private::samples_problem;
+    assert!(samples_problem(0, 0)
+        .unwrap()
+        .contains("no sample was read"));
+    assert!(samples_problem(5, 1)
+        .unwrap()
+        .contains("1 samples could not be read"));
+    assert!(samples_problem(3, 0).is_none());
+}
+
+#[test]
+fn require_samples_passes_with_samples_read() {
+    eh3d_corpus_private::require_samples("require_samples_passes_with_samples_read", 2, 0);
+}
+
+#[test]
+#[should_panic(expected = "no sample was read")]
+fn require_samples_fails_when_nothing_was_read() {
+    eh3d_corpus_private::require_samples("require_samples_fails_when_nothing_was_read", 0, 0);
+}

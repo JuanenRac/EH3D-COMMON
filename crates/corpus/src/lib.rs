@@ -1,9 +1,12 @@
 //! Helper for the tests of the suite that read a private folder of sample files.
 //!
 //! The folder is named by the environment variable `EH3D_CORPUS`. When the variable is missing
-//! the tests that need it print a note and do nothing, so a plain `cargo test` stays green
-//! everywhere (the CI included). Nothing of the folder is ever copied into a repository, and a
-//! failure message never names a sample: it shows the variant, a stable code and a short hash.
+//! the tests that need it print `SKIPPED` and do nothing, so a plain `cargo test` stays green
+//! everywhere (the CI included). The private run sets `EH3D_CORPUS_REQUIRED=1`: there a missing
+//! folder fails, and [`require_samples`] fails a test that read no sample or could not read one,
+//! so an empty folder never passes as checked. Nothing of the folder is ever copied into a
+//! repository, and a failure message never names a sample: it shows the variant, a stable code
+//! and a short hash.
 //!
 //! [`mutate`] makes the ten damaged copies of a sample that every program must survive, the same
 //! ones for every program.
@@ -13,6 +16,35 @@ use std::path::{Component, Path, PathBuf};
 
 /// The environment variable that names the private folder.
 pub const ENV_CORPUS: &str = "EH3D_CORPUS";
+
+/// The environment variable that, set to `1`, makes a missing folder or a test without samples a failure.
+pub const ENV_CORPUS_REQUIRED: &str = "EH3D_CORPUS_REQUIRED";
+
+/// True when `EH3D_CORPUS_REQUIRED` is `1` (the private run of the samples).
+pub fn corpus_required() -> bool {
+    std::env::var_os(ENV_CORPUS_REQUIRED).is_some_and(|value| value == "1")
+}
+
+/// Why the samples a test went through prove nothing, or `None` when they prove something: at least one
+/// was read and none was unreadable.
+pub fn samples_problem(read: usize, unreadable: usize) -> Option<String> {
+    if unreadable > 0 {
+        Some(format!("{unreadable} samples could not be read"))
+    } else if read == 0 {
+        Some("no sample was read: the folder does not hold what the test looks for".to_string())
+    } else {
+        None
+    }
+}
+
+/// At the end of a test over the private folder: prints `CORPUS-COUNT <test> read=N unreadable=M` (the line the
+/// private run adds up) and fails when no sample was read or one could not be read.
+pub fn require_samples(test: &str, read: usize, unreadable: usize) {
+    println!("CORPUS-COUNT {test} read={read} unreadable={unreadable}");
+    if let Some(problem) = samples_problem(read, unreadable) {
+        panic!("{test}: {problem}");
+    }
+}
 
 /// The most files [`corpus_files`] returns.
 pub const MAX_FILES: usize = 5000;
@@ -246,15 +278,20 @@ pub fn corpus_files(sub: &str, ext: &str) -> Vec<PathBuf> {
     }
 }
 
-/// At the start of a test that needs the private folder: gives the folder, or prints a note and
-/// ends the test (it returns from the test function, so the test passes) when `EH3D_CORPUS` is not set.
+/// At the start of a test that needs the private folder: gives the folder, or prints `SKIPPED` and
+/// ends the test (it returns from the test function, so the test passes) when `EH3D_CORPUS` does not
+/// name a folder. With `EH3D_CORPUS_REQUIRED=1` a missing folder fails the test instead.
 #[macro_export]
 macro_rules! skip_unless_corpus {
     () => {
         match $crate::corpus_root() {
             Some(root) => root,
             None => {
-                println!("SALTADO: EH3D_CORPUS no definido");
+                assert!(
+                    !$crate::corpus_required(),
+                    "EH3D_CORPUS_REQUIRED is set but EH3D_CORPUS does not name a folder"
+                );
+                println!("SKIPPED: EH3D_CORPUS does not name a folder");
                 return;
             }
         }
