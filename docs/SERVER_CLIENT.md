@@ -44,6 +44,8 @@ eh3d-serverclient = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/serverc
 | `server_mdns` | `on` or `off` | `off` | look for the server on the local network |
 | `server_max_answer_mib` | 1 to 256 | 8 | the most MiB read from one answer |
 | `server_token_fixed` | `on` or `off` | `off` | the token is written in the settings and does not run out (the token of a node): a `401` does not make the client forget it |
+| `server_plain_any_host` | `on` or `off` | `off` | plain HTTP also to an address outside the local network, where anybody on the way can read the token; off, the client talks only to this computer and to private addresses (use a proxy with HTTPS on the local network) |
+| `server_station_key` | the key of a station (`eh3dst_...`), or empty | empty | write-only: the key of the station this program runs at, which an administrator registered on the server; the login sends it as `station_key`, so the server counts it as made at the workshop and not on a phone |
 | `server_error_body_bytes` | 0 to 4096 | 0 | how many bytes of the body of a refusal are kept in `Refusal::body_excerpt`, with the secrets masked; 0 keeps none |
 
 A value out of its range is an error that names the key (and the line, when it comes from a file) and changes nothing. A key that is not one of these is left to the program that reads the file. `Settings::to_text(false)` writes the token as `***`, for a screen of settings; only the program that writes its own file asks for it with `to_text(true)`.

@@ -330,12 +330,40 @@ pub trait Transport: Send {
 /// through a tunnel (SSH, VPN); [`plain_token_warning`] says when an address deserves a warning.
 pub struct TcpTransport {
     address: String,
+    any_host: bool,
 }
 
 impl TcpTransport {
+    /// Plain HTTP to `address`, only when it is this computer or an address of the local network (see [`local_address`]).
     pub fn new(address: impl Into<String>) -> TcpTransport {
         TcpTransport {
             address: address.into(),
+            any_host: false,
+        }
+    }
+
+    /// With `any` (the setting `server_plain_any_host`, off by default) plain HTTP may also go to an address outside the local network, where anybody on
+    /// the way can read the token: for a server behind a tunnel the owner trusts.
+    pub fn with_any_host(mut self, any: bool) -> TcpTransport {
+        self.any_host = any;
+        self
+    }
+}
+
+/// Whether plain HTTP may go to `ip` without the switch: this computer, a private network (10/8, 172.16/12, 192.168/16), the shared space of a VPN
+/// (100.64/10), link-local, or the IPv6 unique-local and link-local ranges.
+pub fn local_address(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let o = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || (o[0] == 100 && (o[1] & 0xC0) == 64)
+        }
+        std::net::IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            v6.is_loopback() || (first & 0xFE00) == 0xFC00 || (first & 0xFFC0) == 0xFE80
         }
     }
 }
@@ -394,6 +422,11 @@ impl Transport for TcpTransport {
             .map_err(|e| TransportError::Connect(format!("{authority}: {e}")))?
             .next()
             .ok_or_else(|| TransportError::Connect(format!("{authority}: no address")))?;
+        if !self.any_host && !local_address(target.ip()) {
+            return Err(TransportError::Connect(format!(
+                "{authority}: plain HTTP goes only to this computer or the local network (the token would travel in the clear); use a proxy with HTTPS on the local network, or server_plain_any_host = on for a tunnel you trust"
+            )));
+        }
         let connect_limit = request.timeout.min(Duration::from_secs(5));
         let mut stream = TcpStream::connect_timeout(&target, connect_limit)
             .map_err(|e| TransportError::Connect(format!("{authority}: {e}")))?;

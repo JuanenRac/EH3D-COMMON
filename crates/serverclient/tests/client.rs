@@ -500,3 +500,28 @@ fn discovery_is_off_by_default_and_asks_nothing_of_the_network() {
     let c = client_for(&sim, s);
     assert!(matches!(c.discover().unwrap_err(), ClientError::Config(_)));
 }
+
+#[test]
+fn the_key_of_the_station_goes_with_the_login_only_when_there_is_one() {
+    let sim = SimServer::new();
+    let mut c = client_for(&sim, settings());
+    c.login("admin", "secret-password", "phoenix-cnc").unwrap();
+    assert!(sim.station_keys().is_empty());
+    let mut s = settings();
+    assert!(s
+        .set("server_station_key", "eh3dst_abcdefghijklmnop")
+        .unwrap());
+    let mut c = client_for(&sim, s.clone());
+    c.login("admin", "secret-password", "phoenix-cnc").unwrap();
+    assert_eq!(
+        sim.station_keys(),
+        vec!["eh3dst_abcdefghijklmnop".to_string()]
+    );
+    // never shown: the screen of settings writes *** and Debug hides it
+    assert!(s.to_text(false).contains("server_station_key = ***"));
+    assert!(!format!("{s:?}").contains("abcdefghijklmnop"));
+    // only the key of a station, with no space
+    assert!(s.set("server_station_key", "eh3d_other").is_err());
+    assert!(s.set("server_station_key", "eh3dst_a b").is_err());
+    assert!(s.set("server_station_key", "").unwrap());
+}

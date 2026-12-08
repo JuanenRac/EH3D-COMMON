@@ -161,7 +161,8 @@ pub struct FlushReport {
 impl Client {
     /// A client that talks plain HTTP to `settings.server_address`.
     pub fn connect(settings: Settings) -> Client {
-        let transport = TcpTransport::new(settings.server_address.clone());
+        let transport = TcpTransport::new(settings.server_address.clone())
+            .with_any_host(settings.server_plain_any_host);
         Client::new(settings, Box::new(transport))
     }
 
@@ -594,12 +595,24 @@ impl Client {
     /// kept in the client (and in the store, when there is one) and never given back.
     pub fn login(&mut self, name: &str, password: &str, app: &str) -> Result<Session, ClientError> {
         self.need_address()?;
-        let body = format!(
-            "{{\"name\":{},\"password\":{},\"app\":{}}}",
-            quote(name),
-            quote(password),
-            quote(app)
-        );
+        // at a registered station the key goes with the login, and the server gives the login the application of the station
+        let station = self.settings.server_station_key.expose();
+        let body = if station.is_empty() {
+            format!(
+                "{{\"name\":{},\"password\":{},\"app\":{}}}",
+                quote(name),
+                quote(password),
+                quote(app)
+            )
+        } else {
+            format!(
+                "{{\"name\":{},\"password\":{},\"app\":{},\"station_key\":{}}}",
+                quote(name),
+                quote(password),
+                quote(app),
+                quote(station)
+            )
+        };
         let request = self.build("POST", "/api/v1/auth/login", Some(&body), false);
         let reply = self.send_retrying(&request)?;
         let reply = self.check(reply, false)?;

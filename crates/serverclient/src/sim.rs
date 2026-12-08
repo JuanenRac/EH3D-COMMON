@@ -53,6 +53,7 @@ struct State {
     program_tokens: Vec<String>,
     faults: Vec<Fault>,
     seen: Vec<Seen>,
+    station_keys: Vec<String>,
     next: u64,
     login_s: u64,
     refresh_max_s: u64,
@@ -263,6 +264,7 @@ impl SimServer {
             program_tokens: vec!["program-token".to_string()],
             faults: Vec::new(),
             seen: Vec::new(),
+            station_keys: Vec::new(),
             next: 1,
             login_s: 3600,
             refresh_max_s: 7200,
@@ -298,6 +300,11 @@ impl SimServer {
     }
 
     /// Every request that reached the server, in order.
+    /// The `station_key` of every login that carried one, in order.
+    pub fn station_keys(&self) -> Vec<String> {
+        self.state().station_keys.clone()
+    }
+
     pub fn seen(&self) -> Vec<Seen> {
         self.state().seen.clone()
     }
@@ -437,6 +444,9 @@ impl SimServer {
                         .to_string()
                 };
                 let (name, password, app) = (field("name"), field("password"), field("app"));
+                if !field("station_key").is_empty() {
+                    st.station_keys.push(field("station_key"));
+                }
                 if app.is_empty() || app.len() > 32 {
                     return Ok(error(422, "bad_app"));
                 }

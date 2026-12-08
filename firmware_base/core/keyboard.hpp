@@ -42,6 +42,7 @@ inline const std::vector<FieldSpec>& field_specs() {
         {"token", FieldKind::Secret, 0, 0, 0, 8, 64},
         {"server_user", FieldKind::Text, 0, 0, 0, 0, 64},
         {"server_password", FieldKind::Secret, 0, 0, 0, 0, 128},
+        {"server_station_key", FieldKind::Secret, 0, 0, 0, 0, 128},
         {"server_timeout_s", FieldKind::Number, 1, 120, 0},
         {"server_retries", FieldKind::Number, 0, 5, 0},
         {"server_mdns", FieldKind::Switch},

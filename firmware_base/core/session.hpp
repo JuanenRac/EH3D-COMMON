@@ -19,8 +19,11 @@ namespace hmi {
 /// The application the screen says it is when it logs in (the server knows it by this name).
 inline constexpr const char* kLoginApp = "hmi";
 
-inline Request login_request(const std::string& user, const std::string& password) {
-    return {"POST", "/api/v1/auth/login", std::string("{\"name\":") + json_quote(user) + ",\"password\":" + json_quote(password) + ",\"app\":" + json_quote(kLoginApp) + "}"};
+/// With the key of a station (`server_station_key`) the login is made at that station: the server then gives it the application of the station, not the one written here.
+inline Request login_request(const std::string& user, const std::string& password, const std::string& station_key = "") {
+    std::string body = std::string("{\"name\":") + json_quote(user) + ",\"password\":" + json_quote(password) + ",\"app\":" + json_quote(kLoginApp);
+    if (!station_key.empty()) body += ",\"station_key\":" + json_quote(station_key);
+    return {"POST", "/api/v1/auth/login", body + "}"};
 }
 inline Request refresh_request() { return {"POST", "/api/v1/auth/refresh", "{}"}; }
 inline Request logout_request() { return {"POST", "/api/v1/auth/logout", "{}"}; }

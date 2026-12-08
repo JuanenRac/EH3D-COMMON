@@ -468,7 +468,7 @@ static void the_stop_is_a_flag_and_is_tried_again() {
 // A settings file damaged at every place and in many copies (a fixed seed, so a failure is the same failure every time): it is always read, and no value ever leaves its range.
 static void settings_file_damaged() {
     const std::string seed =
-        "# the screen\nlanguage = es\ntheme = forge\norientation = landscape\nbrightness_percent = 60\nidle_dim_s = 300\nserver_host = 192.0.2.10\nserver_port = 18200\n"
+        "# the screen\nlanguage = es\ntheme = forge\norientation = landscape\nbrightness_percent = 60\nidle_dim_s = 300\nserver_host = 10.20.30.40\nserver_port = 18200\n"
         "poll_s = 5\nconfirm_moves = on\nconfirm_timeout_ms = 8000\njog_max_mm = 20\nspindle_max_rpm = 24000\ntoken = abcdefgh12345678\nvoice_orders = off\n";
     auto in_range = [](const Settings& s) {
         return s.brightness_percent >= 10 && s.brightness_percent <= 100 && s.idle_dim_s <= 3600 && s.server_port >= 1 && s.poll_s >= 1 && s.poll_s <= 60 &&
@@ -509,7 +509,31 @@ static void settings_file_damaged() {
     }
 }
 
+// plain HTTP only to the local network; TLS only with the pinned key of the server
+static void server_link_settings() {
+    CHECK(hmi::local_host("10.20.30.40") && hmi::local_host("192.168.77.10") && hmi::local_host("172.16.0.1") && hmi::local_host("127.0.0.1"));
+    CHECK(hmi::local_host("cm5.local") && hmi::local_host("LOCALHOST"));
+    CHECK(!hmi::local_host("192.0.2.10") && !hmi::local_host("8.8.8.8") && !hmi::local_host("172.32.0.1") && !hmi::local_host("example.com"));
+    CHECK(!hmi::local_host("010.0.0.1") && !hmi::local_host("10.0.0") && !hmi::local_host("10.0.0.1.5") && !hmi::local_host("10.0.0.256") && !hmi::local_host(""));
+    const std::string pin = std::string(43, 'A') + "=";
+    CHECK(hmi::pin_well_formed(pin) && !hmi::pin_well_formed("abc=") && !hmi::pin_well_formed(std::string(44, 'A')));
+    std::vector<hmi::Problem> problems;
+    hmi::Settings s = hmi::parse_settings("server_host = 192.0.2.10\n", problems);
+    CHECK(s.server_host.empty() && problems.size() == 1 && problems[0].reason == hmi::CfgReason::NotLocal);
+    problems.clear();
+    s = hmi::parse_settings("server_host = 192.0.2.10\nserver_tls = on\n", problems);
+    CHECK(s.server_host.empty() && problems.size() == 1 && problems[0].reason == hmi::CfgReason::NoPin);
+    problems.clear();
+    s = hmi::parse_settings("server_tls = on\nserver_pin = " + pin + "\nserver_host = 192.0.2.10\n", problems);
+    CHECK(s.server_host == "192.0.2.10" && s.server_tls && s.server_pin == pin && problems.empty());
+    problems.clear();
+    s = hmi::parse_settings("server_host = 10.20.30.40\nserver_pin = nope\n", problems);
+    CHECK(s.server_host == "10.20.30.40" && !s.server_tls && s.server_pin.empty() && problems.size() == 1 && problems[0].reason == hmi::CfgReason::NoPin);
+    CHECK(!hmi::Settings{}.server_tls);
+}
+
 int main() {
+    server_link_settings();
     nothing_goes_to_whatever_answers();
     the_stop_is_a_flag_and_is_tried_again();
     settings_file_damaged();

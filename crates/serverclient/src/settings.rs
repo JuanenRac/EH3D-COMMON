@@ -10,6 +10,8 @@
 //! server_max_answer_mib = 8               # 1 to 256: the most MiB read from one answer
 //! server_token_fixed = off                # on | off: a 401 does not make the client forget the token (the token of a node, written in the settings)
 //! server_error_body_bytes = 0             # 0 to 4096: how many bytes of the body of a refusal are kept, with the secrets masked; 0 = none
+//! server_station_key =                    # the key of the station this program runs at (eh3dst_..., write-only): a login made with it counts as made at the workshop
+//! server_plain_any_host = off             # on | off: plain HTTP also to an address outside the local network (off: only this computer and private addresses)
 //! ```
 
 use crate::secret::Secret;
@@ -31,7 +33,7 @@ pub struct KeySpec {
 }
 
 /// Every key of the link, in the order the docs list them.
-pub const KEYS: [KeySpec; 9] = [
+pub const KEYS: [KeySpec; 11] = [
     KeySpec {
         key: "server_address",
         range: "host:port, or empty",
@@ -77,6 +79,16 @@ pub const KEYS: [KeySpec; 9] = [
         range: "0..4096",
         default: "0",
     },
+    KeySpec {
+        key: "server_station_key",
+        range: "secret text (eh3dst_...), or empty",
+        default: "",
+    },
+    KeySpec {
+        key: "server_plain_any_host",
+        range: "on|off",
+        default: "off",
+    },
 ];
 
 /// Why a value was refused.
@@ -111,6 +123,12 @@ pub struct Settings {
     /// How many bytes of the body of an answer of 400 or more are kept in [`crate::Refusal::body_excerpt`], with the secrets masked. 0 (the default)
     /// keeps none.
     pub server_error_body_bytes: u64,
+    /// The key of the station this program runs at, which an administrator registered on the server (`POST /api/v1/auth/stations`): the login sends it as
+    /// `station_key`, and the server then counts the login as made at the workshop, not on a phone. Empty (the default): the login is made without it.
+    pub server_station_key: Secret,
+    /// Plain HTTP also to an address outside the local network, where anybody on the way can read the token. Off by default: the client talks only to
+    /// this computer and to private addresses.
+    pub server_plain_any_host: bool,
 }
 
 impl Default for Settings {
@@ -125,6 +143,8 @@ impl Default for Settings {
             server_max_answer_mib: DEFAULT_MAX_ANSWER_MIB,
             server_token_fixed: false,
             server_error_body_bytes: 0,
+            server_station_key: Secret::new(""),
+            server_plain_any_host: false,
         }
     }
 }
@@ -193,6 +213,20 @@ impl Settings {
             "server_error_body_bytes" => {
                 self.server_error_body_bytes = number(&key_l, value, 0, MAX_ERROR_BODY_BYTES)?
             }
+            "server_station_key" => {
+                if !value.is_empty()
+                    && (!value.starts_with("eh3dst_")
+                        || value.len() > 200
+                        || value.chars().any(|c| c.is_whitespace() || c.is_control()))
+                {
+                    return Err(err(
+                        "server_station_key",
+                        "must be the key of a station (eh3dst_...) with no space",
+                    ));
+                }
+                self.server_station_key = Secret::new(value);
+            }
+            "server_plain_any_host" => self.server_plain_any_host = switch(&key_l, value)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -232,8 +266,15 @@ impl Settings {
         } else {
             "***".to_string()
         };
+        let station = if with_secret {
+            self.server_station_key.expose().to_string()
+        } else if self.server_station_key.is_empty() {
+            String::new()
+        } else {
+            "***".to_string()
+        };
         format!(
-            "server_address = {}\nserver_token = {}\nserver_machine = {}\nserver_timeout_s = {}\nserver_retries = {}\nserver_mdns = {}\nserver_max_answer_mib = {}\nserver_token_fixed = {}\nserver_error_body_bytes = {}\n",
+            "server_address = {}\nserver_token = {}\nserver_machine = {}\nserver_timeout_s = {}\nserver_retries = {}\nserver_mdns = {}\nserver_max_answer_mib = {}\nserver_token_fixed = {}\nserver_error_body_bytes = {}\nserver_station_key = {}\nserver_plain_any_host = {}\n",
             self.server_address,
             token,
             self.server_machine,
@@ -242,7 +283,9 @@ impl Settings {
             if self.server_mdns { "on" } else { "off" },
             self.server_max_answer_mib,
             if self.server_token_fixed { "on" } else { "off" },
-            self.server_error_body_bytes
+            self.server_error_body_bytes,
+            station,
+            if self.server_plain_any_host { "on" } else { "off" }
         )
     }
 }

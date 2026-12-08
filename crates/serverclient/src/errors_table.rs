@@ -1139,6 +1139,34 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
         ],
     },
     ErrorEntry {
+        code: "hold_required",
+        status: 403,
+        texts: [
+            "From a phone, a jog or a test fire goes only while the button is held: hold it and try again.",
+            "Desde un móvil, un movimiento a mano o un disparo de prueba solo va mientras se mantiene pulsado el botón: manténgalo y vuelva a intentarlo.",
+            "Da un telefono, un movimento a mano o uno sparo di prova parte solo mentre si tiene premuto il pulsante: tienilo premuto e riprova.",
+            "Vom Telefon aus läuft ein Handverfahren oder ein Testschuss nur, solange die Taste gehalten wird: halten Sie sie und versuchen Sie es erneut.",
+            "Depuis un téléphone, un déplacement à la main ou un tir d'essai ne part que tant que le bouton est maintenu : maintenez-le et réessayez.",
+            "A partir de um telemóvel, um movimento à mão ou um disparo de teste só segue enquanto se mantém o botão premido: mantenha-o e tente de novo.",
+            "从手机进行手动移动或试射时，只有按住按钮才会执行：请按住按钮后重试。",
+            "スマートフォンからの手動移動やテスト照射は、ボタンを押している間だけ行われます。押したまま、もう一度お試しください。",
+        ],
+    },
+    ErrorEntry {
+        code: "https_required",
+        status: 403,
+        texts: [
+            "The server answers plain HTTP only on its own computer and on private addresses: connect with https.",
+            "El servidor solo responde por HTTP sin cifrar en su propio ordenador y en direcciones privadas: conéctese con https.",
+            "Il server risponde in HTTP non cifrato solo sul proprio computer e su indirizzi privati: collegati con https.",
+            "Der Server antwortet über unverschlüsseltes HTTP nur auf dem eigenen Rechner und an privaten Adressen: verbinden Sie sich mit https.",
+            "Le serveur ne répond en HTTP non chiffré que sur son propre ordinateur et sur des adresses privées : connectez-vous en https.",
+            "O servidor só responde por HTTP sem cifra no próprio computador e em endereços privados: ligue-se com https.",
+            "服务器只在本机和私有地址上响应未加密的 HTTP：请使用 https 连接。",
+            "サーバーは自分のコンピューターとプライベートアドレスでだけ暗号化なしの HTTP に応答します。https で接続してください。",
+        ],
+    },
+    ErrorEntry {
         code: "idempotency_conflict",
         status: 409,
         texts: [
@@ -2119,6 +2147,20 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
         ],
     },
     ErrorEntry {
+        code: "station_limit",
+        status: 409,
+        texts: [
+            "The server already has as many stations as it keeps: remove one before adding another.",
+            "El servidor ya tiene tantos puestos como guarda: quite uno antes de añadir otro.",
+            "Il server ha già tutte le postazioni che conserva: rimuovine una prima di aggiungerne un'altra.",
+            "Der Server hat bereits so viele Stationen, wie er speichert: entfernen Sie eine, bevor Sie eine weitere hinzufügen.",
+            "Le serveur a déjà autant de postes qu'il en garde : supprimez-en un avant d'en ajouter un autre.",
+            "O servidor já tem tantos postos quantos guarda: retire um antes de acrescentar outro.",
+            "服务器保存的工位已满：请先删除一个再添加。",
+            "サーバーが保持できるステーションの数に達しています。追加する前に 1 つ削除してください。",
+        ],
+    },
+    ErrorEntry {
         code: "storage",
         status: 500,
         texts: [
@@ -2480,6 +2522,20 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
             "Esse início de sessão não existe ou terminou.",
             "该登录不存在或已结束。",
             "そのログインは存在しないか、終了しています。",
+        ],
+    },
+    ErrorEntry {
+        code: "unknown_station",
+        status: 404,
+        texts: [
+            "That station is not registered on the server (it may have been removed).",
+            "Ese puesto no está registrado en el servidor (puede que se haya quitado).",
+            "Quella postazione non è registrata sul server (forse è stata rimossa).",
+            "Diese Station ist auf dem Server nicht registriert (sie wurde vielleicht entfernt).",
+            "Ce poste n'est pas enregistré sur le serveur (il a peut-être été supprimé).",
+            "Esse posto não está registado no servidor (pode ter sido retirado).",
+            "该工位未在服务器上登记（可能已被删除）。",
+            "そのステーションはサーバーに登録されていません（削除された可能性があります）。",
         ],
     },
     ErrorEntry {

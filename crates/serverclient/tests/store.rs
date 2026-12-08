@@ -559,3 +559,41 @@ fn a_full_reply_reads_its_headers_without_caring_for_the_letter_case() {
     assert_eq!(r.clone().into_reply().status, 200);
     assert_eq!(FullReply::from(Reply::new(404, "no")).body, b"no");
 }
+
+#[test]
+fn plain_http_goes_only_to_the_local_network_unless_the_switch_says_so() {
+    use eh3d_serverclient::transport::local_address;
+    for local in [
+        "127.0.0.1",
+        "10.1.2.3",
+        "172.16.0.9",
+        "192.168.1.20",
+        "100.64.0.1",
+        "169.254.1.1",
+        "::1",
+        "fd00::1",
+        "fe80::1",
+    ] {
+        assert!(local_address(local.parse().unwrap()), "{local}");
+    }
+    for outside in [
+        "8.8.8.8",
+        "192.0.2.10",
+        "172.32.0.1",
+        "100.128.0.1",
+        "2001:db8::1",
+    ] {
+        assert!(!local_address(outside.parse().unwrap()), "{outside}");
+    }
+    // the refusal comes before any connection: nothing listens on that documentation address and the answer is immediate
+    let t = TcpTransport::new("192.0.2.10:18200");
+    let request = caught("GET", &RequestParts::new());
+    let error = t.send(&request).unwrap_err();
+    assert!(format!("{error:?}").contains("local network"), "{error:?}");
+    let mut s = Settings::default();
+    assert!(s.set("server_plain_any_host", "on").unwrap());
+    assert!(s.server_plain_any_host);
+    assert!(Settings::default()
+        .to_text(false)
+        .contains("server_plain_any_host = off"));
+}

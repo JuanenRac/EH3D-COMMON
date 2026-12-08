@@ -29,7 +29,7 @@ fn the_defaults_are_conservative() {
 
 #[test]
 fn every_key_has_a_default_that_the_settings_start_with() {
-    assert_eq!(KEYS.len(), 9);
+    assert_eq!(KEYS.len(), 11);
     let text = Settings::default().to_text(true);
     for k in KEYS {
         let line = text

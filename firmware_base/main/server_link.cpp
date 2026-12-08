@@ -7,6 +7,11 @@
 #include <strings.h>
 
 #include "esp_http_client.h"
+#include "mbedtls/base64.h"
+#include "mbedtls/pk.h"
+#include "mbedtls/sha256.h"
+#include "mbedtls/ssl.h"
+#include "mbedtls/x509_crt.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -21,6 +26,36 @@ std::string g_client;                           // `name/version`, set once at t
 std::atomic<int> g_verdict{static_cast<int>(hmi::Health::Silent)};  // what the last health check found
 hmi::SessionTracker g_session;                  // the login of the screen (guarded by g_session_mutex: the stop is sent from another task)
 std::mutex g_session_mutex;
+
+// ---- HTTPS with the pinned key (server_tls = on) --------------------------------------------------------------------------------------------------
+// The certificate of the server is trusted only when the public key of one certificate of its chain is the one pinned in hmi.cfg (server_pin, the base64 SHA-256 of its
+// SubjectPublicKeyInfo, as the QR code of Studio gives it). The chain is still built and its signatures checked by mbedTLS; the name is not checked: the pin is.
+std::string g_pin;            // the pin of the request being made (one request at a time: the calls are serialised by the caller)
+bool g_pin_seen = false;
+
+int verify_pin(void*, mbedtls_x509_crt* crt, int depth, uint32_t* flags) {
+    unsigned char der[600];   // an RSA-4096 key takes 550 bytes
+    const int n = mbedtls_pk_write_pubkey_der(&crt->pk, der, sizeof der);   // written at the END of the buffer
+    if (n > 0) {
+        unsigned char hash[32];
+        mbedtls_sha256(der + sizeof der - n, static_cast<size_t>(n), hash, 0);
+        unsigned char b64[48];
+        size_t len = 0;
+        if (mbedtls_base64_encode(b64, sizeof b64, &len, hash, sizeof hash) == 0 && g_pin.size() == len && g_pin.compare(0, len, reinterpret_cast<const char*>(b64), len) == 0) g_pin_seen = true;
+    }
+    // the chain is judged at the leaf (depth 0, the last one called): trusted only if a certificate of it carried the pinned key
+    if (depth == 0) *flags = g_pin_seen ? 0 : MBEDTLS_X509_BADCERT_NOT_TRUSTED;
+    else *flags = 0;
+    return 0;
+}
+
+esp_err_t attach_pin(void* conf) {
+    auto* ssl = static_cast<mbedtls_ssl_config*>(conf);
+    g_pin_seen = false;
+    mbedtls_ssl_conf_authmode(ssl, MBEDTLS_SSL_VERIFY_REQUIRED);
+    mbedtls_ssl_conf_verify(ssl, verify_pin, nullptr);
+    return ESP_OK;
+}
 
 esp_http_client_method_t method_of(const std::string& m) {
     if (m == "POST") return HTTP_METHOD_POST;
@@ -46,7 +81,14 @@ bool call_once(const hmi::Settings& s, const hmi::Request& r, hmi::Response& out
     cfg.host = s.server_host.c_str();
     cfg.port = s.server_port;
     cfg.path = r.path.c_str();
-    cfg.transport_type = HTTP_TRANSPORT_OVER_TCP;
+    if (s.server_tls) {
+        g_pin = s.server_pin;
+        cfg.transport_type = HTTP_TRANSPORT_OVER_SSL;
+        cfg.crt_bundle_attach = attach_pin;
+        cfg.skip_cert_common_name_check = true;
+    } else {
+        cfg.transport_type = HTTP_TRANSPORT_OVER_TCP;   // only to the local network (hmi.cfg refuses another host without TLS)
+    }
     cfg.timeout_ms = timeout_ms;
     cfg.method = method_of(r.method);
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
@@ -151,7 +193,7 @@ std::string keep_login(const hmi::Settings& s, std::uint32_t now_ms) {
     hmi::CallError error = hmi::CallError::None;
     if (step == hmi::AuthStep::Login) {
         // a login is never sent twice by the link (no retries): the next one waits, see SessionTracker::on_login_failed
-        const bool reached = call(s, hmi::login_request(s.server_user, s.server_password), r, error, 0, 0);
+        const bool reached = call(s, hmi::login_request(s.server_user, s.server_password, s.server_station_key), r, error, 0, 0);
         hmi::LoginView view;
         const bool good = reached && r.status == 200 && hmi::parse_login(r.body, view);
         std::lock_guard<std::mutex> lock(g_session_mutex);

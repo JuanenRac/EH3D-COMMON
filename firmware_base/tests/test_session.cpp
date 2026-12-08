@@ -264,6 +264,17 @@ static void the_connection_settings() {
     // the keyboard describes the five keys with the same ranges
     CHECK(field_spec("server_timeout_s") != nullptr && field_spec("server_retries") != nullptr && field_spec("server_mdns") != nullptr);
     CHECK(field_spec("server_password") != nullptr && field_spec("server_password")->kind == FieldKind::Secret && field_spec("server_user")->kind == FieldKind::Text);
+    // the key of the station: write-only, only a key of a station, and sent with the login only when there is one
+    p.clear();
+    s = parse_settings("server_station_key = eh3dst_abcdefghijklmnop\n", p);
+    CHECK(p.empty() && s.server_station_key == "eh3dst_abcdefghijklmnop");
+    s = parse_settings("server_station_key = eh3d_not-a-station\n", p);
+    CHECK(p.size() == 1 && p[0].key == "server_station_key" && s.server_station_key.empty() && p[0].what.find("not-a-station") == std::string::npos);
+    CHECK(field_spec("server_station_key") != nullptr && field_spec("server_station_key")->kind == FieldKind::Secret);
+    const Request plain = login_request("ana", "pw");
+    const Request station = login_request("ana", "pw", "eh3dst_abcdefghijklmnop");
+    CHECK(plain.body.find("station_key") == std::string::npos && plain.body.back() == '}');
+    CHECK(station.body.find("\"station_key\":\"eh3dst_abcdefghijklmnop\"") != std::string::npos && station.body.back() == '}');
 }
 
 // ---- the machines of the plugins ------------------------------------------------------------------------------------------------------------

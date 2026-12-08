@@ -37,10 +37,13 @@ struct Settings {
     // where the machine is: the EH3D server (or the Bungard node) the screen controls
     std::string server_host;                // empty: nothing is controlled yet
     std::uint16_t server_port = 18200;      // 1..65535
+    bool server_tls = false;                // HTTPS to the server, accepted only with the key pinned below; off: plain HTTP, and only to the local network
+    std::string server_pin;                 // the base64 SHA-256 of the public key of the server's certificate or of its authority (the QR code of Studio, or the pairing)
     std::string server_machine;             // the machine of the server this screen controls
     std::string token;                      // write-only: never shown, never logged
     std::string server_user;                // the name to log in with (application `hmi`); empty: the screen uses the `token` and never logs in
     std::string server_password;            // write-only: never shown, never logged; the login needs both the name and the password
+    std::string server_station_key;         // write-only: the key of the station of this screen (eh3dst_...), sent with the login so it counts as made at the machine
     std::uint32_t server_timeout_s = 15;    // how long one try of a request may take, 1..120
     std::uint32_t server_retries = 2;       // how many more tries after a failure on the network (a POST is never sent twice after a time-out), 0..5
     bool server_mdns = false;               // look for the server on the local network: off; this screen has no resolver yet, so on only keeps the switch (see the documentation)
@@ -105,7 +108,35 @@ struct Settings {
 };
 
 /// Why a line of the settings file cannot be used: the screen says it in the language of the operator (the English `what` is for the log).
-enum class CfgReason { NotPair, Range, OnOff, Choice, Token, Unknown };
+enum class CfgReason { NotPair, Range, OnOff, Choice, Token, Unknown, NotLocal, NoPin };
+
+/// Whether plain HTTP may go to `host`: only the local network carries the token of the screen in the clear. True for a private IPv4 address written as four decimal numbers
+/// (10.x, 172.16-31.x, 192.168.x, 127.x and 169.254.x), for `localhost` and for a name of the local network (`*.local`); false for anything else, which would need HTTPS.
+inline bool local_host(const std::string& host) {
+    if (host.empty()) return false;
+    std::string h;
+    for (char c : host) h += static_cast<char>((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
+    if (h == "localhost") return true;
+    if (h.size() > 6 && h.compare(h.size() - 6, 6, ".local") == 0) {
+        for (char c : h) if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.')) return false;
+        return true;
+    }
+    unsigned octet[4] = {0, 0, 0, 0};
+    std::size_t at = 0;
+    for (int i = 0; i < 4; ++i) {
+        if (at >= h.size() || h[at] < '0' || h[at] > '9') return false;
+        if (h[at] == '0' && at + 1 < h.size() && h[at + 1] >= '0' && h[at + 1] <= '9') return false;   // no leading zero: it could be read as octal
+        unsigned v = 0;
+        int digits = 0;
+        while (at < h.size() && h[at] >= '0' && h[at] <= '9') { v = v * 10 + static_cast<unsigned>(h[at] - '0'); ++at; if (++digits > 3) return false; }
+        if (v > 255) return false;
+        octet[i] = v;
+        if (i < 3) { if (at >= h.size() || h[at] != '.') return false; ++at; }
+    }
+    if (at != h.size()) return false;
+    return octet[0] == 10 || octet[0] == 127 || (octet[0] == 172 && octet[1] >= 16 && octet[1] <= 31) || (octet[0] == 192 && octet[1] == 168) || (octet[0] == 169 && octet[1] == 254);
+}
+
 
 /// The number formats a drilling file that declares none can be read with. The first entry is no choice: nothing is chosen until a person does.
 inline constexpr const char* kDrillFormats[] = {"", "mils", "inch-2.4-tz", "inch-2.4-lz", "metric-3.3-tz", "metric-3.3-lz"};
@@ -205,6 +236,28 @@ inline bool to_key_list(const std::string& v, std::vector<std::string>& out) {
 }  // namespace detail
 
 /// Reads a settings file. The result starts from the defaults; every line that cannot be used is listed in `problems` and changes nothing.
+/// Whether `pin` has the form of a pin: the SHA-256 of the public key (SubjectPublicKeyInfo) of a certificate in base64, 44 characters ending in one "=".
+inline bool pin_well_formed(const std::string& pin) {
+    if (pin.size() != 44 || pin.back() != '=') return false;
+    for (std::size_t i = 0; i + 1 < pin.size(); ++i) {
+        const char c = pin[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/')) return false;
+    }
+    return true;
+}
+
+/// The checks that need more than one line of hmi.cfg: plain HTTP goes only to the local network, and TLS needs the pin of the server's key. A host that may not be used is cleared,
+/// so nothing is sent (the screen says that no server is set).
+inline void check_server_link(Settings& s, std::vector<Problem>& problems) {
+    if (s.server_host.empty()) return;
+    if (s.server_tls) {
+        if (!pin_well_formed(s.server_pin)) { problems.push_back({0, "server_pin", "missing or not a pin", CfgReason::NoPin}); s.server_host.clear(); }
+    } else if (!local_host(s.server_host)) {
+        problems.push_back({0, "server_host", "not an address of the local network", CfgReason::NotLocal});
+        s.server_host.clear();
+    }
+}
+
 inline Settings parse_settings(const std::string& text, std::vector<Problem>& problems) {
     Settings s;
     std::size_t pos = 0;
@@ -255,7 +308,11 @@ inline Settings parse_settings(const std::string& text, std::vector<Problem>& pr
         } else if (key == "idle_dim_s") {
             if (num(0, 3600)) s.idle_dim_s = n;
         } else if (key == "server_host") {
-            s.server_host = val;
+            s.server_host = val;   // judged with server_tls when the whole file is read (check_server_link)
+        } else if (key == "server_tls") {
+            if (flag()) s.server_tls = b;
+        } else if (key == "server_pin") {
+            if (val.empty() || pin_well_formed(val)) s.server_pin = val; else bad("not the base64 SHA-256 of a key", CfgReason::NoPin);
         } else if (key == "server_port") {
             if (num(1, 65535)) s.server_port = static_cast<std::uint16_t>(n);
         } else if (key == "server_machine") {
@@ -264,6 +321,8 @@ inline Settings parse_settings(const std::string& text, std::vector<Problem>& pr
             if (val.size() <= 64) s.server_user = val; else bad("up to 64 characters", CfgReason::Range);
         } else if (key == "server_password") {
             if (val.size() <= 128) s.server_password = val; else bad("up to 128 characters", CfgReason::Range);
+        } else if (key == "server_station_key") {
+            if (val.empty() || (val.size() <= 128 && val.rfind("eh3dst_", 0) == 0)) s.server_station_key = val; else bad("eh3dst_ and up to 128 characters", CfgReason::Range);
         } else if (key == "server_timeout_s") {
             if (num(1, 120)) s.server_timeout_s = n;
         } else if (key == "server_retries") {
@@ -393,6 +452,7 @@ inline Settings parse_settings(const std::string& text, std::vector<Problem>& pr
             bad("unknown key", CfgReason::Unknown);
         }
     }
+    check_server_link(s, problems);
     return s;
 }
 
