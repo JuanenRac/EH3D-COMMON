@@ -28,16 +28,19 @@ pub enum Field {
     TimeoutS,
     Retries,
     Mdns,
+    /// The key of the station this program runs at (`server_station_key`, never shown).
+    StationKey,
 }
 
 impl Field {
-    pub const ALL: [Field; 6] = [
+    pub const ALL: [Field; 7] = [
         Field::Address,
         Field::Token,
         Field::Machine,
         Field::TimeoutS,
         Field::Retries,
         Field::Mdns,
+        Field::StationKey,
     ];
 
     /// The key of the machine file.
@@ -49,6 +52,7 @@ impl Field {
             Field::TimeoutS => "server_timeout_s",
             Field::Retries => "server_retries",
             Field::Mdns => "server_mdns",
+            Field::StationKey => "server_station_key",
         }
     }
 
@@ -60,6 +64,7 @@ impl Field {
             Field::TimeoutS => ServerText::FieldTimeout,
             Field::Retries => ServerText::FieldRetries,
             Field::Mdns => ServerText::FieldMdns,
+            Field::StationKey => ServerText::FieldStationKey,
         }
     }
 }
@@ -148,8 +153,12 @@ pub struct ServerForm {
     pub timeout_s: String,
     pub retries: String,
     pub mdns: bool,
+    /// What the person types for a new key of the station. It starts empty: the saved key is never copied here.
+    pub station_input: String,
     token_was_set: bool,
     remove_token: bool,
+    station_was_set: bool,
+    remove_station: bool,
     original: Settings,
 }
 
@@ -163,6 +172,7 @@ impl std::fmt::Debug for ServerForm {
             .field("timeout_s", &self.timeout_s)
             .field("retries", &self.retries)
             .field("mdns", &self.mdns)
+            .field("station_state", &self.station_state())
             .finish()
     }
 }
@@ -176,8 +186,11 @@ impl ServerForm {
             timeout_s: settings.server_timeout_s.to_string(),
             retries: settings.server_retries.to_string(),
             mdns: settings.server_mdns,
+            station_input: String::new(),
             token_was_set: !settings.server_token.is_empty(),
             remove_token: false,
+            station_was_set: !settings.server_station_key.is_empty(),
+            remove_station: false,
             original: settings.clone(),
         }
     }
@@ -205,6 +218,25 @@ impl ServerForm {
         self.remove_token = self.token_was_set;
     }
 
+    /// What the form does about the key of the station (the same four states as the token).
+    pub fn station_state(&self) -> TokenState {
+        if !self.station_input.is_empty() {
+            TokenState::Replaced
+        } else if self.remove_station {
+            TokenState::WillRemove
+        } else if self.station_was_set {
+            TokenState::Kept
+        } else {
+            TokenState::Empty
+        }
+    }
+
+    /// Marks the saved key of the station to be removed on apply (typing a new one cancels it).
+    pub fn remove_station_key(&mut self) {
+        self.station_input.clear();
+        self.remove_station = self.station_was_set;
+    }
+
     /// Everything wrong with the boxes, in the order of the form.
     pub fn issues(&self) -> Vec<Issue> {
         let mut out = Vec::new();
@@ -223,6 +255,12 @@ impl ServerForm {
         if has_blank_or_control(self.token_input.trim()) {
             out.push(Issue {
                 field: Field::Token,
+                problem: Problem::Spaces,
+            });
+        }
+        if has_blank_or_control(self.station_input.trim()) {
+            out.push(Issue {
+                field: Field::StationKey,
                 problem: Problem::Spaces,
             });
         }
@@ -284,6 +322,11 @@ impl ServerForm {
         match self.token_state() {
             TokenState::Replaced => push(set(Field::Token, self.token_input.trim())),
             TokenState::WillRemove => push(set(Field::Token, "")),
+            TokenState::Kept | TokenState::Empty => {}
+        }
+        match self.station_state() {
+            TokenState::Replaced => push(set(Field::StationKey, self.station_input.trim())),
+            TokenState::WillRemove => push(set(Field::StationKey, "")),
             TokenState::Kept | TokenState::Empty => {}
         }
         if fail.is_empty() {
@@ -675,6 +718,8 @@ pub enum Action {
     Undo,
     TestConnection,
     RemoveToken,
+    /// Mark the saved key of the station to be removed on apply.
+    RemoveStationKey,
     OpenLogin,
     SubmitLogin,
     CancelLogin,
@@ -819,6 +864,7 @@ impl ServerPanel {
                 self.notice = Notice::None;
             }
             Action::RemoveToken => self.form.remove_token(),
+            Action::RemoveStationKey => self.form.remove_station_key(),
             Action::TestConnection => {
                 self.notice = match client.health() {
                     Ok(h) => Notice::Answered(h),
@@ -1043,6 +1089,38 @@ mod tests {
         f.remove_token();
         assert_eq!(f.token_state(), TokenState::Empty);
         assert!(!f.is_dirty());
+    }
+
+    #[test]
+    fn the_station_key_is_write_only_kept_replaced_or_removed() {
+        let mut s = settings();
+        s.set("server_station_key", "eh3dst_saved-key").unwrap();
+        let mut f = ServerForm::from_settings(&s);
+        assert_eq!(f.station_input, "");
+        assert_eq!(f.station_state(), TokenState::Kept);
+        assert!(!format!("{f:?}").contains("eh3dst_saved-key"));
+        assert_eq!(
+            f.build().unwrap().server_station_key.expose(),
+            "eh3dst_saved-key"
+        );
+        f.station_input = "eh3dst bad".to_string();
+        assert_eq!(
+            f.issue_of(Field::StationKey).map(|i| i.problem),
+            Some(Problem::Spaces)
+        );
+        f.station_input = "eh3dst_new-key".to_string();
+        assert_eq!(f.station_state(), TokenState::Replaced);
+        assert_eq!(
+            f.build().unwrap().server_station_key.expose(),
+            "eh3dst_new-key"
+        );
+        f.remove_station_key();
+        assert_eq!(f.station_state(), TokenState::WillRemove);
+        assert!(f.build().unwrap().server_station_key.is_empty());
+        let mut empty = ServerForm::from_settings(&settings());
+        empty.remove_station_key();
+        assert_eq!(empty.station_state(), TokenState::Empty);
+        assert!(!empty.is_dirty());
     }
 
     #[test]

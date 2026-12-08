@@ -158,12 +158,50 @@ pub struct FlushReport {
     pub remaining: usize,
 }
 
+/// The transport the settings ask for: [`crate::TlsTransport`] for an `https://` address (feature `tls`), [`TcpTransport`] otherwise.
+pub fn transport_for(settings: &Settings) -> Box<dyn Transport> {
+    let address = settings.server_address.trim();
+    if address.len() >= 8 && address[..8].eq_ignore_ascii_case("https://") {
+        #[cfg(feature = "tls")]
+        {
+            return Box::new(
+                crate::tls::TlsTransport::new(
+                    format!("https://{}", &address[8..]),
+                    settings.server_tls_pin.clone(),
+                )
+                .with_pinning(settings.server_tls_pinning),
+            );
+        }
+        #[cfg(not(feature = "tls"))]
+        {
+            return Box::new(NoTls);
+        }
+    }
+    Box::new(
+        TcpTransport::new(settings.server_address.clone())
+            .with_any_host(settings.server_plain_any_host),
+    )
+}
+
+/// An `https://` address in a program built without the feature `tls`: nothing is sent.
+#[cfg(not(feature = "tls"))]
+struct NoTls;
+
+#[cfg(not(feature = "tls"))]
+impl Transport for NoTls {
+    fn send(&self, _request: &Request) -> Result<Reply, TransportError> {
+        Err(TransportError::Connect(
+            "this program was built without TLS: an https:// address cannot be reached".into(),
+        ))
+    }
+}
+
 impl Client {
-    /// A client that talks plain HTTP to `settings.server_address`.
+    /// A client for `settings.server_address`: HTTPS with the certificate pinned (`server_tls_pin`, `server_tls_pinning`) when the address starts with
+    /// `https://`, else plain HTTP, only to this computer and the local network unless `server_plain_any_host` is on.
     pub fn connect(settings: Settings) -> Client {
-        let transport = TcpTransport::new(settings.server_address.clone())
-            .with_any_host(settings.server_plain_any_host);
-        Client::new(settings, Box::new(transport))
+        let transport = transport_for(&settings);
+        Client::new(settings, transport)
     }
 
     /// A client over the transport given (a server in memory for the tests, a tunnel...). The token starts as `server_token` when the settings have

@@ -1,6 +1,6 @@
 //! The client every EH3D program uses to talk to EH3D-SERVER.
 //!
-//! One crate, no dependency, no window: the studio, the machine programs (PHOENIX-CNC, DRILLPRO, ROUTEPRO...) and the screens of the nodes share it, so a
+//! One crate, no window (its one dependency is the TLS of the feature `tls`): the studio, the machine programs (PHOENIX-CNC, DRILLPRO, ROUTEPRO...) and the screens of the nodes share it, so a
 //! login, a renewal, a refusal or a lost connection means the same everywhere.
 //!
 //! * [`Settings`]: the keys `server_address`, `server_token`, `server_machine`, `server_timeout_s`, `server_retries`, `server_mdns`,
@@ -12,7 +12,8 @@
 //! * [`Secret`] and [`TokenStore`]: the token cannot be printed by mistake and is kept only where the program says.
 //! * [`ClientError`]: the refusal of the server by its code, with the text in eight languages ([`Lang`]) taken from a table generated from the error
 //!   catalog of the server (`tools/gen_server_errors.py`).
-//! * [`Transport`]: how a request travels; [`TcpTransport`] is plain HTTP/1.1, [`sim::SimServer`] is a server in memory for tests.
+//! * [`Transport`]: how a request travels; [`TcpTransport`] is plain HTTP/1.1, `TlsTransport` (feature `tls`, on by default) is HTTPS with the
+//!   certificate of the server pinned by its fingerprint (`server_tls_pin`, `server_tls_pinning`), [`sim::SimServer`] is a server in memory for tests.
 //! * Discovery by mDNS is optional and OFF (`server_mdns = off`); a program gives a resolver through [`Discover`], and the feature `mdns` brings one of
 //!   this crate's own (`mdns::MdnsResolver`, UDP only, with fixed limits).
 //! * [`LinkMetrics`]: requests, tries, retries, latencies (median and tail) and losses of the link.
@@ -34,11 +35,13 @@ pub mod secret;
 pub mod settings;
 pub mod sim;
 pub mod store;
+#[cfg(feature = "tls")]
+pub mod tls;
 pub mod transport;
 
 pub use client::{
-    backoff, Client, Clock, Discover, FlushReport, Health, Link, Outcome, Session, SessionInfo,
-    Sleeper, SystemClock, ThreadSleeper,
+    backoff, transport_for, Client, Clock, Discover, FlushReport, Health, Link, Outcome, Session,
+    SessionInfo, Sleeper, SystemClock, ThreadSleeper,
 };
 pub use contract::{Contract, ContractCache, ContractDiff, RouteStatus};
 pub use errors::{
@@ -53,6 +56,8 @@ pub use settings::{KeySpec, SettingError, Settings, KEYS};
 pub use store::{
     etag_header, parse_etag, project_file_path, StoreError, Versioned, Written, MAX_TAG_LEN,
 };
+#[cfg(feature = "tls")]
+pub use tls::TlsTransport;
 pub use transport::{
     check_headers, path_segment, plain_token_warning, FullReply, Reply, Request, RequestParts,
     TcpTransport, Transport, ALLOWED_HEADERS,

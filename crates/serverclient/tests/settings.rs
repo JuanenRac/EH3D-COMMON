@@ -29,7 +29,7 @@ fn the_defaults_are_conservative() {
 
 #[test]
 fn every_key_has_a_default_that_the_settings_start_with() {
-    assert_eq!(KEYS.len(), 11);
+    assert_eq!(KEYS.len(), 13);
     let text = Settings::default().to_text(true);
     for k in KEYS {
         let line = text
@@ -272,4 +272,32 @@ server_retries = 1
     assert!(!s.server_token_fixed);
     assert_eq!(s.server_error_body_bytes, 0);
     assert_eq!(s.server_retries, 1);
+}
+
+#[test]
+fn the_pins_of_the_certificate_are_read_normalized_and_bounded() {
+    let mut s = Settings::default();
+    assert!(
+        s.server_tls_pinning,
+        "the pinning is on unless the owner turns it off"
+    );
+    assert!(s.server_tls_pin.is_empty());
+    let upper = "AB:".repeat(31) + "AB";
+    s.set("server_tls_pin", &format!("{upper}, {}", "c".repeat(64)))
+        .unwrap();
+    assert_eq!(s.server_tls_pin, vec!["ab".repeat(32), "c".repeat(64)]);
+    let text = s.to_text(false);
+    let back = Settings::from_text(&text).unwrap();
+    assert_eq!(back.server_tls_pin, s.server_tls_pin);
+    assert!(s.set("server_tls_pin", "not-a-fingerprint").is_err());
+    assert!(s.set("server_tls_pin", &"a".repeat(63)).is_err());
+    let five = (0..5)
+        .map(|i| format!("{i}").repeat(64))
+        .collect::<Vec<_>>()
+        .join(",");
+    assert!(s.set("server_tls_pin", &five).is_err());
+    assert_eq!(s.server_tls_pin.len(), 2, "a refused value changes nothing");
+    s.set("server_tls_pinning", "off").unwrap();
+    assert!(!s.server_tls_pinning);
+    assert!(s.set("server_tls_pinning", "maybe").is_err());
 }

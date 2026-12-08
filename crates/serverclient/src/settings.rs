@@ -12,6 +12,8 @@
 //! server_error_body_bytes = 0             # 0 to 4096: how many bytes of the body of a refusal are kept, with the secrets masked; 0 = none
 //! server_station_key =                    # the key of the station this program runs at (eh3dst_..., write-only): a login made with it counts as made at the workshop
 //! server_plain_any_host = off             # on | off: plain HTTP also to an address outside the local network (off: only this computer and private addresses)
+//! server_tls_pin =                        # with an https:// address: the SHA-256 fingerprint of the certificate of the server (64 hex digits, colons allowed; up to 4, comma-separated)
+//! server_tls_pinning = on                 # on | off: with an https:// address only a certificate with a pinned fingerprint is taken (off: any certificate, encrypted but not proved)
 //! ```
 
 use crate::secret::Secret;
@@ -33,7 +35,7 @@ pub struct KeySpec {
 }
 
 /// Every key of the link, in the order the docs list them.
-pub const KEYS: [KeySpec; 11] = [
+pub const KEYS: [KeySpec; 13] = [
     KeySpec {
         key: "server_address",
         range: "host:port, or empty",
@@ -89,7 +91,31 @@ pub const KEYS: [KeySpec; 11] = [
         range: "on|off",
         default: "off",
     },
+    KeySpec {
+        key: "server_tls_pin",
+        range: "SHA-256 fingerprints (64 hex digits, colons allowed), up to 4, comma-separated, or empty",
+        default: "",
+    },
+    KeySpec {
+        key: "server_tls_pinning",
+        range: "on|off",
+        default: "on",
+    },
 ];
+
+/// The most fingerprints `server_tls_pin` holds (the certificate in use and the ones that replace it).
+pub const MAX_TLS_PINS: usize = 4;
+
+/// A fingerprint as 64 lowercase hexadecimal digits (colons and the case of the letters do not matter), or `None` when it is not one.
+pub fn normalize_pin(text: &str) -> Option<String> {
+    let hex: String = text
+        .trim()
+        .chars()
+        .filter(|c| *c != ':')
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    (hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit())).then_some(hex)
+}
 
 /// Why a value was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +155,12 @@ pub struct Settings {
     /// Plain HTTP also to an address outside the local network, where anybody on the way can read the token. Off by default: the client talks only to
     /// this computer and to private addresses.
     pub server_plain_any_host: bool,
+    /// With an `https://` address: the SHA-256 fingerprints of the certificate of the server that are taken (64 lowercase hex digits each). Empty (the
+    /// default) with the pinning on: no `https://` connection is made.
+    pub server_tls_pin: Vec<String>,
+    /// With an `https://` address only a certificate whose fingerprint is in `server_tls_pin` is taken. On by default; off takes any certificate (the
+    /// traffic is still encrypted, but whoever answers at the address is believed): for a bench only.
+    pub server_tls_pinning: bool,
 }
 
 impl Default for Settings {
@@ -145,6 +177,8 @@ impl Default for Settings {
             server_error_body_bytes: 0,
             server_station_key: Secret::new(""),
             server_plain_any_host: false,
+            server_tls_pin: Vec::new(),
+            server_tls_pinning: true,
         }
     }
 }
@@ -227,6 +261,28 @@ impl Settings {
                 self.server_station_key = Secret::new(value);
             }
             "server_plain_any_host" => self.server_plain_any_host = switch(&key_l, value)?,
+            "server_tls_pin" => {
+                let mut pins = Vec::new();
+                for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+                    let pin = normalize_pin(part).ok_or_else(|| {
+                        err(
+                            "server_tls_pin",
+                            "must be SHA-256 fingerprints of 64 hexadecimal digits, comma-separated",
+                        )
+                    })?;
+                    if !pins.contains(&pin) {
+                        pins.push(pin);
+                    }
+                }
+                if pins.len() > MAX_TLS_PINS {
+                    return Err(err(
+                        "server_tls_pin",
+                        &format!("holds at most {MAX_TLS_PINS} fingerprints"),
+                    ));
+                }
+                self.server_tls_pin = pins;
+            }
+            "server_tls_pinning" => self.server_tls_pinning = switch(&key_l, value)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -274,7 +330,7 @@ impl Settings {
             "***".to_string()
         };
         format!(
-            "server_address = {}\nserver_token = {}\nserver_machine = {}\nserver_timeout_s = {}\nserver_retries = {}\nserver_mdns = {}\nserver_max_answer_mib = {}\nserver_token_fixed = {}\nserver_error_body_bytes = {}\nserver_station_key = {}\nserver_plain_any_host = {}\n",
+            "server_address = {}\nserver_token = {}\nserver_machine = {}\nserver_timeout_s = {}\nserver_retries = {}\nserver_mdns = {}\nserver_max_answer_mib = {}\nserver_token_fixed = {}\nserver_error_body_bytes = {}\nserver_station_key = {}\nserver_plain_any_host = {}\nserver_tls_pin = {}\nserver_tls_pinning = {}\n",
             self.server_address,
             token,
             self.server_machine,
@@ -285,7 +341,9 @@ impl Settings {
             if self.server_token_fixed { "on" } else { "off" },
             self.server_error_body_bytes,
             station,
-            if self.server_plain_any_host { "on" } else { "off" }
+            if self.server_plain_any_host { "on" } else { "off" },
+            self.server_tls_pin.join(","),
+            if self.server_tls_pinning { "on" } else { "off" }
         )
     }
 }

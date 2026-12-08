@@ -9,11 +9,20 @@ authors.workspace = true
 repository.workspace = true
 
 [features]
-default = []
+# HTTPS with the certificate of the server pinned by its fingerprint (src/tls.rs): rustls with the ring backend, no system library
+default = ["tls"]
+tls = ["dep:rustls", "dep:ring"]
 # a resolver of its own for `_eh3d._tcp` over UDP (no dependency); off by default, and the client still asks nothing of the network unless `server_mdns` is on
 mdns = []
 
 [dependencies]
+# TLS of an https:// address (feature tls): fixed versions, the same as EH3D-SERVER; rustls Apache-2.0/MIT/ISC, ring Apache-2.0 AND ISC
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+ring = { version = "=0.17.14", optional = true }
+
+[dev-dependencies]
+# the test of the TLS link makes a certificate for itself (MIT/Apache-2.0)
+rcgen = "=0.13.2"
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 # The client of the EH3D server
 
-`crates/serverclient` (`eh3d-serverclient`) is the one client that the programs of the suite use to talk to EH3D-SERVER: the machine programs, the studio's tools and the screens that are written in Rust. It has no window and no dependency (not even a JSON library), so any program can take it from a sibling folder (`docs/CONSUMING.md`):
+`crates/serverclient` (`eh3d-serverclient`) is the one client that the programs of the suite use to talk to EH3D-SERVER: the machine programs, the studio's tools and the screens that are written in Rust. It has no window and no dependency but the TLS of an `https://` address (`rustls` with the `ring` backend, feature `tls`, on by default; not even a JSON library), so any program can take it from a sibling folder (`docs/CONSUMING.md`):
 
 ```toml
 eh3d-serverclient = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/serverclient" }
@@ -45,6 +45,8 @@ eh3d-serverclient = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/serverc
 | `server_max_answer_mib` | 1 to 256 | 8 | the most MiB read from one answer |
 | `server_token_fixed` | `on` or `off` | `off` | the token is written in the settings and does not run out (the token of a node): a `401` does not make the client forget it |
 | `server_plain_any_host` | `on` or `off` | `off` | plain HTTP also to an address outside the local network, where anybody on the way can read the token; off, the client talks only to this computer and to private addresses (use a proxy with HTTPS on the local network) |
+| `server_tls_pin` | SHA-256 fingerprints of the certificate (64 hexadecimal digits, colons allowed), up to 4, comma-separated, or empty | empty | with an `https://` address: the certificate the server (or the reverse proxy in front of it) shows must have one of these fingerprints (the one `GET /auth/keys` tells); it is compared before any byte of the request is written, and a refusal tells the fingerprint that was shown. The chain of authorities, the name and the dates are not checked: the pinned certificate is the identity |
+| `server_tls_pinning` | `on` or `off` | `on` | with an `https://` address only a pinned certificate is taken; with no fingerprint written nothing is sent. Off takes any certificate (still encrypted, but whoever answers is believed): a bench only |
 | `server_station_key` | the key of a station (`eh3dst_...`), or empty | empty | write-only: the key of the station this program runs at, which an administrator registered on the server; the login sends it as `station_key`, so the server counts it as made at the workshop and not on a phone |
 | `server_error_body_bytes` | 0 to 4096 | 0 | how many bytes of the body of a refusal are kept in `Refusal::body_excerpt`, with the secrets masked; 0 keeps none |
 

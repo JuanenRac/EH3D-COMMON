@@ -104,6 +104,34 @@ fn token_box(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang, action: &mu
     }
 }
 
+/// The box of the key of the station with what is said about the saved one (it is never shown either).
+fn station_box(
+    ui: &mut egui::Ui,
+    panel: &mut ServerPanel,
+    lang: Lang,
+    action: &mut Option<Action>,
+) {
+    ui.add(
+        egui::TextEdit::singleline(&mut panel.form.station_input)
+            .password(true)
+            .desired_width(FIELD),
+    );
+    let note = match panel.form.station_state() {
+        TokenState::Kept => Some(ServerText::StationKeyKept),
+        TokenState::WillRemove => Some(ServerText::StationKeyWillRemove),
+        TokenState::Empty => Some(ServerText::StationKeyNone),
+        TokenState::Replaced => None,
+    };
+    if let Some(note) = note {
+        ui.label(tr(lang, note));
+    }
+    if panel.form.station_state() == TokenState::Kept
+        && ui.button(tr(lang, ServerText::StationKeyRemove)).clicked()
+    {
+        *action = Some(Action::RemoveStationKey);
+    }
+}
+
 /// A box of the form, as wide as the form wants or as the column allows.
 fn text_box(ui: &mut egui::Ui, value: &mut String, wide: f32) {
     ui.add(egui::TextEdit::singleline(value).desired_width(wide));
@@ -117,6 +145,7 @@ fn form(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang, action: &mut Opt
         Field::Machine,
         Field::TimeoutS,
         Field::Retries,
+        Field::StationKey,
     ]
     .into_iter()
     .map(|f| text_width(ui, tr(lang, f.label()), egui::TextStyle::Body))
@@ -152,6 +181,14 @@ fn form(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang, action: &mut Opt
                 text_box(ui, &mut panel.form.retries, SHORT_FIELD);
                 ui.end_row();
 
+                ui.label(tr(lang, Field::StationKey.label()));
+                ui.vertical(|ui| {
+                    ui.set_max_width(FIELD + BOX_EDGE);
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                    station_box(ui, panel, lang, action);
+                });
+                ui.end_row();
+
                 ui.label("");
                 ui.vertical(|ui| {
                     ui.set_max_width(FIELD + BOX_EDGE);
@@ -171,6 +208,8 @@ fn form(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang, action: &mut Opt
         labelled_box(ui, timeout, &mut panel.form.timeout_s, false, SHORT_FIELD);
         let retries = tr(lang, Field::Retries.label());
         labelled_box(ui, retries, &mut panel.form.retries, false, SHORT_FIELD);
+        ui.label(tr(lang, Field::StationKey.label()));
+        station_box(ui, panel, lang, action);
         ui.checkbox(&mut panel.form.mdns, tr(lang, Field::Mdns.label()));
     }
 }
