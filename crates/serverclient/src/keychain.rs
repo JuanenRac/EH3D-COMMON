@@ -92,13 +92,17 @@ pub fn system_vault() -> Option<Box<dyn Vault>> {
     }
 }
 
+/// Whether the variable [`KEYCHAIN_ENV`] is `off`: the keychain was turned off on purpose, so the token staying in the file is no news.
+pub fn keychain_env_off() -> bool {
+    std::env::var(KEYCHAIN_ENV)
+        .map(|v| v.trim().eq_ignore_ascii_case("off"))
+        .unwrap_or(false)
+}
+
 /// The keychain a program uses: the one of the system ([`system_vault`]) once its `main` called [`enable_system_keychain`]; none before that,
 /// and none when the variable [`KEYCHAIN_ENV`] is `off`.
 pub fn program_vault() -> Option<Box<dyn Vault>> {
-    let off = std::env::var(KEYCHAIN_ENV)
-        .map(|v| v.trim().eq_ignore_ascii_case("off"))
-        .unwrap_or(false);
-    if off || !SYSTEM_KEYCHAIN.load(std::sync::atomic::Ordering::SeqCst) {
+    if keychain_env_off() || !SYSTEM_KEYCHAIN.load(std::sync::atomic::Ordering::SeqCst) {
         None
     } else {
         system_vault()
@@ -228,6 +232,10 @@ pub fn resolve_file_token(
     use_keychain: bool,
 ) -> Loaded {
     let mut loaded = load_token(vault, app, file_token, use_keychain);
+    if vault.is_none() && keychain_env_off() {
+        // the keychain was turned off on purpose (EH3D_KEYCHAIN=off): no warning that there is none
+        loaded.warning = None;
+    }
     if loaded.migrated {
         let written = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
@@ -666,8 +674,18 @@ mod tests {
         assert!(program_vault().is_none());
         // the variable off wins even after a main opened it (only the case that touches nothing is tried)
         std::env::set_var(KEYCHAIN_ENV, "OFF");
+        assert!(keychain_env_off());
         assert!(program_vault().is_none());
+        // the keychain turned off on purpose: the token stays in the file with no warning
+        let dir = std::env::temp_dir().join(format!("eh3d-keychain-env-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("s.cfg");
+        std::fs::write(&file, "server_token = tok\n").unwrap();
+        let quiet = resolve_file_token(None, "app-e", &file, "tok", true);
+        assert_eq!((quiet.place, quiet.warning), (Place::File, None));
         std::env::remove_var(KEYCHAIN_ENV);
+        assert!(!keychain_env_off());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
