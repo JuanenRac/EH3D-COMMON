@@ -29,7 +29,7 @@ fn the_defaults_are_conservative() {
 
 #[test]
 fn every_key_has_a_default_that_the_settings_start_with() {
-    assert_eq!(KEYS.len(), 13);
+    assert_eq!(KEYS.len(), 14);
     let text = Settings::default().to_text(true);
     for k in KEYS {
         let line = text
@@ -300,4 +300,22 @@ fn the_pins_of_the_certificate_are_read_normalized_and_bounded() {
     s.set("server_tls_pinning", "off").unwrap();
     assert!(!s.server_tls_pinning);
     assert!(s.set("server_tls_pinning", "maybe").is_err());
+}
+
+#[test]
+fn the_one_switch_of_the_keychain_is_a_key_of_the_client_on_by_default() {
+    let mut s = Settings::default();
+    assert!(
+        s.server_token_keychain,
+        "the token goes to the keychain unless the owner turns it off"
+    );
+    assert!(KEYS
+        .iter()
+        .any(|k| k.key == eh3d_serverclient::keychain::KEYCHAIN_KEY && k.default == "on"));
+    s.set("SERVER_TOKEN_KEYCHAIN", "off").unwrap();
+    assert!(!s.server_token_keychain);
+    let back = Settings::from_text(&s.to_text(false)).unwrap();
+    assert!(!back.server_token_keychain);
+    assert!(s.set("server_token_keychain", "sometimes").is_err());
+    assert!(!s.server_token_keychain, "a refused value changes nothing");
 }

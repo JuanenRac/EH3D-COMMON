@@ -14,6 +14,7 @@
 //! server_plain_any_host = off             # on | off: plain HTTP also to an address outside the local network (off: only this computer and private addresses)
 //! server_tls_pin =                        # with an https:// address: the SHA-256 fingerprint of the certificate of the server (64 hex digits, colons allowed; up to 4, comma-separated)
 //! server_tls_pinning = on                 # on | off: with an https:// address only a certificate with a pinned fingerprint is taken (off: any certificate, encrypted but not proved)
+//! server_token_keychain = on              # on | off: the token is kept in the keychain of the system, not in this file (off, or with no keychain: in this file)
 //! ```
 
 use crate::secret::Secret;
@@ -35,7 +36,7 @@ pub struct KeySpec {
 }
 
 /// Every key of the link, in the order the docs list them.
-pub const KEYS: [KeySpec; 13] = [
+pub const KEYS: [KeySpec; 14] = [
     KeySpec {
         key: "server_address",
         range: "host:port, or empty",
@@ -101,6 +102,11 @@ pub const KEYS: [KeySpec; 13] = [
         range: "on|off",
         default: "on",
     },
+    KeySpec {
+        key: "server_token_keychain",
+        range: "on|off",
+        default: "on",
+    },
 ];
 
 /// The most fingerprints `server_tls_pin` holds (the certificate in use and the ones that replace it).
@@ -161,6 +167,10 @@ pub struct Settings {
     /// With an `https://` address only a certificate whose fingerprint is in `server_tls_pin` is taken. On by default; off takes any certificate (the
     /// traffic is still encrypted, but whoever answers at the address is believed): for a bench only.
     pub server_tls_pinning: bool,
+    /// The token of the program is kept in the keychain of the system and not in the settings file ([`crate::keychain`]): one still written in the
+    /// file is moved there. On by default, the one switch of every program of the suite; off, or with no keychain, the token stays in the file,
+    /// which only its owner can read.
+    pub server_token_keychain: bool,
 }
 
 impl Default for Settings {
@@ -179,6 +189,7 @@ impl Default for Settings {
             server_plain_any_host: false,
             server_tls_pin: Vec::new(),
             server_tls_pinning: true,
+            server_token_keychain: true,
         }
     }
 }
@@ -283,6 +294,7 @@ impl Settings {
                 self.server_tls_pin = pins;
             }
             "server_tls_pinning" => self.server_tls_pinning = switch(&key_l, value)?,
+            "server_token_keychain" => self.server_token_keychain = switch(&key_l, value)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -330,7 +342,7 @@ impl Settings {
             "***".to_string()
         };
         format!(
-            "server_address = {}\nserver_token = {}\nserver_machine = {}\nserver_timeout_s = {}\nserver_retries = {}\nserver_mdns = {}\nserver_max_answer_mib = {}\nserver_token_fixed = {}\nserver_error_body_bytes = {}\nserver_station_key = {}\nserver_plain_any_host = {}\nserver_tls_pin = {}\nserver_tls_pinning = {}\n",
+            "server_address = {}\nserver_token = {}\nserver_machine = {}\nserver_timeout_s = {}\nserver_retries = {}\nserver_mdns = {}\nserver_max_answer_mib = {}\nserver_token_fixed = {}\nserver_error_body_bytes = {}\nserver_station_key = {}\nserver_plain_any_host = {}\nserver_tls_pin = {}\nserver_tls_pinning = {}\nserver_token_keychain = {}\n",
             self.server_address,
             token,
             self.server_machine,
@@ -343,7 +355,8 @@ impl Settings {
             station,
             if self.server_plain_any_host { "on" } else { "off" },
             self.server_tls_pin.join(","),
-            if self.server_tls_pinning { "on" } else { "off" }
+            if self.server_tls_pinning { "on" } else { "off" },
+            if self.server_token_keychain { "on" } else { "off" }
         )
     }
 }

@@ -52,8 +52,9 @@ pub use errors::{
 };
 pub use json::Json;
 pub use keychain::{
-    load_token, restrict_file, store_token, system_vault, Loaded, MemoryVault, Place, Vault,
-    KEYCHAIN_KEY,
+    blank_token_line, enable_system_keychain, load_token, program_vault, resolve_file_token,
+    resolve_settings, restrict_file, store_token, system_vault, Loaded, MemoryVault, Place, Vault,
+    KEYCHAIN_ENV, KEYCHAIN_KEY,
 };
 pub use metrics::LinkMetrics;
 pub use queue::{OfflineQueue, QueueLimits, Queued, Rejected};

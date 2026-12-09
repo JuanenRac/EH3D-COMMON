@@ -15,8 +15,21 @@
 use crate::secret::Secret;
 use std::path::Path;
 
-/// The key of the settings file that turns the keychain off (`server_token_keychain = off`); on by default.
+/// The key of the settings file that turns the keychain off (`server_token_keychain = off`); on by default. It is one of the keys of the client
+/// ([`crate::KEYS`], [`crate::Settings::server_token_keychain`]): the one switch every program of the suite reads, never a key of its own.
 pub const KEYCHAIN_KEY: &str = "server_token_keychain";
+/// The variable of the environment that keeps every program of the suite away from the keychain of the system when it is `off`
+/// ([`program_vault`]): for a bench, a test that starts a program, or a computer whose keychain must not be touched.
+pub const KEYCHAIN_ENV: &str = "EH3D_KEYCHAIN";
+
+/// Whether the program that runs opened the keychain of the system ([`enable_system_keychain`]); a library alone, and its tests, never do.
+static SYSTEM_KEYCHAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Called once by the `main` of a program: from then on [`program_vault`] gives the keychain of the system. A test that calls the code of a
+/// program in its own process never calls it, so it never reaches the keychain of the computer that runs it.
+pub fn enable_system_keychain() {
+    SYSTEM_KEYCHAIN.store(true, std::sync::atomic::Ordering::SeqCst);
+}
 /// The name of the entry in the keychain: one per program (`EH3D eh3d-phoenix-cnc`), the account is always this.
 pub const ACCOUNT: &str = "server_token";
 
@@ -76,6 +89,19 @@ pub fn system_vault() -> Option<Box<dyn Vault>> {
     #[cfg(not(any(windows, unix)))]
     {
         None
+    }
+}
+
+/// The keychain a program uses: the one of the system ([`system_vault`]) once its `main` called [`enable_system_keychain`]; none before that,
+/// and none when the variable [`KEYCHAIN_ENV`] is `off`.
+pub fn program_vault() -> Option<Box<dyn Vault>> {
+    let off = std::env::var(KEYCHAIN_ENV)
+        .map(|v| v.trim().eq_ignore_ascii_case("off"))
+        .unwrap_or(false);
+    if off || !SYSTEM_KEYCHAIN.load(std::sync::atomic::Ordering::SeqCst) {
+        None
+    } else {
+        system_vault()
     }
 }
 
@@ -160,6 +186,82 @@ pub fn store_token(
         _ if token.is_empty() => Ok(Place::Nowhere),
         _ => Ok(Place::File),
     }
+}
+
+/// The text of a settings file with the value of every `server_token` line taken out; everything else (comments, sections, the other keys and
+/// the ends of the lines) is kept as it was.
+pub fn blank_token_line(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for piece in text.split_inclusive('\n') {
+        let (line, end) = match piece.strip_suffix("\r\n") {
+            Some(l) => (l, "\r\n"),
+            None => match piece.strip_suffix('\n') {
+                Some(l) => (l, "\n"),
+                None => (piece, ""),
+            },
+        };
+        let is_token = line
+            .split_once('=')
+            .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(ACCOUNT));
+        let comment = line.trim_start().starts_with('#') || line.trim_start().starts_with(';');
+        if is_token && !comment {
+            let key = line.split_once('=').map_or(line, |(k, _)| k);
+            out.push_str(key.trim_end());
+            out.push_str(" =");
+        } else {
+            out.push_str(line);
+        }
+        out.push_str(end);
+    }
+    out
+}
+
+/// [`load_token`] for a program that read its settings file at `path`: the token is taken by the switch of the client
+/// ([`crate::Settings::server_token_keychain`] in `use_keychain`); a token moved into the keychain is taken out of the file (the line
+/// `server_token` is left empty, the rest of the file as it was), and a token that stays in the file makes the file readable only by its owner.
+/// A file that cannot be written again adds a warning, and the token is still the one read.
+pub fn resolve_file_token(
+    vault: Option<&dyn Vault>,
+    app: &str,
+    path: &Path,
+    file_token: &str,
+    use_keychain: bool,
+) -> Loaded {
+    let mut loaded = load_token(vault, app, file_token, use_keychain);
+    if loaded.migrated {
+        let written = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|text| {
+                std::fs::write(path, blank_token_line(&text)).map_err(|e| e.to_string())
+            });
+        if let Err(e) = written {
+            loaded.warning = Some(format!(
+                "the token is in the keychain, but the settings file could not be written without it ({e}): take the line server_token out by hand"
+            ));
+        }
+    }
+    if loaded.place == Place::File {
+        let _ = restrict_file(path);
+    }
+    loaded
+}
+
+/// [`resolve_file_token`] over the settings of the client: the token of `settings` is replaced by the one in force, by its own switch.
+pub fn resolve_settings(
+    vault: Option<&dyn Vault>,
+    app: &str,
+    path: &Path,
+    settings: &mut crate::Settings,
+) -> Loaded {
+    let loaded = resolve_file_token(
+        vault,
+        app,
+        path,
+        settings.server_token.expose(),
+        settings.server_token_keychain,
+    );
+    settings.server_token = loaded.token.clone();
+    loaded
 }
 
 /// Makes the settings file readable and writable only by its owner (0600) where the system has those rights; on Windows the file lives in the
@@ -508,6 +610,64 @@ mod tests {
         assert_eq!(v.get(&service_of("app"), ACCOUNT).unwrap(), None);
         assert_eq!(store_token(None, "app", "t", true), Ok(Place::File));
         assert_eq!(store_token(Some(&v), "app", "t", false), Ok(Place::File));
+    }
+
+    #[test]
+    fn only_the_value_of_the_token_line_is_taken_out_of_a_file() {
+        let text = "# server_token = keep-this-comment\r\n[server]\r\nserver_address = 10.20.30.40:18200\r\n  Server_Token = tok = with-equals\r\nserver_token_fixed = off\r\nserver_token_keychain = on\nlast = 1";
+        assert_eq!(
+            blank_token_line(text),
+            "# server_token = keep-this-comment\r\n[server]\r\nserver_address = 10.20.30.40:18200\r\n  Server_Token =\r\nserver_token_fixed = off\r\nserver_token_keychain = on\nlast = 1"
+        );
+        assert_eq!(blank_token_line(""), "");
+        assert_eq!(blank_token_line("server_token=\n"), "server_token =\n");
+    }
+
+    #[test]
+    fn a_file_read_with_the_keychain_loses_its_token_and_keeps_the_rest() {
+        let dir = std::env::temp_dir().join(format!("eh3d-keychain-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("s.cfg");
+        std::fs::write(&file, "# link\nserver_address = 10.20.30.40:18200\nserver_token = tok-file\nserver_token_keychain = on\n").unwrap();
+        let v = MemoryVault::default();
+        let mut s = crate::Settings::from_text(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let first = resolve_settings(Some(&v), "app-f", &file, &mut s);
+        assert_eq!((first.place, first.migrated), (Place::Keychain, true));
+        assert_eq!(s.server_token.expose(), "tok-file");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("tok-file"), "{text}");
+        assert!(
+            text.starts_with("# link\nserver_address = 10.20.30.40:18200\n"),
+            "{text}"
+        );
+        // read again: the token comes from the keychain
+        let mut again = crate::Settings::from_text(&text).unwrap();
+        assert!(again.server_token.is_empty());
+        let next = resolve_settings(Some(&v), "app-f", &file, &mut again);
+        assert_eq!((next.place, next.migrated), (Place::Keychain, false));
+        assert_eq!(again.server_token.expose(), "tok-file");
+        // the one switch of the client off: the token stays in the file, which is not written again
+        std::fs::write(
+            &file,
+            "server_token = tok-off\nserver_token_keychain = off\n",
+        )
+        .unwrap();
+        let mut off = crate::Settings::from_text(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let kept = resolve_settings(Some(&v), "app-g", &file, &mut off);
+        assert_eq!((kept.place, kept.migrated), (Place::File, false));
+        assert!(std::fs::read_to_string(&file).unwrap().contains("tok-off"));
+        assert_eq!(v.get(&service_of("app-g"), ACCOUNT).unwrap(), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_library_and_its_tests_never_reach_the_keychain_of_the_system() {
+        // no main called enable_system_keychain in this process: no keychain at all
+        assert!(program_vault().is_none());
+        // the variable off wins even after a main opened it (only the case that touches nothing is tried)
+        std::env::set_var(KEYCHAIN_ENV, "OFF");
+        assert!(program_vault().is_none());
+        std::env::remove_var(KEYCHAIN_ENV);
     }
 
     #[test]
