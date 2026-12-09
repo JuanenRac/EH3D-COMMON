@@ -205,6 +205,14 @@ def _run_check(root: Path, module: str, label: str) -> list[str]:
     return tool.run_in_ci(root)
 
 
+def _headers_ci(root: Path) -> list[str]:
+    """Every code file carries the header of authorship with the mail of the author, in a repository that has tools/headers.py (it is copied to a
+    repository once its files carry the header); see tools/headers.py."""
+    if not (root / "tools" / "headers.py").is_file():
+        return []
+    return _run_check(root, "headers", "header of authorship")
+
+
 def _universal_readme_ci(root: Path) -> list[str]:
     """The layout of the README (22 sections in a fixed order, in the eight languages); see tools/universal_readme_check.py."""
     return _run_check(root, "universal_readme_check", "README layout")
@@ -408,6 +416,7 @@ def _main() -> int:
     problems.extend(hygiene_problems())
     problems.extend(tree_problems())
     problems.extend(_universal_readme_ci(ROOT))
+    problems.extend(_headers_ci(ROOT))
     problems.extend(_status_lights_ci(ROOT))
     problems.extend(_banner_ci(ROOT))
     problems.extend(_structure_ci(ROOT))
