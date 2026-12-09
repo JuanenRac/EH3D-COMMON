@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The frame of a professional window for the programs of the suite: panels that can be docked, tabbed, split, floated, folded into an edge,
 //! hidden, maximised and locked; named workspaces saved in the settings file; a menu bar declared as data with shortcuts, recent files and the
 //! View, Window and Help menus generated from the frame; and every word of it in the eight languages of the project.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/safepath/tests/paths.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 use eh3d_safepath::{
     check_file_name, check_file_name_with, check_path, check_path_with, is_reserved_name,
     is_safe_path, PathLimits, SafeCode,

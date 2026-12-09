@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/grbl.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! GRBL 1.1 over a line transport (a serial port in practice): the status report, the orders and the lines of G-code, as the free firmware
 //! defines them. grblHAL and FluidNC speak the same protocol, so the same controller drives them (each reports itself as its own family).
 //!

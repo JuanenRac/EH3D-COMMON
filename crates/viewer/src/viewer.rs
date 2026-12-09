@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/viewer.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The state of the panel, with no window in it.
 //!
 //! A program gives the viewer an attachment with [`Viewer::open`], draws [`Viewer::content`] and

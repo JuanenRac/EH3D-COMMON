@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - tests/test_locales.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ host tests: the texts of the screen in the eight languages. Every key has a text in every language, nothing
 // is empty or too long for the screen, what must stay stays (the name hmi.cfg, the three dots), the script of each language is the right one, and every character that
 // any text can draw is in the range of the fonts of the screen (core/font_ranges.hpp, made by tools/make_fonts.py).

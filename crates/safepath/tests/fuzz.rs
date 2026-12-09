@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/safepath/tests/fuzz.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Fuzz tests with a fixed seed: the same inputs on every run and on every machine, so a failure can be repeated.
 
 use std::collections::HashSet;

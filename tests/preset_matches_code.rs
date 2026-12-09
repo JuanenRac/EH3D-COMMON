@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - tests/preset_matches_code.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The `eh3dproj` preset of `eh3d-container` describes the constants of this crate. If one side
 //! changes, this test fails, so the description cannot drift from the behaviour.
 

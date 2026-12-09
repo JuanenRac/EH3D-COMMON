@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printmaterials/src/i18n.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The texts of the crate in the eight languages of the suite (en, es, de, fr, it, ja, zh and
 //! pt, the last one of Portugal): the titles of the error codes and the warnings and notes that
 //! come with an exposure.

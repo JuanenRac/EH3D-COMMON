@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/palette.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The colours of the PHOENIX family, written once: five tones for each program (fire, emerald, ice blue, amethyst, crimson and gold) and the
 //! arithmetic that keeps text legible on them. The principal tone is the one of fills and rings; it is not always legible as text (gold on white,
 //! amethyst on a dark window), so text takes [`readable`] and anything written on a fill takes [`ink_on`].

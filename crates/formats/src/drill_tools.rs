@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/src/drill_tools.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Tool table (`DRILLPRO.DTD`): `nn stroke feed spindle` per line, `.` decimal separator.
 
 #[derive(Debug, Clone, PartialEq)]

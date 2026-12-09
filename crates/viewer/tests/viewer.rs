@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/tests/viewer.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The state of the panel: what is shown, what waits for a person and what leaves the program.
 
 mod support;

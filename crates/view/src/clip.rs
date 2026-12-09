@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/view/src/clip.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Which entries of the context menu of a text box can be used, and which of the keys goes to the text and which to the drawing.
 //! Nothing here draws or touches the clipboard: the programs ask their window for that.
 

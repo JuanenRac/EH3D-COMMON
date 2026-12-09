@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# =============================================================================
+# EH3D-COMMON - tools/import_open_filament_db.py
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
 """Writes the seed filaments of `crates/printmaterials` from a clone of the Open Filament Database.
 
 Usage:  py -3 -I tools/import_open_filament_db.py <clone>/data [--per-brand 30]

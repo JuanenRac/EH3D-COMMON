@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - main/clock_sync.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - the node's clock: the time zone, the time server (SNTP) and, when the time server is off, setting the time by hand.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //

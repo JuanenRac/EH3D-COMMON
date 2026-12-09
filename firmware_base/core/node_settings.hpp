@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/node_settings.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - the settings every EH3D node has, whatever it controls: its identity, the way in (Ethernet or Wi-Fi), the access point, the clock, the panel's mode, the language and the periodic restart.
 // Read, checked and written here, once, for any node that adopts it.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.

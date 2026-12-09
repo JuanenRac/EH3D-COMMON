@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/machining/start.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Starting points for a CNC router and for a laser, for a diameter, a thickness or a power that is
 //! asked for.
 //!

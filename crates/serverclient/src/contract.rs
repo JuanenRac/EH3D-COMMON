@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/src/contract.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The contract of the server (its OpenAPI document), kept so that a route the server has withdrawn is noticed.
 //!
 //! A [`Contract`] is the list of `METHOD /path` pairs of an OpenAPI document. A [`ContractCache`] holds the last contract that was read and every route

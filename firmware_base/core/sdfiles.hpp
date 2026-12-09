@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/sdfiles.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/sdfiles.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The files of the microSD card: which ones are jobs and of what kind, how a listing is sorted, and which names the screen may write.

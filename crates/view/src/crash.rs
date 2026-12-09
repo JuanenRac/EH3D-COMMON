@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/view/src/crash.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The record of a crash. A window program on Windows has no console to show a panic, so where it happened is also appended to a file in
 //! the configuration folder of the user, with the program and its version; the next start of the program (or the person who reports the
 //! fault) can read what happened.

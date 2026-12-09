@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/view/src/scene.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A job as it is seen on the table: the holes with their sizes, the paths of the routing, how far the machine has got, and the two
 //! views of it (the plan from above, and the isometric view of the machine). Drilling and routing jobs go into the same scene, so
 //! both can be shown on top of each other. Everything is in millimetres, with the origin at the home corner of the table.

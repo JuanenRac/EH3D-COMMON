@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printmaterials/src/calc.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What a slicer asks of a record: the ranges, the weight of a metre, the drying, the nozzle it
 //! needs and, for a resin, the exposure for a printer and a layer height.
 //!

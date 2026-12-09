@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - tests/test_quality.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ host tests: the quality check from the screen: the requests to the server, the reading of its report and of the ring of LEDs, and the words of the
 // verdict and of every finding in the eight languages.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.

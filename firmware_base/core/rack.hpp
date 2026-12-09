@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/rack.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/rack.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The bar of the tool changer, as the desktop program keeps it: the place of each tool of the job in the bar (the tools do not have to be in the bar in the order the job

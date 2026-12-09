@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/attachpanel/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The panel «Attachments» that every PHOENIX program mounts: the list of the attachments of its `.eh3d` project, attach a file or a
 //! link, link to a component, extract and remove with a question first, and the viewer beside the list.
 //!

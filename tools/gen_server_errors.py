@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# =============================================================================
+# EH3D-COMMON - tools/gen_server_errors.py
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
 """Writes crates/serverclient/src/errors_table.rs from the error catalog of the EH3D server.
 
 The codes and their statuses come from EH3D-SERVER/docs/error-codes.json; the texts (eight languages) come from the

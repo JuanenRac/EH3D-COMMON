@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - main/touch_gsl3680.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - main/touch_gsl3680.cpp: the GSL3680 touch controller. It has no memory of its own for its program:
 // the table is loaded at each start from a file the user provides (`gsl3680.fw`, made with tools/gsl3680_table.py), first
 // from the settings partition and then from the card. Without the file the screen starts without touch.

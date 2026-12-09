@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The interface every machine controller of the suite speaks, so that a machine-control program asks the same questions and gives the same
 //! orders whatever is behind: a Bungard CCD through its node, a HYDRA-UMC controller, GRBL on a serial port, and the rest of the families
 //! of the market (free software and closed controllers alike). A controller is a [`Controller`]; what it can do is its [`Capabilities`];

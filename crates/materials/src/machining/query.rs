@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/machining/query.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The machining database in memory, and what it can be asked.
 
 use super::data;

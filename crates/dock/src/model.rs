@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/model.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The layout of a window as plain data: a tree of divisions and groups of tabs, the panels that float, the ones that are hidden and the ones
 //! that fold into an edge of the window. Every operation (move, float, dock, hide, show, reorder, resize, maximise, fold) is a method with a
 //! rule that can be tested without a window, and every method that changes the arrangement keeps this promise: each panel is in exactly one

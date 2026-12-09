@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/tests/signing.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Ed25519 signatures of branches and projects: the vectors of RFC 8032, what a changed byte does
 //! to a signature, damaged signature records and key files, and the rules of the key files.
 

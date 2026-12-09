@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/machining/model.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The records of the machining family, as they are written in the JSON files.
 //!
 //! A record says what a workpiece is, whether a laser may touch it (and why not), and the

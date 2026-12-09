@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/board_s3.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - the two boards this firmware is built for, and which GPIO pins of each may be given to the machine (the serial line, the lamps, the spindle).
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //

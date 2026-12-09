@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/data.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The data files embedded in the crate: one JSON file per manufacturer.
 //!
 //! The list is written out so that a file is never embedded by accident; a test fails when a

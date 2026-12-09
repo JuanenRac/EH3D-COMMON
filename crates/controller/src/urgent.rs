@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/urgent.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The bytes that cannot wait. A controller that is busy waiting for the `ok` of a line cannot be given another order by the thread that
 //! sent the line, yet a stop, a hold or a reset must reach the machine at once. An [`UrgentChannel`] is the way in: any thread keeps a
 //! clone of it, puts an [`Urgent`] byte in, and the controller writes it to the machine at the next moment it looks (while it waits for an

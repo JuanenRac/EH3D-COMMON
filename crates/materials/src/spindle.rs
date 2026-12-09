@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/spindle.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The spindles a machine can be fitted with and the limits of each one: the slowest and the fastest turns, the power, the fastest feed along the cut (XY) and of the
 //! plunge (Z), and the thickest bit. One table for the whole suite: the server judges a job against it and the interface of the machines offers the bits that fit it. The
 //! starting values live in `spindles.cfg` (the file that comes with this crate); nothing is written into the code.

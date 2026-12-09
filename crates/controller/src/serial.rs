@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/serial.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The line transport of a real serial port (or a USB serial adapter), for GRBL and the controllers that talk lines of text.
 //!
 //! The bytes that come in are cut into lines by [`LineBuffer`], which has no port in it and is tested on its own; [`SerialTransport`] is the

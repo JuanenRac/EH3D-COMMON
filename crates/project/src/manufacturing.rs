@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/manufacturing.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The `.eh3d` project as the manufacturing programs use it (viewer, stencils, isolation, drilling, routing). The branch `manufacturing/` holds the job as a `.eh3dproj` 1.0.0 package.
 //! A program reads that job, makes its result and keeps it **in its own branch only**, with a copy of every file the result was made from under `taken/` and a reference that remembers
 //! the content of the branch they came from, so a later change of the job is told as **out of date**. No other branch changes and nothing in a project is run. Each program gives its

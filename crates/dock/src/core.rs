@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/core.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The state of the frame without a window: the panels a program has, its workspaces, the shortcuts, the recent files and the warnings, and the
 //! one function that does what a menu entry or a shortcut of the frame asks. The drawing code only reads this and calls `apply`.
 

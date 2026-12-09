@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The viewer of the attachments of a project (datasheets, manuals and other files), shared by the
 //! programs of the suite. Every attachment is untrusted input.
 //!

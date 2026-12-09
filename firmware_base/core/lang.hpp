@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/lang.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/lang.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The languages of the screen: the eight of the project (en, es, it, de, fr, pt, zh, ja), which have their texts in the tables of ui_text.hpp and quality.hpp.

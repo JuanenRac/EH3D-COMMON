@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/security.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The points where the optional security of a project plugs in.
 //!
 //! Integrity (the SHA-256 of every entry and of every branch) is always there. Signing is

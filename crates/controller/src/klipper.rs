@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/klipper.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Klipper through Moonraker: a [`Controller`] of the suite that speaks the JSON-RPC of Moonraker (the same messages go over a WebSocket or
 //! over HTTP), written against a [`JsonRpcTransport`] that carries one JSON text out and one JSON text in. The transport that opens a real
 //! socket is [`crate::httprpc::HttpJsonRpc`] (plain HTTP, see `docs/adr/0001-klipper-transport.md`); the controller is also tried against

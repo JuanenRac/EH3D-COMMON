@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/controls.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The compact controls of a professional window, drawn with egui over the look of [`crate::style`]: a ribbon of captioned groups of
 //! tools, tools that open a list, a switch, and the way a function that does not exist yet is shown (visible, off and saying so, never a
 //! control that seems to work and does nothing).

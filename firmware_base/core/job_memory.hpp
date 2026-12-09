@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/job_memory.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/job_memory.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // What the screen keeps of the job it is following, so that after a power cut or a reset it follows the same job again: the id the server gave it, the machine and

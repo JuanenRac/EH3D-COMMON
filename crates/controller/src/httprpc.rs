@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/httprpc.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The real transport of the Klipper controller: JSON-RPC of Moonraker over plain HTTP/1.1 on a `std::net::TcpStream`, with no crate beyond
 //! `serde_json` that the crate already has (option A of `docs/adr/0001-klipper-transport.md`). Every message the controller sends is one
 //! `POST /server/jsonrpc` on a connection of its own (`Connection: close`), made by a short-lived thread, and every answer comes back

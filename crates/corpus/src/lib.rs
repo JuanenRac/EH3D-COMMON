@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/corpus/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Helper for the tests of the suite that read a private folder of sample files.
 //!
 //! The folder is named by the environment variable `EH3D_CORPUS`. When the variable is missing

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - src/container.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The `.eh3dproj` container: a standard ZIP archive that carries one project.
 //!
 //! ```text

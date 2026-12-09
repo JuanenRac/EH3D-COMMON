@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/sim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A controller that is not there: a machine in memory that takes the orders and the lines of G-code of a real one and answers as one
 //! would. It lets a machine-control program be tried (jog, zero, a program run, the alarms) with nothing connected.
 //!

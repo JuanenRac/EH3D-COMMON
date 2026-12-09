@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/xml.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A very small reader of XML, enough for the text and tables of office documents. A document type
 //! declaration is refused, so there are no entities of the file and nothing outside it is ever read;
 //! only the five entities of XML and numeric references are replaced.

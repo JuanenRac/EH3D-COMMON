@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/auth.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - who may use the panel: users, roles, sessions and the throttle on wrong passwords.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //

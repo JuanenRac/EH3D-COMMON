@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/archive/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A job in a ZIP archive: the drilling files (`.ncd`, `.drl`...) and the routing files (`.plt`, `.hpgl`...) of a job together. The archive
 //! is opened with care: a name that would leave the folder it is extracted to is not listed, an archive with too many entries is
 //! refused, and no entry is read past a limit, whatever its header says.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/summary/src/dryrun.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Dry run of a planned job: the exact steps of the plan are followed on paper, without a machine, to know how far each axis goes and
 //! how long the movements take. A plan that leaves the course of the machine is found here, before a single motor turns.
 //!

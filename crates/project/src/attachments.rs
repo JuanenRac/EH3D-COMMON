@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/attachments.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The attachments of a project: data sheets, manuals, other projects and any other file, kept in the shared branch `attachments/`.
 //!
 //! * **Any file** may be attached; `eh3d-filekind` says what kind it is and whether it is dangerous. A dangerous file is

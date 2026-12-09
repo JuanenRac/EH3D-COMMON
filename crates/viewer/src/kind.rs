@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/kind.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What a file is and whether it is dangerous. The decision is the one of the whole suite (`eh3d-filekind`): the cleaned name,
 //! the first bytes and, for office files, what is inside; the dangerous answer wins over every other, and a kind the suite does
 //! not know asks like a dangerous one.

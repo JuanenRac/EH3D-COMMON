@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/tests/klipper_trust.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The Klipper controller does not believe the machine position until the homing, as the Marlin controller does not: a new controller
 //! trusts nothing, an axis is trusted only after a homing taken through the controller, a `G92` before the first homing earns nothing, and
 //! what takes the place away (a stop, a restart, the motors turned off, a homing that was refused, Klipper forgetting the homing by

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/safepath/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The one rule of the suite for **a path that is safe on every system** and for **reading a text file with a limit**.
 //!
 //! Several programs of the suite had each their own copy of these checks, and each copy missed something the others had. They

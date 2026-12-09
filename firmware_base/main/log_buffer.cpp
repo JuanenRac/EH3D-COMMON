@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - main/log_buffer.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - the last few kilobytes of the node's log, so the panel can show what the console would.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "log_buffer.hpp"

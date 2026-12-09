@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/safepath/tests/corpus_variants.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The ten damaged copies of a small text, made inside the test (no file of any private folder),
 //! read with the one text reader of the suite; and, when a private folder is named, the same
 //! reader over the damaged samples that folder holds.

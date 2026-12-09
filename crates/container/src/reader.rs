@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/container/src/reader.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The generic container reader: bounded, streaming and strict.
 //!
 //! [`Container::open`] reads the central directory only (no entry is decompressed), checks every

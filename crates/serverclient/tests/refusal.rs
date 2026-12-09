@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/tests/refusal.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The `why` of a refusal, the masked piece of its body and the token that a `401` does not take away: against the server in memory.
 
 use eh3d_serverclient::sim::{Fault, SimServer};

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/error.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the database reports: typed errors with the stable codes `EH3D-MAT-001` to `EH3D-MAT-015`.
 //!
 //! A code never changes its meaning and is never reused. The titles are in English here and in

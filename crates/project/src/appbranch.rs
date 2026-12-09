@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/appbranch.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What a program does with its own branch of a `.eh3d` project, written once.
 //!
 //! A program says which branch is its own, the format of that branch, the name of the record that

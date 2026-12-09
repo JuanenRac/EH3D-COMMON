@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/view/src/texts.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The words of the launcher, the viewer and the themes, in the eight languages of the project.
 //! Order: English, Spanish, Italian, German, French, Portuguese (of Portugal), Chinese, Japanese.
 

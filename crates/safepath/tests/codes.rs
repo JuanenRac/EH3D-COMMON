@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/safepath/tests/codes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 use std::collections::HashSet;
 
 use eh3d_safepath::{SafeCode, SafeError};

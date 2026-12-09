@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/src/secret.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The token of a login: a value that cannot be printed by mistake, and the places it may be kept.
 
 use std::fmt;

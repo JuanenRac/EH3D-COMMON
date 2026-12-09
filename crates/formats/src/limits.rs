@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/src/limits.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The limits of the readers: how big a file may be before a reader refuses it, and from where it warns. The values live in `reader_limits.cfg`
 //! (the file that comes with this crate, which a program can replace with its own copy through [`ReaderLimits::from_config`]); nothing is
 //! written into the code. Refusing early keeps a huge or hostile file from using the time and the memory of the program.

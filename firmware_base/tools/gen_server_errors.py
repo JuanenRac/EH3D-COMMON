@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# =============================================================================
+# @PROJECT@ - tools/gen_server_errors.py
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
 # Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 """Writes core/server_errors_gen.hpp: the text of every refusal code of EH3D-SERVER in the eight languages of the screen's tables.
 

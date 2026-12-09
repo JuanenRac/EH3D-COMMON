@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/inspect/src/blobs.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The patches of a black-and-white picture: the groups of pixels that touch, with their size, their centre and how round they are.
 
 /// A black-and-white picture: `true` is the thing looked for (a hole, copper).

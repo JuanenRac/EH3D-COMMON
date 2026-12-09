@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/diagnostic/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The common diagnostic of the suite.
 //!
 //! A reader that cannot understand something does not panic and does not guess: it returns a

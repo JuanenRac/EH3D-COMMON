@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/tests/changed.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A write over a project that another program saved meanwhile is refused (`EH3D-PKG-025`), and
 //! replacing a signature needs an agreement (`EH3D-PKG-026`). "Another program" is a copy of the
 //! project that is saved apart and then put in its place, which this program did not write.

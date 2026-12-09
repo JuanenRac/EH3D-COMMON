@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/icons.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The drawings of the tools, made for this project out of a few lines and circles in a square of side 1 (from the top left). They are data,
 //! so the tests check them without a window; the window paints them in the colour of the text and at any size.
 

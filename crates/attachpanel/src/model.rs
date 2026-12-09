@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/attachpanel/src/model.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the attachment panel holds and does, with no window in it.
 //!
 //! The panel lists the attachments of the project of the program. Everything that writes the project, or takes a file out of it,

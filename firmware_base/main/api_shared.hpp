@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - main/api_shared.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - what the panel does over HTTP, whatever the node controls: the status, the settings and the search for Wi-Fi networks.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once

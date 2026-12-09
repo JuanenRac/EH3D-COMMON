@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/filekind/tests/corpus_variants.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The ten damaged copies of a small text, made inside the test (no file of any private folder),
 //! classified with the name of a text file, of a model and of a program: the classification
 //! never panics and what the name says about danger does not depend on the damage.

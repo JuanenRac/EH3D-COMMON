@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/container/tests/container.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The generic reader and writer: every rule of the policy table, the determinism of the writer,
 //! the budget, and the reference packages of `.eh3dproj` 1.0.0.
 

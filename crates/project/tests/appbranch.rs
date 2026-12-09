@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/tests/appbranch.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What a program does with its own branch: save, open, import with a report, take from another
 //! branch and notice that a source changed.
 

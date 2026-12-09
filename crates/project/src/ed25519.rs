@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/ed25519.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Ed25519 (RFC 8032) signing and checking of branches and projects, with the crate
 //! `ed25519-dalek`.
 //!

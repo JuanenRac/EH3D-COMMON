@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/view/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the machine-control programs of the suite show, and nothing that draws it: the scene of a job on the work table (every hole by
 //! drill size, the routing paths, the progress, the plan view and the isometric view of the machine fitted to the table), the themes of
 //! the interface (the colour type is the one of `eh3d-common`), the standard views (from above, front, side and isometric) and the words of the

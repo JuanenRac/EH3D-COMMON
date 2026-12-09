@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/src/errors.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The errors of the link: what the server refuses (by its code, with the text in eight languages) and what the network does.
 
 use crate::errors_table::TABLE;

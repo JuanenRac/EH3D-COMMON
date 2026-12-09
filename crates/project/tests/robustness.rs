@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/tests/robustness.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Properties with a fixed seed, damaged files, limits and the `manufacturing` branch against the
 //! reference packages of the `.eh3dproj` 1.0.0 format.
 

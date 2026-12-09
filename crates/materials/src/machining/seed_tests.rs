@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/machining/seed_tests.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Tests over the whole seed of the machining family: what is loaded, what must never change
 //! (the materials a laser must not touch), the figures that carry a licence, the schema of the
 //! files and a reader that is fed damaged text.

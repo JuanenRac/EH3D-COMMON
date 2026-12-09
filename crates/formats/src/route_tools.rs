@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/src/route_tools.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Tool table (`ROUTEPRO.RTD`): `nn depth iterations feed_xy feed_z spindle`, data from line 20.
 
 #[derive(Debug, Clone, PartialEq)]

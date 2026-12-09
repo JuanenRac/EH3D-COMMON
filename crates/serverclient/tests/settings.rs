@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/tests/settings.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The keys of the link: ranges, defaults, the file text and the token that is never shown.
 
 use eh3d_serverclient::json::{quote, Json};

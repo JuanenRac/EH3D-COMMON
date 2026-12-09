@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - src/build.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Which build of a program is running: its repository, version, commit and kind of build.
 //!
 //! Every program of the suite carries a small JSON text inside its binary, for example

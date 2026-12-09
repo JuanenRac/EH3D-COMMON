@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/src/json.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A small JSON reader for the few answers of the server this crate reads (the login, the renewal, the error body). It exists so that the crate
 //! has no dependency at all and can be used from any program; a program that wants the whole answer parses `Reply::body` with its own library.
 

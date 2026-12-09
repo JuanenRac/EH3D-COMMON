@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printers/tests/catalog.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The data of the catalog, the rules it follows and what it answers, with the hostile cases.
 
 use eh3d_printers::catalog::{parse_printer_file, MAX_FILE_BYTES, PRINTER_FILES};

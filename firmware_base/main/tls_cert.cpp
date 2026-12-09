@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - main/tls_cert.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - the node's own TLS certificate.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "tls_cert.hpp"

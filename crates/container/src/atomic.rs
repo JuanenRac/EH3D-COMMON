@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/container/src/atomic.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Atomic replacement of a file, with bounded retries for the moments when another program holds it.
 //!
 //! The new content is written to a temporary file in the same folder, flushed and synced; then it

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/tests/klipper_link.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The Klipper controller against the simulated Klipper behind a cable that misbehaves by a fixed seed: the orders and their words, the
 //! refusals by number, the stop that fails closed when the machine falls silent, the noise and the spoiled messages. Nothing here has run on
 //! a real Klipper.

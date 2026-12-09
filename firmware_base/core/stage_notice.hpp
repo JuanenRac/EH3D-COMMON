@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/stage_notice.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/stage_notice.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // What the screen says when a program of the job ends, and the words about the bar of the tool changer. A drilling that ends with a routing still to come is a STAGE: its own

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/inspect/src/holes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The check of the holes after a drill job. For each hole of the job the picture is looked at where the hole should be: is there a hole, how wide is it, how far is its centre
 //! from the place of the job, is it round, and is the ring around it clean. The positions of the job come in millimetres from the centre of the picture (x to the right, y up).
 

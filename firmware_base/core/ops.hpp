@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/ops.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/ops.hpp: the orders of the screen as an enum, not as text.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //

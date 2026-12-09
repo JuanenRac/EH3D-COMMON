@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/inspect/src/image.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The picture as grey pixels, and the threshold that tells the dark from the light.
 
 /// A grey picture: `w` x `h` pixels, row by row, 0 black and 255 white.

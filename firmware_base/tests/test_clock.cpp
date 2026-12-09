@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - tests/test_clock.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - host tests of the clock settings (time zone, time server), the calendar arithmetic behind the offset and the backup lists keeping their passwords.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include <cstdio>

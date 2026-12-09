@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/safepath/src/path.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The rule for a path that is safe on every system.
 //!
 //! A safe path is **relative** and its parts are told apart by `/` only. Nothing in it can mean something else on Windows, on

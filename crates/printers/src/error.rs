@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printers/src/error.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The typed errors, with the stable codes `EH3D-PRN-001` to `EH3D-PRN-009`. A code never changes
 //! its meaning and is never reused; its title in the eight languages is [`PrnCode::title_in`].
 

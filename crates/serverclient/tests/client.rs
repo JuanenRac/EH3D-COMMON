@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/tests/client.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The client against a server that lives in memory: login, renewal, refusals, a server that goes away and comes back, and the codes of the catalog.
 
 use eh3d_serverclient::sim::{Fault, SimServer};

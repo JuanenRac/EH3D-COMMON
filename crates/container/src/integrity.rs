@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/container/src/integrity.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The integrity record of a container: the SHA-256 and the size of every entry other than
 //! `integrity.json` itself.
 //!

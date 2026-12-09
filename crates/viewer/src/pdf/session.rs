@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/pdf/session.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A document on a thread of its own. The window sends what it wants and reads the answers when they
 //! are there; it never waits for the library. A newer request of a page or of a search makes the
 //! older ones be dropped, and a search gives way to a page between two pages.

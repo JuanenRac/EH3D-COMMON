@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/records.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The records of a project: `project.json`, `branch.json` and the pieces they hold.
 //!
 //! Every record keeps the fields it does not know (`extra`), so a program of another version

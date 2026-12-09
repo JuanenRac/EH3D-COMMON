@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/tests/cli.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The command line `eh3d-project info|verify|extract-branch` on the synthetic project.
 
 mod support;

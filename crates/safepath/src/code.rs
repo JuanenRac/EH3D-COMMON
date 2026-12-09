@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/safepath/src/code.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The stable codes of the safe-path rule: `EH3D-SAFE-001` to `EH3D-SAFE-017`.
 //!
 //! A code never changes its meaning and is never reused; a new refusal takes the next number. Each code has its words in the

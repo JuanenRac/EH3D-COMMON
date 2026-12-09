@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/office.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The text and the tables of office documents, without their formatting.
 //!
 //! `docx`, `xlsx`, `pptx`, `odt`, `ods` and `odp` are ZIP archives of XML files; only the parts named

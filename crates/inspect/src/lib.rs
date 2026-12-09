@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/inspect/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The check of the work from a picture of the camera of the drill head (EH3D-NODE-BUNGARD-AUX). After a job the head looks at the board: [`holes::check_holes`] says for each
 //! hole of the drill job whether it is there, how wide it is, how far it is from where it should be, whether it is round and whether it is clean; [`milling::check_milling`]
 //! measures the channels the router left between copper and copper (their width, how even it is, where they pinch) and [`quality::assess`] says whether the picture itself

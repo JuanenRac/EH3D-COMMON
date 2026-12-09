@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/style.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The look the programs share, drawn with egui: [`apply`] sets the colours, the sizes of the text and the spacing of a whole window, and
 //! the pieces below (tool bar, status bar, headings, forms, tables, empty pages and dialogs) are what the panels are made of. A program
 //! that never calls [`apply`] looks as it did before.

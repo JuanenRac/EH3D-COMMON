@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/attachpanel/src/gui.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The attachment panel drawn with egui. A program keeps one [`AttachPanel`] for as long as it runs and calls
 //! [`AttachPanel::show`] inside its dock panel; the panel has its own window to choose files and folders, so there is nothing else
 //! to wire.

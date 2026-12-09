@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/examples/dock_demo.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A small demonstration of the frame, with no window of its own.
 //!
 //! ```text

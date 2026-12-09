@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/attachpanel/src/source.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! An attachment of a project as the viewer reads it: no copy is made on the disk to show it.
 
 use std::io::{self, Read};

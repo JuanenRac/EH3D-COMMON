@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - main/task_health.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - the stack each task of the node has left (read from FreeRTOS), for the panel's status.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once

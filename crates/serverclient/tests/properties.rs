@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/tests/properties.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Properties of the pieces of the client, checked on many inputs made by a generator with a fixed seed, so a failure is the same on every run.
 
 use eh3d_serverclient::sim::{Fault, SimServer};

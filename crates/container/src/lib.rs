@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/container/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! # eh3d-container
 //!
 //! The pieces that every project container of the suite shares, taken out of the `.eh3dproj`

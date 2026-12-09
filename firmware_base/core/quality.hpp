@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/quality.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/quality.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The quality check of the work, from the screen of the machine: the camera of the drill head looks at the board, the server judges the picture with the analyser of the

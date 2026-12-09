@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/view/src/views.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The standard views of the machine: from above (a true plan, orthographic), from the front, from the side and the usual isometric one.
 //!
 //! Every view is given by a [`StandardView`] and drawn by an [`Ortho`]: a scale in pixels per millimetre and the pixel of the origin of

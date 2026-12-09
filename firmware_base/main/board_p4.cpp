@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - main/board_p4.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - main/board_p4.cpp: the Guition JC8012P4A1C module (ESP32-P4, 10.1" JD9365 800x1280 MIPI-DSI with touch,
 // ES8311 codec, NS4150 amplifier). The parts start with their own drivers in module_p4.c; this has not been run on a module
 // yet. GPL-3.0-or-later.

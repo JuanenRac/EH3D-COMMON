@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/config.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The part of a program's settings file that belongs to the frame. The file is plain `key=value` lines; everything the frame writes starts with
 //! `dock.`, so it can be read out of the file and written back without touching a line of the program.
 

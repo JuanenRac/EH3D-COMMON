@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/container/src/codes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The stable codes of the container: `EH3D-PKG-001` to `EH3D-PKG-026`.
 //!
 //! A code never changes its meaning and is never reused. The registry that the user reads lives

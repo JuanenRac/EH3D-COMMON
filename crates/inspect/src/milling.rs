@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/inspect/src/milling.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The check of the milling after a routing job. The router leaves channels of bare board between the copper of one track and the next. The copper is told from the board by a
 //! threshold, the distance of every board pixel to the nearest copper is worked out exactly, and the middle of each channel is where that distance is greatest: twice the
 //! distance there is the width of the channel. From the widths along all the channels come their middle value, how uneven they are and where they pinch (a pinch is where a

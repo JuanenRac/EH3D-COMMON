@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/tests/fuzz_seeded.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Garbage in, no panic out: the readers of the drill file, the plot, the drawing and the Gerber outline are given thousands of texts made from a fixed seed (pieces of real
 //! commands glued together at random, cut at random and with random bytes) and must always answer with a result, never panic or loop. The seed is fixed, so a failure is the same
 //! on every computer and the text that caused it is printed.

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# =============================================================================
+# @PROJECT@ - tools/pack_panel.py
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
 """@PROJECT@ - compresses the web panel for embedding in the firmware.
 Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 

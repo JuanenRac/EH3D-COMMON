@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/tests/tcp.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The plain HTTP transport against a real socket on this computer.
 
 use eh3d_serverclient::{Client, ClientError, Link, Settings, TransportError};

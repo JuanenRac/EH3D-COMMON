@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/interp.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Dk and Df between the frequencies a datasheet publishes.
 //!
 //! The interpolation is linear in the logarithm of the frequency (a loss tangent and a dielectric

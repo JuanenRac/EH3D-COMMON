@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/fleet/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Several machines and stations at once. The EH3D server keeps every machine, in the station it belongs to, and answers for all of them in
 //! one request (`GET /api/v1/fleet`); this crate reads that answer into types that a central screen can use: which machines there are,
 //! in which stations, what each one is doing and how far its job has got, which one is free for the next job. It does not talk to the

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/inspect/src/profile.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The analyser of a shop: which checks are on and how strict each one is. A profile is a name and plain numbers, kept as JSON, so a shop can have one for fine pitch work and
 //! another for a quick prototype and the screen of the machine only has to say which to use. A value out of its range is reported and the default stays, so a typing mistake
 //! never loosens a check without anyone noticing.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/src/dxf.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The drawing of a board in a DXF file (the text form, as every drawing program writes it) turned into the routing paths of a plot: the
 //! lines (`LINE`), the polylines of the light kind (`LWPOLYLINE`, with their arcs given as bulges), the arcs (`ARC`) and the circles
 //! (`CIRCLE`). Strokes that meet end to end are joined into one path so that the router does not lift between them. The layers, the colours

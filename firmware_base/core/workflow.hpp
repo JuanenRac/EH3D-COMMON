@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/workflow.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/workflow.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The flow of a job between the screen, the server, the node and the desktop programs, as the screen sees it: a file of the card is chosen,

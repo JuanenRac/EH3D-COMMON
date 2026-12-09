@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - src/telemetry.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The state a machine reports while it runs: axes, spindle, machine state and alarms.
 //!
 //! The names follow what GRBL-family controllers report, because that is what most hobby and

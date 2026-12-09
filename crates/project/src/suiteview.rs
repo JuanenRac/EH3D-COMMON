@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/suiteview.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the window of a program needs to know about a project file of the suite (`.eh3d`) before and after it writes there: its branches and their
 //! state, what is out of date, what is signed, what a person has to agree to before the program writes, and a copy under another name
 //! that keeps every branch. Nothing here interprets the files of a branch and only [`copy_project`] writes. The words are

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/klippersim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A simulated Klipper behind Moonraker, and the cable to it: [`KlipperDevice`] answers the JSON-RPC messages of Moonraker the way the
 //! firmware stack does (a script of G-code, a query of objects, the emergency stop, the firmware restart), with the refusals in the words
 //! Klipper uses, and [`RpcLink`] puts it behind the transport of the controller and spoils the messages by a schedule that a fixed seed makes

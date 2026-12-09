@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/view/src/server_panel.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The settings of the server, the state of the link and the login window as a model with no window in it: the same logic for every machine program, whatever
 //! draws it (`server_gui` draws it with egui when the feature `gui` is on).
 //!

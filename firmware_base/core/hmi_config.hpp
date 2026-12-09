@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/hmi_config.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/hmi_config.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // Every tuned value of the screen lives in one settings file (hmi.cfg), never in the code. The file is `key = value` lines with `#`

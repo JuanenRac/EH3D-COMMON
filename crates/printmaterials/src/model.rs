@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printmaterials/src/model.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The records of the database, as they are written in the JSON files.
 //!
 //! Every field is optional except the identity of the record (identifier, manufacturer, name and

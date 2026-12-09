@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/summary/src/summary.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The summary a person sees before a job starts on a machine that moves: what the job does, how long it takes, how far each axis goes
 //! (from the dry run of the exact plan) and what looks wrong in the file (the sanity checks of the units and the scale).
 //!

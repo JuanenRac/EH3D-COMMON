@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/tests/saving.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Saving does not compress again what did not change: the compressed bytes and the CRC of every
 //! entry that stays are copied as they are, the new file is checked entry by entry before it
 //! replaces the old one, and a damaged file is still found. Every file here is made up.

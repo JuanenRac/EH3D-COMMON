@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/src/sim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A server that lives in memory, for the tests of this crate and of every program that uses it: it logs in, renews, refuses with the codes of the catalog,
 //! and fails on demand (no connection, a time-out, a 503). It speaks the same words as EH3D-SERVER for the routes the client uses; it is a double, not the server.
 

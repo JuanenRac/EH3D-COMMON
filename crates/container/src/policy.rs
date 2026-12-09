@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/container/src/policy.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The name policy: what an entry name may be.
 //!
 //! `Legacy` is the rule of `.eh3dproj` 1.0.0 and keeps its behaviour. `Strict` is the policy for

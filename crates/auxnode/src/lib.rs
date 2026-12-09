@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/auxnode/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The client of EH3D-NODE-BUNGARD-AUX, the node on the drill head: what it says about itself (`GET /api/status`), the measure of the table under the head
 //! (`POST /api/measure`) and the camera as MJPEG (`GET /stream`). The words are the ones the node builds in `core/protocol.hpp`. This crate reads them into
 //! types, builds the requests, cuts the MJPEG stream into pictures and has a small blocking HTTP client on the standard library, so every program that talks to the

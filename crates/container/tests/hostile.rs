@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/container/tests/hostile.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Untrusted archives and writes that fail half way: no panic, nothing accepted that is not what was written, and nothing left
 //! behind. Every package here is made up and the damage comes from a fixed rule.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printers/src/i18n.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Every word of the crate that a program shows, in the eight languages of the suite (en, es, de,
 //! fr, it, ja, zh and pt, the last one of Portugal). Names of makers, models and systems are not
 //! translated. The translations have not been reviewed by native speakers.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/filedialog/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The state of an Open and Save window made like the one of any Windows program: the places on the left (the examples, the desktop, the
 //! documents, the downloads and the drives), the path above, the list of the folder with its name, date, type and size (a click on a
 //! heading sorts by it), the file name and the type of file below. There is no interface here: a program draws the window with its own

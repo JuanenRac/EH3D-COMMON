@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/preview.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A picture of a layout as SVG, drawn from the model alone: the groups of tabs, the dividers, the floating windows and the folded tabs. It is what
 //! the demonstration writes for `--shot`, what the documentation shows, and a way to look at a factory layout without opening a window.
 

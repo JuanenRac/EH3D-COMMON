@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/tests/offline_queue.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The queue of requests that wait for the server, against a server that goes away and comes back.
 
 use eh3d_serverclient::sim::{Fault, SimServer};

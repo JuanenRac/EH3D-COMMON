@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printers/src/model.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The records of the catalog, as they are written in the JSON files.
 //!
 //! A figure the maker does not publish is absent (or the word `unknown`), never a guess. Units are

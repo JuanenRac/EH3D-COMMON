@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/tests/errors_contract.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The table of errors against the catalog of the server. The contract test is skipped when the sibling repository is not next to this one.
 
 use eh3d_serverclient::{all_codes, lookup, text_for, Json, Lang};

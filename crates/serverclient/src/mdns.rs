@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/src/mdns.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Finding the server on the local network with multicast DNS (feature `mdns`, off by default).
 //!
 //! A small client of its own over UDP, with no dependency: it asks who offers `_eh3d._tcp.local` and reads the answers. It is a *one-shot* query

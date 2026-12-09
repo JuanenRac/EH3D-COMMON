@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/outside.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Taking an attachment out of the program: a cleaned name, a copy in a private temporary folder and
 //! a request to the system to open it. Nothing is done without a call of the program, a dangerous or
 //! unknown file needs the agreement of a person, and a program or a script is never launched.

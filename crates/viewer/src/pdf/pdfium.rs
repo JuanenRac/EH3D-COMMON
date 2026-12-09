@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/pdf/pdfium.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The calls into PDFium. This is the only unsafe code of the viewer.
 //!
 //! The library accepted is built without V8 and without XFA (`pdfium.json`), so a document cannot

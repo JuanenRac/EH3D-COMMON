@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/improv.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - Improv Wi-Fi over a serial line: the packets of the standard that lets a web page (ESP Web Tools) give a node its Wi-Fi network through the USB cable. No hardware.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //

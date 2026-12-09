@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# =============================================================================
+# @PROJECT@ - tools/check_sdkconfig.py
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
 # @PROJECT@ - says whether the sdkconfig a build produced really carries what sdkconfig.defaults asks for.
 # Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #

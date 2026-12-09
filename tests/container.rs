@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - tests/container.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The package must give back exactly what was put in, and refuse everything that was changed.
 
 use std::io::{Cursor, Write};

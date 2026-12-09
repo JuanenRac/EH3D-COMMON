@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/job_bar.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/job_bar.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // What the machine page says about the work in hand, the way the desktop program's bar under the views does: the model of the machine and how it changes the tools, the tool that

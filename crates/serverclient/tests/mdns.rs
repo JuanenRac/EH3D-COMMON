@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/tests/mdns.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The resolver of the feature `mdns` through the client, and the reader of packets on hostile input made by a generator with a fixed seed.
 #![cfg(feature = "mdns")]
 

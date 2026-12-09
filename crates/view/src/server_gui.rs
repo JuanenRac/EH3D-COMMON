@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/view/src/server_gui.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The panel of the settings of the server drawn with egui (feature `gui`). All the logic is in [`crate::server_panel`]; this only draws the boxes and
 //! gives back the [`Action`] the person chose, which the program hands to [`ServerPanel::handle`] together with its client.
 //!

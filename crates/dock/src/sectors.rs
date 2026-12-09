@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/sectors.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The panels and the factory workspaces proposed for each kind of program of the suite (3D printing, circuit boards, mechanical design, milling,
 //! pick and place, laser), so that every program of a sector starts with the arrangement people of that sector expect, and the names and titles
 //! are the same in all of them. A program takes `panels()` and `workspaces()` of its sector, adds or drops what it needs, and gives them to the

@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/json.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - a small, strict JSON reader and writer for the node's settings and its web API.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //

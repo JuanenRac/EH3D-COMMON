@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/project.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Opening, reading, checking and saving a `.eh3d` project.
 //!
 //! The rules this module keeps (see `docs/FORMAT_EH3D.md`):

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/grblsim.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! GRBL 1.1 and grblHAL as a [`Device`]: the lines and the bytes of the protocol answered the way the firmware answers them, so that
 //! the controller of the suite is tried on its dialect and not on canned lines. The machine in it is a point that jumps to its target; what
 //! it keeps is the position, the offsets of the work systems (`G54` to `G59`), the spindle, the hold, the safety door and the alarm. grblHAL differs where it is seen on the line: its

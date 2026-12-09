@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/view/src/theme.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The themes of the modern interface. A theme is data: the colours, how the corners of the cards are cut and whether the accents glow.
 //! There are ten made ones (Forge, the default; Neon Arcade; Glass Pro; the classic Windows grey; Midnight; Paper, a light one; Forest;
 //! Retro; Ocean; High contrast) and one that follows the colours of Windows (light or dark and the accent colour the user chose there). A user can write their own in a small text file.

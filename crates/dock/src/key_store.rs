@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/key_store.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Where the **path** of the signing key a person used last is kept, so that a program offers it again: a file of its own in the settings
 //! folder of the user (the folder of [`crate::recent_store`]), one for each program of the PHOENIX family. It holds the path and nothing
 //! else: nothing of this module reads the key file, and no key and no password is ever written here. Only an absolute path of one line

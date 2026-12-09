@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/config_common.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D - what every node's settings file needs and none of them decides: a problem found in a document, and the small readers that fill a field from JSON and say what was wrong.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //

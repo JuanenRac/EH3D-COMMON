@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/container/src/id.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Object identities: UUID version 7 (RFC 9562) in canonical lowercase text, shared by the
 //! formats of the suite so that every program names its objects the same way.
 //!

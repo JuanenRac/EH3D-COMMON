@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/src/hpgl.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! HP-GL subset used by the plotter files of the CCD software: `IN`, `DF`, `SP`, `PU`, `PD`, `PA`, `PR`, the arcs and circles (`AA`, `AR`,
 //! `CI`, cut into chords) and the scaling (`SC` with `IP`). `PR` and `PA` set the mode in which the coordinates of the following `PU` and `PD`
 //! are read, until the other one, `IN` or `DF`.

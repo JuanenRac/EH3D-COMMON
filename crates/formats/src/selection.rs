@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/src/selection.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! How a job picks what it works on, the same for the drilling and the routing and for any program that plans a job: the range of vectors, the copies of the board on a panel
 //! and the test of the working area. Plain functions over numbers, so the programs share the rule and not a copy of it.
 

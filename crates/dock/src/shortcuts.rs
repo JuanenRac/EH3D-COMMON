@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/shortcuts.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Keyboard shortcuts as data: a key with modifiers that is written and read as text («Ctrl+Shift+S»), a table from shortcuts to actions that
 //! finds the ones that clash, and the shortcuts of the frame itself, which a person can change in the settings file.
 

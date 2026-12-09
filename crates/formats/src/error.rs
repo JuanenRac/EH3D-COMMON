@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/src/error.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The errors of the readers of the drill file, the plot and the drawing: each one has a stable code (`EH3D-FORMATS-NNN`), the line it is on, the
 //! column when the problem is at a place of the line, and its words in the eight languages of the project. The codes do not change from one version to the
 //! next; a new problem gets the next number.

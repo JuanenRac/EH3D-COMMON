@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/session.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/session.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The login of the screen. With `server_user` and `server_password` in hmi.cfg the screen logs in to EH3D-SERVER as the application `hmi` (`POST /auth/login`), keeps the token

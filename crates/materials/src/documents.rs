@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/documents.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The catalogue of the reference documents: one record per file, with what the file is and
 //! whether it serves the machine program (a CNC that drills and mills boards) or the design tool.
 //!

@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/netplan.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - decides how the node's Wi-Fi is built from its settings: a station, an access point, both, or the setup access point.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //

@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - tests/test_workflow.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - host tests of the orientation, the files of the microSD card and the client of the server.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include <cstdio>

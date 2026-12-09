@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/codes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The numbers of the errors and the alarms of GRBL 1.1 with the text its documentation gives them, so that a refusal of the controller can be shown with its words and not
 //! only with its number.
 

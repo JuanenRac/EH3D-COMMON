@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/tests/httprpc_link.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The HTTP transport of the Klipper controller against a fake Moonraker in the test itself: a thread with a `TcpListener` on `127.0.0.1`
 //! with a port the system picks, that answers the way Moonraker does and, when told, the way a broken or hostile server would: answers cut
 //! into pieces by a fixed seed, slow, chunked, 4xx and 5xx, redirections, a body of any size, JSON that is not JSON, a connection that

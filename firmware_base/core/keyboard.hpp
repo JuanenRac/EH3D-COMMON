@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/keyboard.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/keyboard.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // What the screen types with. Every setting that can be edited on the screen is described once (what kind of value it is, its range, its length), and that tells

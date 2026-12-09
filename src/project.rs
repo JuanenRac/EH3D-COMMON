@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - src/project.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The metadata of a project: what `project.json` inside a `.eh3dproj` package says.
 //!
 //! The file declares its own `format_version` (a semantic version). A reader accepts every file of

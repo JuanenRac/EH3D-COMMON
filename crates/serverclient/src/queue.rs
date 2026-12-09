@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/src/queue.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The queue of requests that could not be sent because the server was not reachable.
 //!
 //! Only a request that can be sent again without harm waits here: a `PUT` (it sets a state) and a `DELETE` (it removes one). A `POST` (a job, a login) is

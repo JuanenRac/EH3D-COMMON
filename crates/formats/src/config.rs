@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/src/config.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Machine configuration (`DRILLPRO.DCF`, `ROUTEPRO.RCF`). Each data line is `value   * comment`;
 //! a line whose first non-blank character is `*` followed by blank is a comment
 //! (`*.NCD` is a value, not a comment).

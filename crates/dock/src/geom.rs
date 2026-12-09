@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/geom.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The plain shapes of the frame: a rectangle, the four sides, the two axes of a division and the five zones a panel can be dropped on.
 //! Nothing here knows about a window, so every rule of the frame can be tested with numbers.
 

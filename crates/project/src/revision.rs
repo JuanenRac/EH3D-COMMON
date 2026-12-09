@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/revision.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What a project file held when it was looked at: a mark of its **content**, never of its date.
 //!
 //! A program keeps the [`Revision`] of the project it opened and does not write over a file that

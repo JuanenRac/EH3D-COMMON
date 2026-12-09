@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/attachpanel/tests/model.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The panel with no screen: what it lists, what it does and what it asks first. Every file here is made up.
 
 use std::fs;

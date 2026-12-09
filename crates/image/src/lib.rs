@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/image/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Grey levels read from a PGM (P2, P5) or a PNG file, shared by the programs that work from a picture (the laser engraving and the fiducials of the camera). Sizes are limited so that a hostile file cannot ask for gigabytes.
 
 use std::io::Cursor;

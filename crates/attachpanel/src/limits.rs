@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/attachpanel/src/limits.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The limits of the panel, taken from the settings file of a program: `attachments.max_mb` and `viewer.max_*_mb`. A program
 //! reads its file, keeps one [`PanelLimits`] and gives it to the panel; it has no window, so it is tested without a screen.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/arrange.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! From a tree to rectangles: where every group of tabs goes in an area, where the dividers are, how far a divider may be dragged, and the
 //! smallest size a part needs. Pure numbers, so the geometry of the window is tested without a window.
 

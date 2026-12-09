@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/gsl3680.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/gsl3680.hpp: the parts of the GSL3680 touch controller that need no hardware: the check of the
 // firmware table the user provides and the reading of a data packet. GPL-3.0-or-later.
 //

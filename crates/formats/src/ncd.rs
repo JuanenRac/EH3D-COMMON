@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/src/ncd.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Excellon drill files (`.NCD`): imperial, integer coordinates in mils.
 //!
 //! Real-world files come in two shapes: a bare body (`%`, `T06`, `X..Y..`) and

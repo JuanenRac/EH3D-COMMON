@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/pdf/pins.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The one build of PDFium the viewer accepts (`pdfium.json`: release, version and the SHA-256 of
 //! the library of every platform) and where it is looked for: the folder of the program, never the
 //! current folder and never the search path of the system. A file that is not the pinned one is not

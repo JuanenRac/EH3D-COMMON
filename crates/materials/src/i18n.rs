@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/i18n.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The titles of the error codes in the eight languages of the suite (en, es, de, fr, it, ja, zh
 //! and pt, the last one of Portugal).
 //!

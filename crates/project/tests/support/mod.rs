@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/tests/support/mod.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Shared helpers of the tests: a synthetic project (made up for the tests, with no data of
 //! anyone), a way to build files with chosen faults, and a toy signature scheme.
 #![allow(dead_code)]

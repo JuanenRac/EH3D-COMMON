@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - tests/test_notices.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ host tests: the notices that a recorded voice says (the end of a job, the request for a tool) and where their files are.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include <algorithm>

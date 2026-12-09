@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/suitetext.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The words of the entries of the window for a project file of the suite (`.eh3d`), in the eight languages: English, Spanish, German,
 //! French, Italian, Japanese, Chinese and Portuguese of Portugal. A message has numbered holes (`{0}`, `{1}`, ...) that [`fill`] fills.
 

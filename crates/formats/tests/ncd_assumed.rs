@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/tests/ncd_assumed.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A drill file that does not say how its numbers are written is read as before, and the supposition is told.
 
 use eh3d_bungard_formats::ncd::{

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/src/store.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Helpers for the project store of the server (`/api/v1/apps/{app}/projects/{id}/files/content`): the tag of a version (`ETag`), a write made from a
 //! version (`If-Match`) and the two refusals that rule has, `428` (the write names no version) and `412` (the file changed since it was read), as errors of
 //! their own with the text in eight languages.

@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - main/module_p4.c
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - main/module_p4.c: the Guition JC8012P4A1C module with the single drivers of the component registry
 // (all of them Apache-2.0 or MIT). Not run on a module: the panel timing and its initialisation commands are the defaults
 // of the JD9365 driver, and the pins of docs/HARDWARE.md are to be checked against the schematic. GPL-3.0-or-later.

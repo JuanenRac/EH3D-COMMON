@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printers/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! # eh3d-printers
 //!
 //! The catalog of 3D printers of the suite, shared by the slicer, the server and the clients.

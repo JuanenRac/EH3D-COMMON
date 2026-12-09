@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - tests/new_formats_gate.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The acceptance gate for the shared container: a reader of `.eh3dproj` 1.0.0 that was built before
 //! the extraction refuses a package of a new format cleanly, with an error and no panic, and the
 //! new reader and writer agree with the old ones on the reference packages.

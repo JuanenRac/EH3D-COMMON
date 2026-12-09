@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/dialtext.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The words of the errors and the alarms of the controllers in the eight languages of the suite (English, Spanish, German, French, Italian,
 //! Japanese, Chinese and Portuguese of Portugal): the alarms and the errors of GRBL by number, the numbers that grblHAL adds to them, the
 //! kinds of error of Marlin (which says them in words, and which this crate numbers from 101) and the kinds of error of Klipper (numbered

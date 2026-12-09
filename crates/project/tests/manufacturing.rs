@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/tests/manufacturing.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The job of a project as the manufacturing programs use it, and what a window shows of a project before it writes there. Every file is made here from invented data.
 
 use std::path::{Path, PathBuf};

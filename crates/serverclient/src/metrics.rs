@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/src/metrics.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the link has done, for a status page or a log line: how many requests, how many tries, how many were repeated, how long the server took to answer
 //! and how many times the connection was lost. Nothing here holds a token, a body or an address.
 

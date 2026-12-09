@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/machine.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/machine.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The kind of machine the screen controls. The same screen serves a CNC machine, a laser and a pick and place machine; what changes is what the screen is

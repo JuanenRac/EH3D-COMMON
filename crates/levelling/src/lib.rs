@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/levelling/src/lib.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The height map of a machine table. A probe (a distance sensor beside the spindle, or a touch probe) measures the height of the table in the points of a grid;
 //! the surface between the points is worked out by bilinear interpolation, and the Z of a job is corrected so that the tool keeps the same depth into the board
 //! wherever the table is high or low. Everything here is plain arithmetic with no window and no machine, so it is tested on its own.

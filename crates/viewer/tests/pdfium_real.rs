@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/tests/pdfium_real.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The real library on a synthetic document. It runs when the pinned library has been put beside the
 //! test program (`tools/fetch_pdfium.py`) and `EH3D_PDFIUM_REQUIRED` is set, as the CI does; without
 //! the variable it does nothing.

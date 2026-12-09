@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/serial.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A layout as text and back. The form is a handful of `key=value` lines that any settings file can hold: the tree on one line as
 //! `H200(T0(files,layers),V700(T0(view),T1(console,log)))` (`H` side by side, `V` one above the other, the number is the share of the first part in
 //! thousandths; `T<n>(…)` is a group of tabs with tab `n` on show), the floating windows, the folded panels, the hidden ones, the maximised one

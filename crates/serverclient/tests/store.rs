@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/tests/store.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Headers, bodies of bytes and the rule of the tag of the project store: the helpers, the request parts, the client against the server in memory and the
 //! plain transport against a real socket.
 

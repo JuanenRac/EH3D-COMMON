@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/ui_text.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/ui_text.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The texts of the screens in the eight languages of the tables (the order of lang.hpp: en, es, it, de, fr, pt, zh, ja) and no other. The screens of the touch

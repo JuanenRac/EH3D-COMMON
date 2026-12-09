@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/tests/metrics.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The metrics of the link against a server that lives in memory: what a request, a retry, a loss and a recovery do to the counters.
 
 use eh3d_serverclient::sim::{Fault, SimServer};

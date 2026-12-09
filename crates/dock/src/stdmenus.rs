@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/stdmenus.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The menus every program can take as they are: File, Edit, View, Window and Help, with the usual shortcuts. A program takes the ones it wants,
 //! adds its own entries beside them and its own menus (Tools, and so on), and gets back the actions as values of its own type.
 

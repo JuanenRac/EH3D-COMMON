@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/spec.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The presets of the project container and the layout rules of its folders.
 //!
 //! A `.eh3d` file is a ZIP container (see `eh3d-container`) whose top-level folders are

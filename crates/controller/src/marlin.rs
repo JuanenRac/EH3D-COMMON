@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/marlin.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Marlin on a serial line: a [`Controller`] of the suite written against the dialect of Marlin 2, and the simulated Marlin it is tried on.
 //!
 //! Marlin answers `ok` to every line it has taken; it has no state report (the position comes from `M114`), no jog (a jog is a relative

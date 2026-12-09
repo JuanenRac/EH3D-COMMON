@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printmaterials/src/validate.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The rules the data has to follow, checked when it is loaded and by a test over every file.
 //!
 //! * the schema version is known;

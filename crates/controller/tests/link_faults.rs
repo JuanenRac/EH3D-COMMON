@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/tests/link_faults.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Faults of the link with a GRBL board and the way back from them, against a twin of the board that lives in memory.
 //!
 //! The twin answers as a board does (`ok`, `error:N`, `ALARM:N`, the status report) and fails when the plan says so: a reply that never comes, a line of noise,

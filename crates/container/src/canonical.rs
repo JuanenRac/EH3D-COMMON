@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/container/src/canonical.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Canonical JSON as in RFC 8785 (JSON Canonicalization Scheme), used by every new JSON entry of
 //! the containers (not by the `.eh3dproj` 1.0.0 preset, whose bytes are fixed).
 //!

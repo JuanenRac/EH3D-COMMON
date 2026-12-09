@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/wire.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A cable to a simulated controller that misbehaves on purpose, so that the dialects of the controllers are tried on what a real serial line
 //! does and not only on clean lines: an answer that arrives in pieces, noise between the lines, a flipped bit in what the program sends, a
 //! controller that falls silent for a while. A [`Device`] is the controller (it takes bytes and gives bytes); a [`WireLink`] puts a device

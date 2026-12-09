@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/corpus/tests/helper.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 use eh3d_corpus_private::{
     corpus_root_from, files_in, mutate, redacted_label, short_hash, Variant, MAX_FILE_BYTES,
 };

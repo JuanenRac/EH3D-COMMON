@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/controller/src/faulty.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A controller that goes wrong on purpose, to try what the program does when the real one does: it wraps any controller and, by a
 //! schedule, falls silent, says it is busy, refuses the line number N, or reports a position that is not true. The order that was given
 //! while it was silent still reaches the inner controller (that is what a real silence is: the order went and the answer did not come

@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/board_mark.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - the mark of the board that a firmware image carries, and the check of an image that is about to be installed. No hardware.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //

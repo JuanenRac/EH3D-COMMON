@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/serverclient/src/transport.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! How a request reaches the server. The client talks to a [`Transport`], so the tests give it a server that lives in memory and a program may give it
 //! its own (a tunnel, a proxy, a platform HTTP stack); [`TcpTransport`] is the plain one every program can use.
 

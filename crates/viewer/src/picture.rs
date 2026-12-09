@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/picture.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Pictures shown inside the program: PNG, JPEG, GIF (its first image), BMP and WebP. The format is
 //! read from the bytes, the size is checked before any pixel is decoded, and a picture larger than
 //! the window can hold as a texture is reduced.

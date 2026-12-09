@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/tests/hpgl_modes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The modes of a plot that change where the next commands go: relative coordinates, the scaling and the commands the reader does not follow.
 
 use eh3d_bungard_formats::hpgl::{diagnose, parse, parse_strict};

@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - tests/test_session.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - host tests of the client of the server: the login of the application hmi and its renewal, the tries again, the connection settings, the text of the refusals of
 // the server by code in the eight languages of the tables, and the machines of the plugins with their detail. The clock is a number, so every run is the same.
 // Nothing here has run on the screen or against a real server. Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.

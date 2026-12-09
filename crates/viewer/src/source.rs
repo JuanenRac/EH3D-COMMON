@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/source.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Where the bytes of an attachment come from. A program gives the viewer a [`Source`]; the viewer
 //! never trusts the length it announces and stops one byte over every limit.
 

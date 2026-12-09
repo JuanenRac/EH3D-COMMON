@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/tokens.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The measures and the grounds of the look the programs share, dark and light, as data and without a window, so that every colour that text is
 //! written on is checked by the tests. The colour of each program is not here: it goes on the accents (see [`crate::palette`]).
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/inspect/src/edt.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The distance of every pixel to the nearest pixel of something else: how far from the copper is each pixel of a channel. The channel is widest where that distance is
 //! greatest, so the ridge of the distances is the middle of the channel and twice the distance there is its width.
 

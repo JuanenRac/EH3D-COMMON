@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/locales.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/locales.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The names of the texts of the screen and of the languages. The eight languages of the project have their texts in the tables of ui_text.hpp and quality.hpp, so no language reads a file of the folder `locales` any more. Every text of the screen has a key (the names below, in the order of the enums T of

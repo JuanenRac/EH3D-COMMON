@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/menu.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The menu bar as data. A program declares its menus (a stable id, a title in eight languages, entries with a shortcut, a check mark, a separator,
 //! a submenu, enabled or not, and the action each one gives back as a value) and the frame draws them. The View, Window and Open recent menus are
 //! generated from what the frame knows: the panels, the workspaces, the files opened last. Everything here is plain data and plain functions:

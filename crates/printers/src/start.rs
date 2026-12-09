@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printers/src/start.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What to start from on a printer: the generic filaments of `eh3d-printmaterials` it can take, and
 //! processes computed from the diameter of the nozzle. The ratios of the processes are data
 //! (`data/processes.json`), written for this suite and not copied from the profiles of any program.

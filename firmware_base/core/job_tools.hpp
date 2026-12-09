@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/job_tools.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/job_tools.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // What a drilling or routing file of the card holds, read before it is sent: the tools it uses (and how many holes or cuts each one has), so the screen

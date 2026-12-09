@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printers/tests/hostile.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Data files cut or changed, and the processes of every printer. Nothing here talks to a printer.
 
 use eh3d_printers::catalog::{parse_printer_file, Catalog, PRINTER_FILES};

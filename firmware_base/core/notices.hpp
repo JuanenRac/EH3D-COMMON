@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/notices.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/notices.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The notices of the screen that are said by a recorded voice: one when the job ends, one when the machine asks for a tool and two for the visual check of the board with the camera

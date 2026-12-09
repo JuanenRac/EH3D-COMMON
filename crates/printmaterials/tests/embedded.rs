@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printmaterials/tests/embedded.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Tests over the data embedded in the crate: they run on every file of `data/`.
 
 use eh3d_printmaterials::{

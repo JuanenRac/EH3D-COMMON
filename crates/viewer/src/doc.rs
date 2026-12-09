@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/viewer/src/doc.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A document as a preview shows it: headings, paragraphs, lists, code and tables, with no
 //! formatting of the original. Every preview is bounded; what does not fit is left out and said.
 

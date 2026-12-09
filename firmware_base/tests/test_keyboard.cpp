@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - tests/test_keyboard.cpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ host tests: which keyboard each setting needs, the numeric pad with the range of its setting, and the full keyboard of each language.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include <cmath>

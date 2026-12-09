@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/recent_store.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Where the list of recent projects of a program is kept: always a file of its own in the settings folder of the user (`%APPDATA%\EH3D` on
 //! Windows, `$XDG_CONFIG_HOME/eh3d` or `~/.config/eh3d` elsewhere), the same for every program of the PHOENIX family and whatever settings file
 //! the program was started with. It holds paths and nothing else; an address (anything with `://`, which could carry a password) is never

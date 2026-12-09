@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/inspect/src/report.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! One run of the analyser: the picture is looked at, the checks the profile asks for are made, and the answer is a verdict (ok, not ok, or unknown when the picture was too poor
 //! to say) with the findings that led to it. The findings carry codes, not sentences, so each program says them in the language of the person at the machine.
 

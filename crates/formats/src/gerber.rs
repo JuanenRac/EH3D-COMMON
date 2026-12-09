@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/formats/src/gerber.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The board outline of a Gerber file (RS-274X), turned into the routing paths of a plot: the lines (`G01`) and the arcs (`G02` and
 //! `G03`, with the centre given as `I` and `J`) drawn with the pen down (`D01`) between the moves (`D02`). The apertures, the polarity
 //! and the flashes (`D03`) mean nothing for a route and are skipped. One path is made of the strokes that follow each other.

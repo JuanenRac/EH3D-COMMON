@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/gate.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/gate.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The gate between what the operator asks (a touch or a spoken order) and what the screen sends to the machine.

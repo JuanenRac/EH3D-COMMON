@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/inspect/src/quality.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Is the picture good enough to judge anything? A check made on a dark, washed out or blurred picture says nothing, so the picture is looked at first: how bright it is, how
 //! much contrast it has and how sharp the edges are. When it is not good the answer is "unknown" and a hint for the ring of LEDs: more light or less.
 

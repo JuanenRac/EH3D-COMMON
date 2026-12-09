@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/tests/locked_keys.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Signature keys under a password: made, opened, protected later, and what never happens to the
 //! password and the key. The cost of Argon2id is low here, except where the file made by default
 //! is looked at.

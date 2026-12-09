@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/server_link.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - core/server_link.hpp
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 // The screen is one more client of EH3D-SERVER, like the desktop programs: it reads the fleet (every machine, its station, its job and how

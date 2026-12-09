@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/tests/attachments.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The attachments of a project: stored once whatever uses them, large ones in parts, the other branches untouched, dangerous ones
 //! taken out only with an agreement, links that download nothing, hostile records that cannot leave a folder or pass for harmless,
 //! and the limits. Every file here is made up.

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/meta.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The optional records of a project: its metadata (`common/meta/meta.json`), the index of the
 //! documents of a program (`docs/<branch>/index.json`) and the report of a conversion
 //! (`<branch>/origin/report.json`). All of them are optional; when one is there it is checked.

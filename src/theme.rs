@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - src/theme.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The colours every EH3D program shares, so the suite looks like one product.
 //!
 //! The values are the dark industrial theme of the suite: calm surfaces, one cyan accent and

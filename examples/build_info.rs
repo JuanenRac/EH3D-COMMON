@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - examples/build_info.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The build text of a program: make it from the variables of Cargo, write it, read it back and see how a bad one is refused.
 //!
 //! Run it with `cargo run --example build_info`. Set `EH3D_BUILD_COMMIT` and `EH3D_BUILD_KIND` in the environment of the

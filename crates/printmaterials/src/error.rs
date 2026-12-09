@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/printmaterials/src/error.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the database reports: typed errors with the stable codes `EH3D-PMAT-001` to `EH3D-PMAT-009`.
 //!
 //! A code never changes its meaning and is never reused. The English title is here; the titles in

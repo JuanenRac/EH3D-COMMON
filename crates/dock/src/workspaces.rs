@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/workspaces.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Named workspaces: several layouts of the same window («Prepare», «Review», «Compact»), the one in use, and the factory ones a program ships.
 //! They are saved in the settings file and read back with care: a layout that is damaged or from another version is replaced by the factory
 //! one and the reason is given as a named warning, never as a panic.

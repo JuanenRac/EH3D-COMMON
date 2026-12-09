@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/materials/src/machining/texts.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The texts of the machining family in the eight languages of the suite: the names of the
 //! families, what each hazard says, and the warnings and notes that come with a starting point.
 //! The texts use the impersonal form so that the register is the same in every language.

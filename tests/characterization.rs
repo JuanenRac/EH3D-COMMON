@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - tests/characterization.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the `.eh3dproj` container does today, recorded as tests and as a corpus of reference packages.
 //!
 //! These tests describe the behaviour of format 1.0.0 as it is, not as it should be: the order of

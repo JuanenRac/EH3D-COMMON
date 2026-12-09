@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-COMMON - crates/dock/src/gui.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The frame drawn with egui 0.37: the tab bars with dragging, the drop zones with a preview, the dividers, the floating windows, the folded tabs
 //! at the edges, the menu bar with the shortcuts, and the small windows (about, shortcuts, name of a workspace, warnings).
 //!

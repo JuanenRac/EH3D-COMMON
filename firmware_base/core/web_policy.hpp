@@ -1,3 +1,8 @@
+// =============================================================================
+// @PROJECT@ - core/web_policy.hpp
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // @PROJECT@ - what the panel does over HTTP and over HTTPS: which servers run, where plain HTTP sends the browser, how the cookie is marked.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //
