@@ -9,7 +9,8 @@
 //!   (growing pauses, a `POST` is never sent twice), time limits and the [`Link`] state (connected, disconnected, logged out).
 //! * [`Refusal`] and `Client::last_refusal`: the `why` of a refusal and, if asked for, a masked piece of the body; `Client::with_fixed_token`: a token
 //!   written in the settings is not forgotten after a `401`.
-//! * [`Secret`] and [`TokenStore`]: the token cannot be printed by mistake and is kept only where the program says.
+//! * [`Secret`] and [`TokenStore`]: the token cannot be printed by mistake and is kept only where the program says; [`keychain`] keeps the token of a
+//!   program in the keychain of the system (Windows Credential Manager, macOS keychain, Secret Service) and moves one found in the settings file there.
 //! * [`ClientError`]: the refusal of the server by its code, with the text in eight languages ([`Lang`]) taken from a table generated from the error
 //!   catalog of the server (`tools/gen_server_errors.py`).
 //! * [`Transport`]: how a request travels; [`TcpTransport`] is plain HTTP/1.1, `TlsTransport` (feature `tls`, on by default) is HTTPS with the
@@ -27,6 +28,7 @@ pub mod contract;
 pub mod errors;
 mod errors_table;
 pub mod json;
+pub mod keychain;
 #[cfg(feature = "mdns")]
 pub mod mdns;
 pub mod metrics;
@@ -49,6 +51,10 @@ pub use errors::{
     TransportError, MAX_WHY_CHARS,
 };
 pub use json::Json;
+pub use keychain::{
+    load_token, restrict_file, store_token, system_vault, Loaded, MemoryVault, Place, Vault,
+    KEYCHAIN_KEY,
+};
 pub use metrics::LinkMetrics;
 pub use queue::{OfflineQueue, QueueLimits, Queued, Rejected};
 pub use secret::{FileStore, MemoryStore, Secret, TokenStore};

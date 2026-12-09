@@ -20,6 +20,10 @@ mdns = []
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 ring = { version = "=0.17.14", optional = true }
 
+# the keychain of Windows (src/keychain.rs): the Credential Manager called directly, fixed version (MIT/Apache-2.0); macOS and Linux use the tools of the system
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
+
 [dev-dependencies]
 # the test of the TLS link makes a certificate for itself (MIT/Apache-2.0)
 rcgen = "=0.13.2"
