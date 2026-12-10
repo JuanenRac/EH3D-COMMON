@@ -420,9 +420,9 @@ mod windows {
 #[cfg(unix)]
 #[allow(dead_code)]
 mod tools {
-    //! The keychain through the tools of the system: `security` on macOS and `secret-tool` (libsecret) on Linux. The secret goes through the
-    //! standard input of `secret-tool`; `security` takes it as an argument (the tool has no other way that is not a prompt), so it is visible for a
-    //! moment to the processes of the same user.
+    //! The keychain through the tools of the system: `security` on macOS and `secret-tool` (libsecret) on Linux. The secret never goes on a
+    //! command line, where the other processes could read it: it goes through the standard input of `secret-tool`, and `security` is started in
+    //! its interactive mode (`security -i`) and given the whole order on its standard input ([`super::mac_order`]).
     use super::Vault;
     use std::io::Write;
     use std::process::{Command, Stdio};
@@ -473,21 +473,17 @@ mod tools {
         }
 
         fn set(&self, service: &str, account: &str, secret: &str) -> Result<(), String> {
-            let (ok, _) = run(
-                Command::new("/usr/bin/security").args([
-                    "add-generic-password",
-                    "-U",
-                    "-s",
-                    service,
-                    "-a",
-                    account,
-                    "-w",
-                    secret,
-                ]),
-                None,
+            // the order goes through the standard input of `security -i`, never on its command line: the secret is not in the list of processes
+            let order = super::mac_order::add(service, account, secret)?;
+            run(
+                Command::new("/usr/bin/security").args(super::mac_order::ARGS),
+                Some(&order),
             )?;
-            ok.then_some(())
-                .ok_or_else(|| "the keychain refused it".to_string())
+            // the interactive mode answers 0 whatever its orders did: the entry is read back to know that it was kept
+            match self.get(service, account)? {
+                Some(kept) if kept == secret => Ok(()),
+                _ => Err("the keychain refused it".to_string()),
+            }
         }
 
         fn remove(&self, service: &str, account: &str) -> Result<(), String> {
@@ -556,9 +552,69 @@ mod tools {
     }
 }
 
+/// The order that keeps a secret in the keychain of macOS, written for the interactive mode of `security` (`security -i`), which reads its orders
+/// from the standard input: the secret is never an argument of a process. Each word goes between double quotes with `\` and `"` escaped; a text
+/// with a line end or another control character is refused, because it would end the order or start another one.
+#[cfg(any(unix, test))]
+#[allow(dead_code)]
+pub(crate) mod mac_order {
+    /// The command line of `security`: the interactive mode and nothing else.
+    pub const ARGS: &[&str] = &["-i"];
+
+    /// A word of the order between double quotes.
+    pub fn quoted(word: &str) -> Result<String, String> {
+        if word.chars().any(char::is_control) {
+            return Err(
+                "a text with a line end or a control character cannot go to the keychain"
+                    .to_string(),
+            );
+        }
+        let mut out = String::with_capacity(word.len() + 2);
+        out.push('"');
+        for c in word.chars() {
+            if c == '\\' || c == '"' {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+        out.push('"');
+        Ok(out)
+    }
+
+    /// `add-generic-password -U -s <service> -a <account> -w <secret>` as one line of the standard input.
+    pub fn add(service: &str, account: &str, secret: &str) -> Result<String, String> {
+        Ok(format!(
+            "add-generic-password -U -s {} -a {} -w {}\n",
+            quoted(service)?,
+            quoted(account)?,
+            quoted(secret)?
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_secret_for_the_keychain_of_macos_goes_on_the_standard_input_and_never_on_the_command_line(
+    ) {
+        let secret = "eh3d_tok \"quoted\" \\ end";
+        // the command line of the process is the interactive mode alone
+        assert_eq!(mac_order::ARGS, ["-i"]);
+        assert!(mac_order::ARGS.iter().all(|a| !a.contains("tok")));
+        let order = mac_order::add("EH3D eh3d-phoenix-cnc", ACCOUNT, secret).unwrap();
+        assert_eq!(
+            order,
+            "add-generic-password -U -s \"EH3D eh3d-phoenix-cnc\" -a \"server_token\" -w \"eh3d_tok \\\"quoted\\\" \\\\ end\"\n"
+        );
+        // one order, one line: a secret, a service or an account with a line end could add another order and is refused
+        assert_eq!(order.matches('\n').count(), 1);
+        for bad in ["tok\nquit", "tok\r", "tok\u{0}"] {
+            assert!(mac_order::add("EH3D x", ACCOUNT, bad).is_err(), "{bad:?}");
+            assert!(mac_order::add(bad, ACCOUNT, "tok").is_err(), "{bad:?}");
+        }
+    }
 
     #[test]
     fn a_token_in_the_file_moves_to_the_keychain_and_is_read_from_there_next_time() {
