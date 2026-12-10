@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The validation of the repository runs the check of the header of authorship:** in a repository that has `tools/headers.py`, `tools/ci_validate.py` runs it and fails on a code file without the header.
+- **The shared panel of the server no longer chooses the TLS of the client:** `eh3d-view` uses `eh3d-serverclient` without its default features, because the panel only reads the settings and the state of a client; the program that connects chooses the feature `tls`.
 - **The fonts of the shared base of the two touch screens draw every text of the settings of the server again:** `firmware_base` takes the fonts and `core/font_ranges.hpp` the two screens build now with `tools/make_fonts.py`, after their copy of the settings contract of the server was written again (it brought characters of Chinese and Japanese the fonts did not have).
 - **The secret for the keychain of macOS is never on a command line (security):** the client kept the token in the macOS keychain with `security add-generic-password ... -w <token>`, so the token was in the list of processes for a moment; `security` is now started in its interactive mode (`security -i`) and the order with the token goes through its standard input, each word quoted and a text with a line end refused, and the entry is read back to know that it was kept. New test of the order.
 - **Every code file carries the header of authorship with the mail of the author:** the name of the repository and the path of the file, the author with his mail and the licence; `tools/headers.py` writes it (`--write`) and `tools/ci_validate.py` fails on a code file without it.
