@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The four refusals the server added are in both tables again (fix):** `bad_update_file`, `bambu_certificate_changed`, `no_app_release` and `update_upload_off` were in the catalog of the server but not in the table of the client library nor in the one of the firmware base, so `cargo ci-test` failed in `errors_contract`; both are generated again (`tools/gen_server_errors.py` and the generator of `firmware_base`, now 199 codes, all with their eight texts, European Portuguese included). The codes that only exist in unmerged branches of the server (`laser_adjust_off`, `laser_adjust_limit`) are not in yet: they join when the server merges them.
 - **The validation of the repository runs the check of the header of authorship:** in a repository that has `tools/headers.py`, `tools/ci_validate.py` runs it and fails on a code file without the header.
 - **The shared panel of the server no longer chooses the TLS of the client:** `eh3d-view` uses `eh3d-serverclient` without its default features, because the panel only reads the settings and the state of a client; the program that connects chooses the feature `tls`.
 - **The fonts of the shared base of the two touch screens draw every text of the settings of the server again:** `firmware_base` takes the fonts and `core/font_ranges.hpp` the two screens build now with `tools/make_fonts.py`, after their copy of the settings contract of the server was written again (it brought characters of Chinese and Japanese the fonts did not have).

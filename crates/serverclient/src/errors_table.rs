@@ -719,6 +719,20 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
         ],
     },
     ErrorEntry {
+        code: "bad_update_file",
+        status: 422,
+        texts: [
+            "The file is not one of a release for this server, did not arrive whole, or the files of another release are waiting.",
+            "El fichero no es de una versión para este servidor, no llegó entero o esperan los ficheros de otra versión.",
+            "Il file non è di una versione per questo server, non è arrivato intero o attendono i file di un'altra versione.",
+            "Die Datei gehört nicht zu einer Version für diesen Server, kam nicht vollständig an, oder die Dateien einer anderen Version warten.",
+            "Le fichier n'est pas celui d'une version pour ce serveur, n'est pas arrivé entier, ou les fichiers d'une autre version attendent.",
+            "O ficheiro não é de uma versão para este servidor, não chegou inteiro ou esperam os ficheiros de outra versão.",
+            "该文件不属于适用于此服务器的发布版本、未完整到达，或另一版本的文件仍在等待。",
+            "このサーバー向けリリースのファイルではないか、完全に届かなかったか、別のリリースのファイルが待機中です。",
+        ],
+    },
+    ErrorEntry {
         code: "bad_upload",
         status: 422,
         texts: [
@@ -730,6 +744,20 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
             "A declaração do carregamento ou de uma das suas partes não é válida (hash, parte vazia ou parte acima do tamanho declarado).",
             "上传或其某一部分的声明无效（哈希、空分片或超出声明大小的分片）。",
             "アップロードまたはその部分の宣言が正しくありません（ハッシュ、空の部分、宣言サイズを超える部分）。",
+        ],
+    },
+    ErrorEntry {
+        code: "bambu_certificate_changed",
+        status: 502,
+        texts: [
+            "The printer shows another certificate than the one that was remembered, so nothing was sent to it. If it was changed or reset on purpose, an administrator can make the server forget the old one.",
+            "La impresora muestra un certificado distinto del recordado, así que no se le ha enviado nada. Si se cambió o se restableció a propósito, un administrador puede hacer que el servidor olvide el anterior.",
+            "La stampante mostra un certificato diverso da quello memorizzato, quindi non le è stato inviato nulla. Se è stata sostituita o ripristinata di proposito, un amministratore può far dimenticare al server quello vecchio.",
+            "Der Drucker zeigt ein anderes Zertifikat als das gemerkte, deshalb wurde ihm nichts gesendet. Wurde er absichtlich getauscht oder zurückgesetzt, kann ein Administrator den Server das alte vergessen lassen.",
+            "L'imprimante montre un autre certificat que celui mémorisé, rien ne lui a donc été envoyé. Si elle a été remplacée ou réinitialisée volontairement, un administrateur peut faire oublier l'ancien au serveur.",
+            "A impressora mostra um certificado diferente do memorizado, por isso nada lhe foi enviado. Se foi trocada ou reposta de propósito, um administrador pode fazer o servidor esquecer o antigo.",
+            "打印机出示的证书与记住的不同，因此没有向它发送任何内容。如果是有意更换或重置的，管理员可以让服务器忘记旧证书。",
+            "プリンターの証明書が記憶したものと異なるため、何も送信していません。意図して交換または初期化した場合は、管理者がサーバーに古い証明書を忘れさせることができます。",
         ],
     },
     ErrorEntry {
@@ -1388,6 +1416,20 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
             "O trabalho não traz nenhum ficheiro, ou a verificação precisa de uma camada de cobre e nenhum ficheiro o é.",
             "作业没有文件，或检查需要铜层而所有文件都不是铜层。",
             "ジョブにファイルがないか、チェックに銅層が必要なのにどのファイルも銅層ではありません。",
+        ],
+    },
+    ErrorEntry {
+        code: "no_app_release",
+        status: 404,
+        texts: [
+            "The server offers no Android app (the switch app_update_offer, and an app installed from an upload).",
+            "El servidor no ofrece ninguna app Android (interruptor app_update_offer y una app instalada desde una subida).",
+            "Il server non offre nessuna app Android (interruttore app_update_offer e un'app installata da un caricamento).",
+            "Der Server bietet keine Android-App an (Schalter app_update_offer und eine aus einem Upload installierte App).",
+            "Le serveur ne propose aucune application Android (interrupteur app_update_offer et une application installée depuis un envoi).",
+            "O servidor não disponibiliza nenhuma aplicação Android (interruptor app_update_offer e uma aplicação instalada a partir de um carregamento).",
+            "服务器没有提供 Android 应用（开关 app_update_offer，以及通过上传安装的应用）。",
+            "サーバーは Android アプリを配布していません（app_update_offer スイッチと、アップロードからインストールしたアプリが必要です）。",
         ],
     },
     ErrorEntry {
@@ -2634,6 +2676,20 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
             "O assistente de atualização recusou o pedido.",
             "更新助手拒绝了该请求。",
             "更新ヘルパーがリクエストを拒否しました。",
+        ],
+    },
+    ErrorEntry {
+        code: "update_upload_off",
+        status: 409,
+        texts: [
+            "Uploading releases is off on this server (the switch update_allow_upload).",
+            "La subida de versiones está desactivada en este servidor (interruptor update_allow_upload).",
+            "Il caricamento delle versioni è disattivato su questo server (interruttore update_allow_upload).",
+            "Das Hochladen von Versionen ist auf diesem Server ausgeschaltet (Schalter update_allow_upload).",
+            "L'envoi de versions est désactivé sur ce serveur (interrupteur update_allow_upload).",
+            "O carregamento de versões está desativado neste servidor (interruptor update_allow_upload).",
+            "此服务器已关闭发布包上传（开关 update_allow_upload）。",
+            "このサーバーではリリースのアップロードがオフです (スイッチ update_allow_upload)。",
         ],
     },
     ErrorEntry {
