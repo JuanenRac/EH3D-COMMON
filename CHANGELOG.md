@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The keychain of the system is tried for real:** `crates/serverclient/tests/keychain_real.rs` runs the keep, replace, read and forget cycle, the move of a token from the settings file and the refusal of a secret that is too large against `system_vault()` (the Windows Credential Manager, run; macOS and Linux not run). It does nothing unless `EH3D_REAL_KEYCHAIN=1`, uses one entry of its own with a made-up token and deletes it at the end, also when it fails.
+
 - **The checks of the workflow take the other projects at a full commit id:** the check of the firmware base copies and the check of the generated tables of errors fetched the head of the other repositories; each one is now fetched at a commit id written in `.github/workflows/ci.yml`, so a change in another repository cannot turn this workflow red or green by itself.
 
 ## [0.4.6] - HTTPS with a pinned certificate, stations of the workshop and the token in the keychain of the system
