@@ -54,8 +54,18 @@ jobs:
           python-version: "3.12"
       - name: Projects that keep a copy of the firmware base
         run: |
-          for project in EH3D-NODE-BUNGARD EH3D-NODE-BUNGARD-AUX EH3D-NODE-BUNGARD-HMI EH3D-NODE-HMI-GUI EH3D-NODE-PNP-FEEDER EH3D-NODE-PNP-HEAD; do
-            git clone --depth 1 "https://github.com/JuanenRac/${project}.git" "../${project}"
+          # every project is taken at a full commit id (never at the head of a branch); to follow a project, change its id here
+          for pair in \
+            EH3D-NODE-BUNGARD=062fedcb462da25e262e9181857e040997868219 \
+            EH3D-NODE-BUNGARD-AUX=f09b244a14d43ff9cd452966d3cc33a9ea5e4e45 \
+            EH3D-NODE-BUNGARD-HMI=262449bc9dd94eac69bac2ce5c3fbfe73474494f \
+            EH3D-NODE-HMI-GUI=2f7fd2331993a16caf2663229892091735e60e1d \
+            EH3D-NODE-PNP-FEEDER=902c03c86d3ad78fcccf5088406c6970f45b6421 \
+            EH3D-NODE-PNP-HEAD=1475ec013fb88aff96282fef98b3051b1501e363; do
+            project="${pair%%=*}"
+            git init --quiet "../${project}"
+            git -C "../${project}" fetch --quiet --depth 1 "https://github.com/JuanenRac/${project}.git" "${pair#*=}"
+            git -C "../${project}" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
           done
       - name: Firmware base copies
         run: python -I tools/sync_firmware_base.py check --strict
@@ -92,8 +102,15 @@ jobs:
       # the catalog of the server, the texts of Studio and the table of the phone app are the sources of the two generated tables
       - name: The repositories the tables come from
         run: |
-          for project in EH3D-SERVER EH3D-STUDIO EH3D-ANDROID-CONTROL; do
-            git clone --quiet --depth 1 "https://github.com/JuanenRac/${project}.git" "${project}"
+          # every project is taken at a full commit id (never at the head of a branch); to follow a project, change its id here
+          for pair in \
+            EH3D-SERVER=5976cc6c1fcbe54c475336081c977039bfa76343 \
+            EH3D-STUDIO=f92d0d9f9e590814772ee8643074cbc57c0770bd \
+            EH3D-ANDROID-CONTROL=536bbd1fbe2f9f7dcbecdb9819f0e44484782fad; do
+            project="${pair%%=*}"
+            git init --quiet "${project}"
+            git -C "${project}" fetch --quiet --depth 1 "https://github.com/JuanenRac/${project}.git" "${pair#*=}"
+            git -C "${project}" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
           done
       - name: The table of the client library
         run: python -I EH3D-COMMON/tools/gen_server_errors.py --check

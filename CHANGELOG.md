@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The checks of the workflow take the other projects at a full commit id:** the check of the firmware base copies and the check of the generated tables of errors fetched the head of the other repositories; each one is now fetched at a commit id written in `.github/workflows/ci.yml`, so a change in another repository cannot turn this workflow red or green by itself.
+
 ## [0.4.6] - HTTPS with a pinned certificate, stations of the workshop and the token in the keychain of the system
 
 - **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
