@@ -48,6 +48,13 @@ pub const PROJECT_DOCS_BRANCH: &str = "docs/project";
 /// The branch of the attachments of the project (data sheets, manuals and any other file); any program may write it, through
 /// [`crate::attachments`].
 pub const ATTACHMENTS_BRANCH: &str = "attachments";
+/// The branch of the levelling program: the maps of heights of the surface, in [`HEIGHTMAPS_DIR`].
+pub const AUTOLEVEL_BRANCH: &str = "autolevel";
+/// The folder of the maps of heights inside [`AUTOLEVEL_BRANCH`]; each map is `heightmaps/<name>.txt`, the text the probing writes
+/// (its first line is `levelling 1`).
+pub const HEIGHTMAPS_DIR: &str = "heightmaps";
+/// The most maps of heights one project holds in [`HEIGHTMAPS_DIR`].
+pub const MAX_HEIGHTMAPS: usize = 64;
 /// The most characters of a branch name.
 pub const MAX_SEGMENT: usize = 32;
 
@@ -55,7 +62,7 @@ pub const MAX_SEGMENT: usize = 32;
 pub const LANGUAGES: [&str; 8] = ["en", "es", "de", "fr", "it", "ja", "zh", "pt-PT"];
 
 /// The branches this crate knows by name.
-pub const KNOWN_BRANCHES: [&str; 15] = [
+pub const KNOWN_BRANCHES: [&str; 16] = [
     "pcb",
     "cad",
     "3dp",
@@ -67,6 +74,7 @@ pub const KNOWN_BRANCHES: [&str; 15] = [
     "drillpro",
     "stencilcam",
     "gerberviewer",
+    AUTOLEVEL_BRANCH,
     COMMON_BRANCH,
     MANUFACTURING_BRANCH,
     DOCS_ROOT,
@@ -91,6 +99,7 @@ pub fn eh3d() -> ContainerSpec {
         "cnc/",
         "pnp/",
         "vision/",
+        "autolevel/",
         "common/",
         "manufacturing/",
         "docs/",
