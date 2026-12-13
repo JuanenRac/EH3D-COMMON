@@ -1265,6 +1265,34 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
         ],
     },
     ErrorEntry {
+        code: "laser_adjust_limit",
+        status: 422,
+        texts: [
+            "The adjustment asks for more power, or a slower or a faster head, than the server or the machine allows for this job.",
+            "El ajuste pide más potencia, o un cabezal más lento o más rápido, de lo que el servidor o la máquina permiten para este trabajo.",
+            "La regolazione chiede più potenza, o una testa più lenta o più veloce, di quanto il server o la macchina consentano per questo lavoro.",
+            "Die Anpassung verlangt mehr Leistung oder einen langsameren oder schnelleren Kopf, als der Server oder die Maschine für diesen Auftrag erlaubt.",
+            "Le réglage demande plus de puissance, ou une tête plus lente ou plus rapide, que ce que le serveur ou la machine autorise pour ce travail.",
+            "O ajuste pede mais potência, ou uma cabeça mais lenta ou mais rápida, do que o servidor ou a máquina permitem para este trabalho.",
+            "该调整要求的功率更大，或激光头更慢或更快，超出了服务器或机器对此作业的允许范围。",
+            "調整は、このジョブでサーバーまたは機械が許す以上の出力、またはより遅い・速いヘッドを要求しています。",
+        ],
+    },
+    ErrorEntry {
+        code: "laser_adjust_off",
+        status: 409,
+        texts: [
+            "The adjustment of a running laser job is off: laser_live_adjust is not on in server.cfg.",
+            "El ajuste de un trabajo láser en marcha está desactivado: laser_live_adjust no está activado en server.cfg.",
+            "La regolazione di un lavoro laser in corso è disattivata: laser_live_adjust non è attivo in server.cfg.",
+            "Die Anpassung eines laufenden Laser-Auftrags ist aus: laser_live_adjust ist in server.cfg nicht eingeschaltet.",
+            "Le réglage d'un travail laser en cours est désactivé : laser_live_adjust n'est pas activé dans server.cfg.",
+            "O ajuste de um trabalho laser em curso está desativado: laser_live_adjust não está ativado em server.cfg.",
+            "运行中激光作业的调整已关闭：server.cfg 中未启用 laser_live_adjust。",
+            "実行中のレーザージョブの調整はオフです。server.cfg で laser_live_adjust が有効になっていません。",
+        ],
+    },
+    ErrorEntry {
         code: "laser_estop_latched",
         status: 409,
         texts: [
