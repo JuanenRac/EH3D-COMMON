@@ -174,6 +174,10 @@ inline const char* note_text(ScreenNote n, Lang l) {
 /// A note with what goes with it (`File: name.ncd`, `Stop refused: unauthorized`); the detail is cut when it is empty.
 inline std::string note_with(ScreenNote n, const std::string& detail, Lang l) { return detail.empty() ? std::string(note_text(n, l)) : std::string(note_text(n, l)) + ": " + detail; }
 
+/// The red line that stays on the screen when the server answered an emergency stop but said it did not reach the controller of the machine (`controller.sent` is false): the machine was NOT
+/// stopped. The words of the server about why, when it gives any, follow in brackets.
+inline std::string stop_lost_text(const std::string& detail, Lang l) { return detail.empty() ? std::string(text(T::NoteStopLost, l)) : std::string(text(T::NoteStopLost, l)) + " (" + detail + ")"; }
+
 /// The reason the workflow gave, in the language of the operator; a reason that is the server's own words (or any other text) is shown as it is.
 inline std::string reason_text(const std::string& why, Lang l) {
     if (why == reasons::kNotAJobFile) return text(T::WfKind, l);

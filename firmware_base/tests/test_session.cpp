@@ -41,7 +41,7 @@ static Response refusal(int status, const std::string& body) {
 // ---- the table of the refusals --------------------------------------------------------------------------------------------------------------
 
 static void the_table() {
-    CHECK(kServerErrorCount >= 100);
+    static_assert(kServerErrorCount >= 100, "the table of the refusals of the server is the whole one");  // not a CHECK: MSVC warns (C4127) of a constant condition
     for (std::size_t i = 0; i < kServerErrorCount; ++i) {
         const ServerErrorRow& row = kServerErrors[i];
         CHECK(i == 0 || std::strcmp(kServerErrors[i - 1].code, row.code) < 0);  // sorted, each code once
