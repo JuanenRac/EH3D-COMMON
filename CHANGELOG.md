@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The commit ids of the workflow follow the two screens, Studio and the Android app:** they point at the commits that carry the 140 settings of the server and the texts of the two refusals of the live adjustment of a laser job, which the copies and the tables of this repository are checked against.
+
 - **The fonts and the ranges of the screens base hold the characters of the new settings (tested on a computer; no firmware is built):** `core/font_ranges.hpp` and the two fonts are taken again from the screens, with the texts of the 140 settings of the server.
 
 - **The test counts of the eight READMEs are measured again:** 1361 tests on Windows with `cargo test --workspace` (26 in the modules, 33 on the container, 1302 in the twenty-four shared crates, among them the safe reading of files and the helper of the private samples, which were not listed) and 61 more with the optional features.
