@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The test counts of the eight READMEs are measured again:** 1361 tests on Windows with `cargo test --workspace` (26 in the modules, 33 on the container, 1302 in the twenty-four shared crates, among them the safe reading of files and the helper of the private samples, which were not listed) and 61 more with the optional features.
+
 - **The project names the branch `autolevel/` and its folder `heightmaps/`:** `autolevel` is in `KNOWN_BRANCHES` (now sixteen names) and `autolevel/` in the roots of the `eh3d()` preset; `AUTOLEVEL_BRANCH`, `HEIGHTMAPS_DIR` and `MAX_HEIGHTMAPS` (64) are public, and `docs/FORMAT_EH3D.md` says what the branch holds (`heightmaps/<name>.txt`, the text of the map as the probing writes it). A new test (`crates/project/tests/autolevel_branch.rs`) saves a map in a project and reads it again.
 
 - **The keychain of the system is tried for real:** `crates/serverclient/tests/keychain_real.rs` runs the keep, replace, read and forget cycle, the move of a token from the settings file and the refusal of a secret that is too large against `system_vault()` (the Windows Credential Manager, run; macOS and Linux not run). It does nothing unless `EH3D_REAL_KEYCHAIN=1`, uses one entry of its own with a made-up token and deletes it at the end, also when it fails.
