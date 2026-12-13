@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.6] - HTTPS with a pinned certificate, stations of the workshop and the token in the keychain of the system
+
 - **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
 
 - **The two refusals of the live adjustment of a laser job are in the table of errors (fix):** `laser_adjust_off` and `laser_adjust_limit` have their eight texts and the table is generated again from the catalog of the server; the test that compares both failed without them.
