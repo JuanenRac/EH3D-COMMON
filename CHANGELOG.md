@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.7] - The branch autolevel of the project, a test of the real keychain, the workflow pinned to full commit ids and the screens base up to date
+
 - **The commit ids of the workflow follow the two screens, Studio and the Android app:** they point at the commits that carry the 140 settings of the server and the texts of the two refusals of the live adjustment of a laser job, which the copies and the tables of this repository are checked against.
 
 - **The fonts and the ranges of the screens base hold the characters of the new settings (tested on a computer; no firmware is built):** `core/font_ranges.hpp` and the two fonts are taken again from the screens, with the texts of the 140 settings of the server.
