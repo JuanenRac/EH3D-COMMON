@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The commit ids of the workflow follow the two screens, Studio and the Android app:** they point at the commits that carry the 140 settings of the server and the texts of the two refusals of the live adjustment of a laser job, which the copies and the tables of this repository are checked against.
+
+- **The fonts and the ranges of the screens base hold the characters of the new settings (tested on a computer; no firmware is built):** `core/font_ranges.hpp` and the two fonts are taken again from the screens, with the texts of the 140 settings of the server.
+
+- **The test counts of the eight READMEs are measured again:** 1361 tests on Windows with `cargo test --workspace` (26 in the modules, 33 on the container, 1302 in the twenty-four shared crates, among them the safe reading of files and the helper of the private samples, which were not listed) and 61 more with the optional features.
+
+- **The project names the branch `autolevel/` and its folder `heightmaps/`:** `autolevel` is in `KNOWN_BRANCHES` (now sixteen names) and `autolevel/` in the roots of the `eh3d()` preset; `AUTOLEVEL_BRANCH`, `HEIGHTMAPS_DIR` and `MAX_HEIGHTMAPS` (64) are public, and `docs/FORMAT_EH3D.md` says what the branch holds (`heightmaps/<name>.txt`, the text of the map as the probing writes it). A new test (`crates/project/tests/autolevel_branch.rs`) saves a map in a project and reads it again.
+
+- **The keychain of the system is tried for real:** `crates/serverclient/tests/keychain_real.rs` runs the keep, replace, read and forget cycle, the move of a token from the settings file and the refusal of a secret that is too large against `system_vault()` (the Windows Credential Manager, run; macOS and Linux not run). It does nothing unless `EH3D_REAL_KEYCHAIN=1`, uses one entry of its own with a made-up token and deletes it at the end, also when it fails.
+
+- **The checks of the workflow take the other projects at a full commit id:** the check of the firmware base copies and the check of the generated tables of errors fetched the head of the other repositories; each one is now fetched at a commit id written in `.github/workflows/ci.yml`, so a change in another repository cannot turn this workflow red or green by itself. The ids are those of the main branch of each project today.
+
+- **The shared base of the two touch screens is what the screens build now:** the stop of a laser through the emergency stop of the server, its red line, the fonts that draw it and their tests had been written in the two screens only; `firmware_base` takes the twelve files from them, and `sync_firmware_base.py check --strict` agrees again.
+- **The error header of the screens base has the two refusals of the live adjustment of a laser job (fix):** `laser_adjust_limit` and `laser_adjust_off` are in `core/server_errors_gen.hpp` (201 codes) with the eight texts of the phone app, and the fonts are built again with the one Chinese character they did not have.
+
 ## [0.4.6] - HTTPS with a pinned certificate, stations of the workshop and the token in the keychain of the system
 
 - **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.

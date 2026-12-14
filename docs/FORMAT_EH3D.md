@@ -29,9 +29,11 @@ x-<name>/               an extension of someone else: kept, never read
 audit/log.jsonl         the audit log (optional, not a branch)
 ```
 
-A **branch** is a top-level folder whose name is 1 to 32 characters of lowercase ASCII letters, digits and hyphens, starting and ending with a letter or a digit. `docs` and `audit` are not branches; `docs/<name>` (the same name rule) is. Any such folder is a branch: a program that appears in a later version writes a branch that an older program keeps. The names the crate knows (`KNOWN_BRANCHES`: `pcb`, `cad`, `3dp`, `laser`, `cnc`, `pnp`, `vision`, `routepro`, `drillpro`, `stencilcam`, `gerberviewer`, `common`, `manufacturing`, `docs`, `attachments`) are only for showing in a list. Folders that start with `x-` are extension folders: no record is needed, nothing is read, everything is kept and listed in the integrity record.
+A **branch** is a top-level folder whose name is 1 to 32 characters of lowercase ASCII letters, digits and hyphens, starting and ending with a letter or a digit. `docs` and `audit` are not branches; `docs/<name>` (the same name rule) is. Any such folder is a branch: a program that appears in a later version writes a branch that an older program keeps. The names the crate knows (`KNOWN_BRANCHES`: `pcb`, `cad`, `3dp`, `laser`, `cnc`, `pnp`, `vision`, `routepro`, `drillpro`, `stencilcam`, `gerberviewer`, `autolevel`, `common`, `manufacturing`, `docs`, `attachments`) are only for showing in a list. Folders that start with `x-` are extension folders: no record is needed, nothing is read, everything is kept and listed in the integrity record.
 
 A file at the top level other than the two records, a folder that is not a valid branch name, and a file directly under `docs/` have no place in the layout and are refused (`EH3D-PKG-009`).
+
+The branch `autolevel/` holds the maps of heights of the levelling program as `autolevel/heightmaps/<name>.txt`: the text of the map exactly as the probing writes it, whose first line is `levelling 1`. A project holds at most 64 maps (`MAX_HEIGHTMAPS`) and a name is made of letters, digits, `.`, `_` and `-`. The format of the map belongs to the `levelling` crate; the project only keeps the file and its hash. The constants `AUTOLEVEL_BRANCH` and `HEIGHTMAPS_DIR` name the branch and the folder.
 
 ## `project.json`
 

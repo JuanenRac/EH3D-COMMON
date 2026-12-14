@@ -444,6 +444,42 @@ static void nothing_goes_to_whatever_answers() {
     CHECK(is_stop_order(stop) && is_stop_order(cancel) && !is_stop_order(start) && !is_stop_order(fleet));
     // a GET that merely ends in /stop is not a stop
     CHECK(!is_stop_order(Request{"GET", "/api/v1/machines/m1/stop", ""}));
+    // the emergency stop of a machine of a plugin (a laser) is a stop too: tried whoever answers, and never taken for another request
+    const Request emergency = work_emergency_stop_request("laser1");
+    CHECK(emergency.method == "POST" && emergency.path == "/api/v1/work/machines/laser1/emergency-stop" && emergency.body == "{}");
+    CHECK(is_stop_order(emergency) && is_work_emergency_stop(emergency) && !is_work_emergency_stop(stop) && !is_work_emergency_stop(cancel) && !is_work_emergency_stop(fleet));
+    CHECK(!is_work_emergency_stop(Request{"GET", "/api/v1/work/machines/laser1/emergency-stop", ""}) && !is_work_emergency_stop(Request{"POST", "/emergency-stop", ""}));
+    CHECK(!is_stop_order(Request{"GET", "/api/v1/work/machines/laser1/emergency-stop", ""}));
+    for (Health bad : {Health::Silent, Health::NotEh3d}) CHECK(may_send(bad, emergency) && may_send(bad, work_job_cancel_request("w1")));
+    for (Health good : {Health::Ok, Health::Degraded}) CHECK(may_send(good, emergency));
+    CHECK(work_job_cancel_request("w1").path == "/api/v1/work/jobs/w1/cancel" && is_stop_order(work_job_cancel_request("w1")));
+}
+
+// What the answer of an emergency stop says of the controller of the machine: only `controller.sent` = false is a stop that did not get there.
+static void a_stop_that_did_not_reach_the_controller() {
+    std::string detail = "kept";
+    CHECK(stop_not_delivered("{\"stopped_job\":null,\"estop_latched\":true,\"controller\":{\"sent\":false,\"detail\":\"the machine has no link to a controller (simulation)\"}}", detail));
+    CHECK(detail == "the machine has no link to a controller (simulation)");
+    CHECK(stop_not_delivered("{\"controller\":{\"sent\":false}}", detail) && detail.empty());                    // no words: still not delivered
+    CHECK(stop_not_delivered("{\"controller\":{\"sent\":false,\"detail\":7}}", detail) && detail.empty());       // words that are not text are dropped
+    // delivered, or nothing said: no alarm
+    CHECK(!stop_not_delivered("{\"controller\":{\"sent\":true,\"detail\":\"feed hold and soft reset sent\"}}", detail) && detail.empty());
+    CHECK(!stop_not_delivered("{\"ok\":true,\"stopped\":true,\"job\":\"j1\"}", detail));                       // the old stop of a machine
+    CHECK(!stop_not_delivered("{\"stopped_job\":\"j1\",\"estop_latched\":true}", detail));                     // a plugin that does not tell
+    CHECK(!stop_not_delivered("{\"controller\":null}", detail) && !stop_not_delivered("{\"controller\":[]}", detail) && !stop_not_delivered("{\"controller\":{}}", detail));
+    CHECK(!stop_not_delivered("{\"controller\":{\"sent\":\"false\"}}", detail) && !stop_not_delivered("{\"controller\":{\"sent\":0}}", detail));  // only the JSON false counts
+    CHECK(!stop_not_delivered("", detail) && !stop_not_delivered("not json", detail) && !stop_not_delivered("[]", detail) && !stop_not_delivered("\"controller\"", detail));
+    // a long reason is cut to 200 bytes, never in the middle of a character
+    const std::string long_reason(300, 'x');
+    CHECK(stop_not_delivered("{\"controller\":{\"sent\":false,\"detail\":\"" + long_reason + "\"}}", detail) && detail.size() == 200);
+    std::string accents;
+    for (int i = 0; i < 150; ++i) accents += "\xC3\xA9";  // 150 times "é": 300 bytes
+    CHECK(stop_not_delivered("{\"controller\":{\"sent\":false,\"detail\":\"" + accents + "\"}}", detail) && detail.size() == 200 && detail.size() % 2 == 0);
+    std::string odd = "x";                                 // one byte before the pairs: the cut at 200 falls inside a pair
+    for (int i = 0; i < 150; ++i) odd += "\xC3\xA9";
+    std::string whole = "x";
+    for (int i = 0; i < 99; ++i) whole += "\xC3\xA9";    // the 99 whole characters that fit
+    CHECK(stop_not_delivered("{\"controller\":{\"sent\":false,\"detail\":\"" + odd + "\"}}", detail) && detail == whole);
 }
 
 // The stop is a flag that the task of the stop takes, not an entry of the queue of the touches; it is asked again until the server has it or the tries of the settings are used.
@@ -540,6 +576,7 @@ static void server_link_settings() {
 int main() {
     server_link_settings();
     nothing_goes_to_whatever_answers();
+    a_stop_that_did_not_reach_the_controller();
     the_stop_is_a_flag_and_is_tried_again();
     settings_file_damaged();
     orders_are_an_enum();

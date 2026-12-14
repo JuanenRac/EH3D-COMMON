@@ -305,7 +305,13 @@ inline Health classify_health(bool reached, const Response& r) {
 inline bool is_stop_order(const Request& r) {
     if (r.method != "POST") return false;
     auto ends = [&r](const std::string& tail) { return r.path.size() >= tail.size() && r.path.compare(r.path.size() - tail.size(), tail.size(), tail) == 0; };
-    return ends("/stop") || ends("/cancel");
+    return ends("/stop") || ends("/cancel") || ends("/emergency-stop");
+}
+
+/// Whether a request is the emergency stop of a machine of a plugin of the server (`POST /work/machines/:id/emergency-stop`).
+inline bool is_work_emergency_stop(const Request& r) {
+    static const std::string tail = "/emergency-stop";
+    return r.method == "POST" && r.path.size() > tail.size() && r.path.compare(r.path.size() - tail.size(), tail.size(), tail) == 0;
 }
 
 /// Whether the link sends `r` while the last verdict of the health check is `verdict`. After `NotEh3d` (something else answers on the address) or `Silent` (nobody did) nothing that
@@ -320,6 +326,30 @@ inline Request job_cancel_request(const std::string& id) { return {"POST", "/api
 /// Stops whatever job the server has on the machine (`POST /machines/:id/stop`); it needs no job id, so it works for a job another program started after the last reading of
 /// the fleet. An old server has no such route (404 or 405).
 inline Request machine_stop_request(const std::string& machine) { return {"POST", "/api/v1/machines/" + machine + "/stop", "{}"}; }
+/// The emergency stop of a machine of a plugin (`POST /work/machines/:id/emergency-stop`): a laser ends its job, a real controller gets the feed hold and the soft reset, and the machine
+/// latches. It needs no job id and no body; a server from before a laser had that route answers 404 or 501.
+inline Request work_emergency_stop_request(const std::string& machine) { return {"POST", "/api/v1/work/machines/" + machine + "/emergency-stop", "{}"}; }
+/// The cancel of the job of a machine of a plugin (`POST /work/jobs/:id/cancel`): the backup of the emergency stop for a server that has no such route.
+inline Request work_job_cancel_request(const std::string& id) { return {"POST", "/api/v1/work/jobs/" + id + "/cancel", "{}"}; }
+/// What the answer of an emergency stop says of the controller of the machine: true when it says the stop did NOT get there (`controller.sent` is false); `detail` then holds the words of the
+/// server about why (cut to 200 bytes at a whole character, empty when it gives none). False when the answer says nothing of the kind (a plugin that does not tell, a server from before the
+/// field, a text that is not JSON) or when the stop got there.
+inline bool stop_not_delivered(const std::string& body, std::string& detail) {
+    detail.clear();
+    Json j;
+    if (!parse_json(body, j) || j.type != Json::Type::Object) return false;
+    const Json* controller = j.get("controller");
+    if (!controller || controller->type != Json::Type::Object) return false;
+    const Json* sent = controller->get("sent");
+    if (!sent || sent->type != Json::Type::Bool || sent->b) return false;
+    detail = controller->str("detail");
+    if (detail.size() > 200) {
+        std::size_t cut = 200;
+        while (cut > 0 && (static_cast<unsigned char>(detail[cut]) & 0xC0u) == 0x80u) --cut;  // never in the middle of a character
+        detail.resize(cut);
+    }
+    return true;
+}
 /// The body of an answer: the identifier of the question the screen shows (`pause.question` of the job), so that the server refuses the answer (`409 question_changed`) when
 /// the job asks something else by then. A server of an earlier version gives no identifier and gets none.
 inline std::string answer_body(const std::string& question) { return question.empty() ? std::string("{}") : "{\"question\":" + json_quote(question) + "}"; }

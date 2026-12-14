@@ -267,9 +267,17 @@ public:
     /// The requests of a stop: first the stop of the machine itself, which needs no job id and so does not depend on the last reading of the fleet; then, as a backup for a
     /// server without that route, the job the fleet shows on the machine (also one that another program or screen started) and, when it is another one, the job of this screen
     /// that is ready or running. Empty only when no machine is named and no job is known. Cancelling is what every kind of job allows.
-    std::vector<Request> stop_requests(const FleetView& f, const std::string& machine) const {
+    /// A laser (`laser` true) is stopped with the emergency stop of its plugin on the server, with or without a job (the machine id is that of `GET /work/machines`): the job ends, a real
+    /// controller gets the feed hold and the soft reset, and the machine latches. The cancel of the job the plugin shows on the machine follows as the backup for a server from before that route
+    /// (it answers 404 or 501), and then the cancels of the other kinds as for any machine.
+    std::vector<Request> stop_requests(const FleetView& f, const std::string& machine, bool laser = false) const {
         std::vector<Request> out;
-        if (!machine.empty()) out.push_back(machine_stop_request(machine));
+        if (!machine.empty()) out.push_back(laser ? work_emergency_stop_request(machine) : machine_stop_request(machine));
+        std::string plugin_job;
+        if (laser)
+            for (const WorkMachine& w : f.work)
+                if (w.id == machine && !w.job.empty()) plugin_job = w.job;
+        if (!plugin_job.empty()) out.push_back(work_job_cancel_request(plugin_job));
         std::string on_machine;
         for (const MachineRow& m : f.machines)
             if (m.id == machine && !m.job_id.empty()) on_machine = m.job_id;

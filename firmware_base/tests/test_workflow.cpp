@@ -530,6 +530,31 @@ static void a_job_is_held_and_a_stop_reaches_the_job_of_the_machine() {
     CHECK(ready.choose("board.NCD", "M48\n", why) && ready.on_created(ok(201, "{\"id\":\"r1\"}"), why));
     stops = ready.stop_requests(FleetView{}, "m1");
     CHECK(stops.size() == 2 && stops[0].path == machine_stop && stops[1].path == "/api/v1/jobs/r1/cancel");
+
+    // a laser is stopped through the emergency stop of its plugin, with a job or without one; the old stop of a machine is never sent for it
+    const std::string laser_stop = "/api/v1/work/machines/l1/emergency-stop";
+    stops = other.stop_requests(FleetView{}, "l1", true);  // no job known: the emergency stop is sent all the same
+    CHECK(stops.size() == 1 && stops[0].method == "POST" && stops[0].path == laser_stop);
+    CHECK(other.stop_requests(FleetView{}, "", true).empty());
+    FleetView plugins;
+    WorkMachine lm;
+    lm.id = "l1";
+    lm.plugin = "laser";
+    lm.job = "w9";
+    plugins.work.push_back(lm);
+    WorkMachine idle;
+    idle.id = "l2";
+    idle.plugin = "laser";
+    plugins.work.push_back(idle);
+    stops = other.stop_requests(plugins, "l1", true);  // the cancel of the job of the plugin is the backup for a server from before the route
+    CHECK(stops.size() == 2 && stops[0].path == laser_stop && stops[1].path == "/api/v1/work/jobs/w9/cancel");
+    stops = other.stop_requests(plugins, "l2", true);  // a machine of the plugin with no job: only the emergency stop
+    CHECK(stops.size() == 1 && stops[0].path == "/api/v1/work/machines/l2/emergency-stop");
+    stops = other.stop_requests(plugins, "l1", false);  // the jobs of the plugins are not the business of a machine that is not a laser
+    CHECK(stops.size() == 1 && stops[0].path == "/api/v1/machines/l1/stop");
+    // the own job of the screen is still cancelled after the emergency stop, and the job of the fleet too
+    stops = w.stop_requests(desk, "m1", true);
+    CHECK(stops.size() == 3 &&stops[0].path == "/api/v1/work/machines/m1/emergency-stop" && stops[1].path == "/api/v1/jobs/desk7/cancel" && stops[2].path == "/api/v1/jobs/j42/cancel");
 }
 
 static void a_gcode_program_is_a_job_of_its_own() {
