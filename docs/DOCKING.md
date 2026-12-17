@@ -215,4 +215,6 @@ A program that wants the look of the family calls `style::apply(ctx, Phoenix::â€
 * `style::section`, `style::form` with `style::field`, and `style::table` lay out the inside of a panel.
 * `style::empty_state` says what a panel is for when it has nothing, with the button that fills it; `style::dialog` is a dialog with its buttons in the usual place and Escape to leave.
 
+* `ribbon_button` (feature `gui`) is the button of the ribbon of the PHOENIX programs, drawn once for all of them: `ribbon_button::tall` (the drawing over its words, on at most two lines) and `ribbon_button::short` (the drawing and the words side by side), each from a `Face` (the marks of the drawing, a `controls::Tint`, `primary`, `on` and `list`). The button lights up and lifts its drawing when the pointer is over it, sinks while it is pressed and goes faint when it is disabled. The program keeps what the button does and its own set of drawings (`Icon::marks()` or its own `&[Mark]`); it only calls these two functions and `ribbon_button::column_width` to size a column.
+
 The words are the ones of the program, in its eight languages.

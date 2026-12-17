@@ -39,5 +39,8 @@ pub mod workspaces;
 pub mod controls;
 #[cfg(feature = "gui")]
 pub mod gui;
+/// The button of the ribbon of the PHOENIX programs, drawn once for all of them.
+#[cfg(feature = "gui")]
+pub mod ribbon_button;
 #[cfg(feature = "gui")]
 pub mod style;

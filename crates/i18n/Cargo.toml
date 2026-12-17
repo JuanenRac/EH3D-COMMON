@@ -1,0 +1,14 @@
+[package]
+name = "eh3d-i18n"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "The eight languages of the suite for a program with its own words: the language of the system, the code and the name of each one, templates with places, and the checks every table of words must pass"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
