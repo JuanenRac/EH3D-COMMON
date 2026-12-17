@@ -23,6 +23,14 @@
 //! `M92` or a broken link (home again); the offset after a lost answer, a file of the card (`M24`, `M32`) or a stored macro (`M810` to
 //! `M819`) (home again); and everything after a restart. Not followed: the offsets of the hotends of a tool change, the bed levelling, and
 //! what a person or another program tells the board by another way.
+//!
+//! **The jog and the travel.** Once the travel is known (given with `with_travel`, or read by `M211` when the program asks for it with
+//! [`Controller::max_travel`]) a jog that would leave it is refused whole, with the error 109 ([`E_TRAVEL`]) and before anything is sent
+//! (the board would clamp the step, which is not what the person asked for); where the position of the axis cannot be believed (see above)
+//! the controller does not judge. The check is on by default and `with_jog_limits(false)` leaves it to the board.
+//!
+//! **The probe.** `G38.2` is sent as any line and a failed probing is the error 105; the simulated board stops at `surface_z`. The zero of
+//! the work after a touch is `G92`, which this controller follows (Marlin does not take `G10 L20` for that).
 
 use std::collections::BTreeMap;
 use std::io;
@@ -42,6 +50,8 @@ pub const E_PROBE: u32 = 105;
 pub const E_HALTED: u32 = 106;
 pub const E_THERMAL: u32 = 107;
 pub const E_OTHER: u32 = 108;
+/// A jog this controller refused because it would leave the travel of the machine (the controller never sent it).
+pub const E_TRAVEL: u32 = 109;
 
 /// How many times a line that arrived spoiled is sent again before the program gives up.
 pub const MAX_RESENDS: u32 = 3;
@@ -125,6 +135,37 @@ pub fn parse_position(line: &str) -> Option<[f64; 3]> {
 pub fn parse_max_travel(line: &str) -> Option<[f64; 3]> {
     let after = line.split("Max:").nth(1)?;
     parse_position(after)
+}
+
+/// Reads the shortest and the longest travel of an `M211` answer (`Soft endstops: ON Min: X:0.00 ... Max: X:200.00 Y:200.00 Z:180.00`), as
+/// `(min, max)` of each axis; `None` when either end is missing.
+pub fn parse_travel(line: &str) -> Option<[(f64, f64); 3]> {
+    let after_min = line.split("Min:").nth(1)?;
+    let min = parse_position(after_min.split("Max:").next()?)?;
+    let max = parse_max_travel(line)?;
+    Some([(min[0], max[0]), (min[1], max[1]), (min[2], max[2])])
+}
+
+/// Whether a step of `dist` mm from `pos` (machine coordinates, mm) stays inside the `range` of its axis. A step is never cut to fit: it
+/// goes whole or it does not go. From outside the travel (the zero was lost) a step towards the inside is allowed as long as it does not
+/// pass the far end; one that goes further out is not. Numbers that are not finite refuse the step.
+pub fn jog_stays_in(pos: f64, dist: f64, range: (f64, f64)) -> bool {
+    const EPS: f64 = 1e-6;
+    let (lo, hi) = range;
+    if !(pos.is_finite() && dist.is_finite() && lo.is_finite() && hi.is_finite()) || hi < lo {
+        return false;
+    }
+    let target = pos + dist;
+    if (lo - EPS..=hi + EPS).contains(&target) {
+        return true;
+    }
+    if pos > hi + EPS {
+        target < pos && target >= lo - EPS
+    } else if pos < lo - EPS {
+        target > pos && target <= hi + EPS
+    } else {
+        false
+    }
 }
 
 /// A line without its comments (`( ... )` and `;` to the end), without anything that is not plain ASCII and without the `*` that starts
@@ -299,6 +340,11 @@ pub struct MarlinController<T: LineTransport> {
     reset_expected: bool,
     /// The last `G20` or `G21` the program sent: inches are in force.
     inches: bool,
+    /// The travel of each axis in machine coordinates (minimum, maximum), when it is known: given by the program that drives this controller
+    /// ([`MarlinController::with_travel`]) or read by `M211` ([`Controller::max_travel`]).
+    travel: Option<[(f64, f64); 3]>,
+    /// A jog that would leave `travel` is refused whole (on by default; off only to leave the check to the board).
+    jog_limits: bool,
 }
 
 impl<T: LineTransport> MarlinController<T> {
@@ -322,7 +368,44 @@ impl<T: LineTransport> MarlinController<T> {
             resync: false,
             reset_expected: false,
             inches: false,
+            travel: None,
+            jog_limits: true,
         }
+    }
+
+    /// Tells the controller the travel of the machine (minimum and maximum of each axis, machine coordinates, mm) so that a jog that would
+    /// leave it is refused before anything is sent. Without it (and until `M211` is read) a jog is limited by the board alone.
+    pub fn with_travel(mut self, travel: [(f64, f64); 3]) -> Self {
+        self.travel = Some(travel);
+        self
+    }
+
+    /// Turns the refusal of a jog past the travel on or off (it is on by default).
+    pub fn with_jog_limits(mut self, on: bool) -> Self {
+        self.jog_limits = on;
+        self
+    }
+
+    /// Refuses a step that would leave the travel: only where the travel is known, the position of the axis can be believed, and the check
+    /// is on. The position is asked of the board (`M114`) and the offset of the work is added, so the limits are in machine coordinates.
+    fn check_jog(&mut self, axis: usize, distance_mm: f64) -> Result<(), Error> {
+        let Some(travel) = self.travel.filter(|_| self.jog_limits) else {
+            return Ok(());
+        };
+        if axis >= MARLIN_AXES || !(self.homed[axis] && self.offset_known[axis]) {
+            return Ok(());
+        }
+        // `M114` is taken as mm whatever `G20` says, as the rest of this controller takes it (not tried on a real board)
+        let machine = self.work_position()?[axis] + self.offset[axis];
+        if jog_stays_in(machine, distance_mm, travel[axis]) {
+            return Ok(());
+        }
+        Err(Error::Refused(format!(
+            "error {E_TRAVEL}: a jog of {distance_mm:.3} mm on axis {} would leave the travel {:.3} to {:.3} mm from {machine:.3} mm",
+            axis_name(axis).unwrap_or('?'),
+            travel[axis].0,
+            travel[axis].1
+        )))
     }
 
     /// Numbers the lines and gives each a checksum, so that a line spoiled on the way is asked for again (off by default).
@@ -367,6 +450,8 @@ impl<T: LineTransport> MarlinController<T> {
         self.home = [None; MARLIN_AXES];
         self.inches = false;
         self.spindle_rpm = 0.0;
+        // the settings of the soft endstops may not be the same after a start: they are read again
+        self.travel = None;
     }
 
     /// The machine is no longer where it was thought to be (a homing finds it again).
@@ -783,6 +868,8 @@ impl<T: LineTransport> Controller for MarlinController<T> {
                 feed_mm_min,
             } => {
                 let a = axis_name(axis)?;
+                // a step past the travel is refused whole, before anything is sent
+                self.check_jog(axis, distance_mm)?;
                 // the distance and the feed are in mm: a program that left inches on would go 25.4 times as far
                 let inches = self.inches;
                 if inches {
@@ -868,7 +955,14 @@ impl<T: LineTransport> Controller for MarlinController<T> {
     fn max_travel(&mut self) -> Result<Option<[f64; 3]>, Error> {
         self.exchange("M211")?;
         let found = self.capture.iter().find_map(|l| parse_max_travel(l));
-        Ok(found.filter(|m| m.iter().all(|v| *v > 0.0)))
+        let found = found.filter(|m| m.iter().all(|v| *v > 0.0));
+        // the same answer tells where each axis begins: the jog is limited by both ends (a travel that is not given keeps the one known)
+        if found.is_some() {
+            if let Some(travel) = self.capture.iter().find_map(|l| parse_travel(l)) {
+                self.travel = Some(travel);
+            }
+        }
+        Ok(found)
     }
 
     fn urgent_channel(&self) -> Option<UrgentChannel> {
@@ -901,6 +995,8 @@ pub struct MarlinDevice {
     /// Whether a homing drops the offset of `G92` on the axes it homes (off: the offset stays). Both are tried, as the documentation of
     /// Marlin does not say which one a board does.
     pub homing_clears_offset: bool,
+    /// The machine height (mm) of a surface a probe (`G38.2`) touches going down; `None` is nothing within reach (the probing fails).
+    pub surface_z: Option<f64>,
     /// The home offsets of `M206` and `M428`.
     home_offset: [f64; 3],
     /// The workspaces of `G54` to `G59.3` (1 to 9); 0 is the machine itself.
@@ -930,6 +1026,7 @@ impl MarlinDevice {
             travel: [200.0, 200.0, 100.0],
             home: [0.0; 3],
             homing_clears_offset: false,
+            surface_z: None,
             home_offset: [0.0; 3],
             workspaces: [[0.0; 3]; 10],
             workspace: 0,
@@ -1188,9 +1285,32 @@ impl MarlinDevice {
                 self.home_offset = [0.0; 3];
                 "ok\n".to_string()
             }
-            Some(('G', g)) if g == 20.0 || g == 21.0 || g == 4.0 || g == 38.2 => {
-                "ok\n".to_string()
+            Some(('G', 38.2)) => {
+                // a probe moves towards its target and stops where the surface is (`surface_z`, a machine height); with nothing in the
+                // way it reaches the target and the probing failed
+                let mut touched = false;
+                for &(ax, n) in &axes {
+                    let target = if self.relative {
+                        self.machine[ax] + n
+                    } else {
+                        n + self.shift(ax)
+                    };
+                    let target = target.clamp(0.0, self.travel[ax]);
+                    match self.surface_z.filter(|_| ax == 2) {
+                        Some(s) if target <= s && self.machine[ax] >= s => {
+                            self.machine[ax] = s;
+                            touched = true;
+                        }
+                        _ => self.machine[ax] = target,
+                    }
+                }
+                if touched {
+                    "ok\n".to_string()
+                } else {
+                    "Error:Probing Failed\nok\n".to_string()
+                }
             }
+            Some(('G', g)) if g == 20.0 || g == 21.0 || g == 4.0 => "ok\n".to_string(),
             Some(('M', 114.0)) => {
                 let w = self.work();
                 format!(
@@ -1321,6 +1441,7 @@ mod tests {
             E_HALTED,
             E_THERMAL,
             E_OTHER,
+            E_TRAVEL,
         ] {
             assert!(n > 100 && crate::codes::grbl_error_text(n).is_none());
         }
@@ -1780,6 +1901,155 @@ mod tests {
             assert_eq!(machine(&mut c), [56.0, 41.0, 31.0], "{g92}");
             assert_eq!(trusted(&c), ALL, "{g92}");
         }
+    }
+
+    #[test]
+    fn a_g92_typed_with_a_workspace_in_force_and_the_zero_button_are_followed_as_well() {
+        let mut c = homed_at_50_40_30();
+        lines(&mut c, &["G54", "G92 Z0"]);
+        assert_eq!(c.status().unwrap().work_mm[2], 0.0);
+        assert_eq!(machine(&mut c), [50.0, 40.0, 30.0]);
+        assert_eq!(trusted(&c), ALL);
+        c.command(Command::ZeroWork(vec![0, 1])).unwrap();
+        let s = c.status().unwrap();
+        assert_eq!(&s.work_mm[..3], &[0.0, 0.0, 0.0]);
+        assert_eq!(&s.machine_mm[..3], &[50.0, 40.0, 30.0]);
+    }
+
+    const TRAVEL: [(f64, f64); 3] = [(0.0, 200.0), (0.0, 200.0), (0.0, 100.0)];
+
+    fn jog(axis: usize, distance_mm: f64) -> Command {
+        Command::Jog {
+            axis,
+            distance_mm,
+            feed_mm_min: 600.0,
+        }
+    }
+
+    fn sent_so_far(c: &Marlin) -> usize {
+        c.transport().device().executed.len()
+    }
+
+    #[test]
+    fn the_travel_is_read_with_its_two_ends_and_a_step_is_judged_against_them() {
+        let line = "Soft endstops: ON    Min:  X:-5.00  Y:0.00  Z:2.00    Max:  X:200.00  Y:210.00  Z:180.00";
+        assert_eq!(
+            parse_travel(line),
+            Some([(-5.0, 200.0), (0.0, 210.0), (2.0, 180.0)])
+        );
+        assert_eq!(parse_travel("Soft endstops: ON"), None);
+        assert_eq!(parse_travel("Max: X:1 Y:2 Z:3"), None);
+        let r = (0.0, 100.0);
+        assert!(jog_stays_in(10.0, 90.0, r) && jog_stays_in(10.0, -10.0, r));
+        // whole or not at all: a step that does not fit is not cut to fit
+        assert!(!jog_stays_in(10.0, 91.0, r) && !jog_stays_in(10.0, -11.0, r));
+        // from the end of the travel outwards, and from the end inwards
+        assert!(!jog_stays_in(100.0, 1.0, r) && jog_stays_in(100.0, -1.0, r));
+        // from outside: towards the inside is allowed unless it goes over the far end; further out is not
+        assert!(jog_stays_in(120.0, -30.0, r) && !jog_stays_in(120.0, -130.0, r));
+        assert!(!jog_stays_in(120.0, 5.0, r) && jog_stays_in(-5.0, 10.0, r));
+        for bad in [f64::NAN, f64::INFINITY] {
+            assert!(!jog_stays_in(bad, 1.0, r) && !jog_stays_in(1.0, bad, r));
+            assert!(!jog_stays_in(1.0, 1.0, (0.0, bad)));
+        }
+        assert!(!jog_stays_in(1.0, 1.0, (10.0, 0.0)));
+    }
+
+    #[test]
+    fn a_jog_past_the_travel_is_refused_whole_and_nothing_is_sent() {
+        let mut c = homed_at_50_40_30().with_travel(TRAVEL);
+        let before = sent_so_far(&c);
+        c.command(jog(0, 100.0)).unwrap();
+        assert_eq!(machine(&mut c)[0], 150.0);
+        let sent = sent_so_far(&c);
+        // 150 + 100 is past 200: the board is not even asked
+        let e = c.command(jog(0, 100.0)).unwrap_err();
+        assert_eq!(e.code(), Some(E_TRAVEL), "{e:?}");
+        assert!(matches!(e, Error::Refused(_)));
+        assert!(e.official_text().is_none());
+        assert_eq!(machine(&mut c)[0], 150.0);
+        let executed = &c.transport().device().executed;
+        assert!(executed[sent..].iter().all(|l| l == "M114"), "{executed:?}");
+        assert!(sent > before);
+        // the other end, and the other axes
+        assert_eq!(c.command(jog(1, -41.0)).unwrap_err().code(), Some(E_TRAVEL));
+        assert_eq!(c.command(jog(2, 71.0)).unwrap_err().code(), Some(E_TRAVEL));
+        c.command(jog(2, 70.0)).unwrap();
+        assert_eq!(machine(&mut c)[2], 100.0);
+        // at the end of the travel it goes back but not out
+        assert_eq!(c.command(jog(2, 1.0)).unwrap_err().code(), Some(E_TRAVEL));
+        c.command(jog(2, -1.0)).unwrap();
+        assert_eq!(trusted(&c), ALL);
+    }
+
+    #[test]
+    fn the_limits_of_a_jog_are_in_machine_coordinates_whatever_the_zero_of_the_work() {
+        let mut c = homed_at_50_40_30().with_travel(TRAVEL);
+        lines(&mut c, &["G92 X1000"]);
+        // the work reads 1000 and the machine is at 50: 160 more is inside, 160 and a bit is not
+        c.command(jog(0, 150.0)).unwrap();
+        assert_eq!(machine(&mut c)[0], 200.0);
+        assert_eq!(c.command(jog(0, 0.5)).unwrap_err().code(), Some(E_TRAVEL));
+    }
+
+    #[test]
+    fn a_jog_in_a_program_in_inches_is_judged_in_millimetres() {
+        let mut c = homed_at_50_40_30().with_travel(TRAVEL);
+        c.send_line("G20").unwrap();
+        // 150 mm of room on X: the jog is in mm whatever the program left on
+        assert_eq!(c.command(jog(0, 151.0)).unwrap_err().code(), Some(E_TRAVEL));
+        c.command(jog(0, 150.0)).unwrap();
+        assert_eq!(machine(&mut c)[0], 200.0);
+    }
+
+    #[test]
+    fn the_refusal_needs_a_travel_a_position_to_believe_and_the_switch_on() {
+        // without a travel the board alone limits the step (it clamps)
+        let mut c = homed_at_50_40_30();
+        c.command(jog(0, 500.0)).unwrap();
+        // before the homing nothing is believed, so the controller does not judge (the session does not jog there either)
+        let mut c = marlin(Impair::clean(), false).with_travel(TRAVEL);
+        c.command(jog(0, 500.0)).unwrap();
+        // the switch off leaves it to the board
+        let mut c = homed_at_50_40_30()
+            .with_travel(TRAVEL)
+            .with_jog_limits(false);
+        c.command(jog(0, 500.0)).unwrap();
+    }
+
+    #[test]
+    fn the_travel_is_learned_from_the_board_and_forgotten_when_it_restarts() {
+        let mut c = homed_at_50_40_30();
+        assert_eq!(c.max_travel().unwrap(), Some([200.0, 200.0, 100.0]));
+        assert_eq!(c.command(jog(0, 151.0)).unwrap_err().code(), Some(E_TRAVEL));
+        c.restarted();
+        assert!(c.travel.is_none());
+    }
+
+    #[test]
+    fn a_probe_stops_at_the_surface_and_the_zero_of_the_work_is_set_there_with_a_g92() {
+        let mut c = homed_at_50_40_30();
+        c.transport_mut().device_mut().surface_z = Some(10.0);
+        lines(&mut c, &["G91", "G38.2 Z-60 F60", "G90", "G92 Z1.6"]);
+        assert_eq!(machine(&mut c)[2], 10.0);
+        let s = c.status().unwrap();
+        assert!((s.work_mm[2] - 1.6).abs() < 1e-9, "{s:?}");
+        // the place of the machine is still believed after the touch and the zero
+        assert_eq!(trusted(&c), ALL);
+        // and the way up goes in the new coordinates
+        lines(&mut c, &["G91", "G0 Z5", "G90"]);
+        assert_eq!(machine(&mut c)[2], 15.0);
+    }
+
+    #[test]
+    fn a_probe_that_touches_nothing_fails_with_the_number_of_a_probe() {
+        let mut c = homed_at_50_40_30();
+        lines(&mut c, &["G91"]);
+        let e = c.send_line("G38.2 Z-5 F60").unwrap_err();
+        assert_eq!(e.code(), Some(E_PROBE), "{e:?}");
+        // the machine went the whole way and the controller still follows it
+        lines(&mut c, &["G90"]);
+        assert_eq!(machine(&mut c)[2], 25.0);
     }
 
     #[test]

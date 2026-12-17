@@ -35,7 +35,7 @@ GRBL gives numbers (`error:20`, `ALARM:3`) and `Error::code()` reads them; so do
 | Range | Family | Kinds |
 |---|---|---|
 | 1 to 53 | GRBL and grblHAL | the numbers of the firmware |
-| 101 to 108 | Marlin | unknown command, line number, checksum, homing, probe, halted, thermal, other |
+| 101 to 109 | Marlin | unknown command, line number, checksum, homing, probe, halted, thermal, other, a jog that would leave the travel (refused by the controller before anything is sent) |
 | 201 to 208 | Klipper | unknown command, home first, out of range, shutdown, thermal, not ready, malformed, other |
 | 209 to 219 | Klipper over HTTP | an HTTP error status, the credential refused, a redirection, an answer over the limit, an answer that is not JSON, HTTP that is not well formed, an address refused, too many requests waiting, nothing listening, the connection closed before the answer was complete, a time that ran out |
 
@@ -81,6 +81,8 @@ What it does not have: TLS (Moonraker listens on plain HTTP on a trusted network
 * **Pause with GRBL:** a pause is the feed hold, which leaves the spindle turning. `GrblController::with_spindle_stop_on_pause(true)` (off by default) follows it with the safety door byte (`0x84`): the firmware turns the spindle and the coolant off, and on a resume (`~`, the same as always) turns them on again and waits its own delay before it moves; a firmware built to park does so. `Command::Pause` then asks for the state and is an error when the door state is not confirmed, with the feed held. A pause sent through the `UrgentChannel` cannot wait for that answer, so the program looks at the status (`State::Door`). During a homing the door byte ends the homing with an alarm; during a jog it cancels the jog.
 * **Units of a GRBL jog and report:** a jog says `G21` itself. A controller set to report in inches (`$13=1`) is read in mm once that setting has been seen: in `max_travel`, in the answer to `$$` or in a line the program sends.
 * **Units of a Marlin jog:** Marlin has no jog of its own, so after a `G20` sent through the controller the jog is made between `G21` and `G20`.
+* **The travel of a Marlin jog:** once `MarlinController` knows the travel (`with_travel`, or `Controller::max_travel()` that reads `M211`, both ends of each axis) a jog that would leave it is refused whole with the error 109, before anything is sent, from the machine position it follows (the offset of `G92` included). From outside the travel a step towards the inside is allowed. Where the position of the axis is not believed the controller does not judge (the board still clamps), and `with_jog_limits(false)` turns the check off. Tried on the simulator only.
+* **The Z probe on Marlin:** `G38.2` goes through `send_line` like any line and a failed probing is the error 105; the zero of the work after a touch is `G92`, which the controller follows, and not `G10 L20`. `MarlinDevice::surface_z` is the surface the simulated probe touches.
 
 ## When the machine position can be believed
 
