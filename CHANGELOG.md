@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.8] - The ribbon button in the docking frame and the shared scaffolds of the eight languages, the window and the command line
+
 - **The scaffold of the command line of a program is in one place (`eh3d-cli-kit`):** the exit codes of the convention of the suite (0, 1, 2, 10 and 64) and the code of a run that has an output (`--strict` turns a warning into a failure), a file read with a limit by the rule of `eh3d-safepath`, the text of a file made fit to print on one line, the options taken out of the arguments (a wrong use says what is wrong in the eight languages), an output that ends with a failure when the result was cut short, and the canonical JSON of a result with its SHA-256. 18 new tests. The nine satellites carried each their own copy; none has moved yet.
 - **The scaffold of a window is in one place (`eh3d-gui-kit`):** the zoom and pan of a drawing, the list of files of the window that opens a file and the command line of the window and of its picture mode (`--shot`, `--size`, `--theme`, `--wait`, `--replace`, `--open`, `--lang`), the three files that six programs of the CAM chain carried identical, with their 25 tests; the language is the one of `eh3d-i18n`. The programs have not moved yet.
 - **The eight languages of a program that keeps its own words are in one place (`eh3d-i18n`):** the list of languages in the order the tables of the programs follow, the language of the system and of a code, the templates with places and `check_table`, the test every table of words must pass (eight texts each, the same places in every language, no repeats). 5 new tests. The guide of the three kits is [docs/KITS.md](docs/KITS.md).
