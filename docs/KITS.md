@@ -33,6 +33,6 @@ The satellites already end with this table (`1` a check that did not pass, `2` a
 
 ## What is not done yet
 
-* The programs have not moved to the crates, and the three programs that drew the ribbon button (PNP, CNC and LASER) still carry their own copy: the button is now in `eh3d-dock` (see [DOCKING.md](DOCKING.md)) and each program drops its copy when it takes this version. A first move of one program of the CAM chain to `eh3d-gui-kit` and `eh3d-i18n`, and of one satellite to `eh3d-cli-kit`, waits for this version of the repository to be the one they point at.
+* The three programs that drew the ribbon button (PNP, CNC and LASER) still carry their own copy: the button is now in `eh3d-dock` (see [DOCKING.md](DOCKING.md)) and each program drops its copy when it takes this version. The five programs of the CAM chain take the zoom, the list of files, the picture mode and the languages from `eh3d-gui-kit` and `eh3d-i18n`, and the nine satellites take the checked writing and the one-line text from `eh3d-cli-kit`; the canonical hash of a JSON of the command kit is not taken yet, because taking it would change hashes that are already written.
 * The drawing of the window (`top_bar`, `status_bar`, `dialog_window`, `install_fonts`, the help read from the README) is not in `eh3d-gui-kit`: it differs between programs and is moved only when the same code is found in more than one.
 * The build text that 16 repositories embed (`build.rs`) is not in these crates.

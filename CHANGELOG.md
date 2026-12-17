@@ -8,6 +8,8 @@ All notable changes to this project are documented here.
 - **The exit codes of the command-line kit follow the convention of the whole suite (`eh3d-cli-kit`):** `1` is a check that did not pass, `2` is a wrong use or an input that cannot be used (it was `64`) and `3` is a result that was reached but not fully judged (it was `2`); `0` and `10` do not change. The satellites already ended this way; the guide of the kits says so.
 - **`eh3d_i18n::fill` reads the template once:** a value that holds `{1}` (a file name can) is no longer filled again, and a place with no value stays as it was written; it is the form that the levelling program already carried. 1 new test.
 
+- **The page of the kits says which programs have taken them:** the five programs of the CAM chain and the nine satellites now use the kits, and `docs/KITS.md` lists what is still not moved.
+
 - **The lints are the same block in every Rust repository of the suite, here too:** `[workspace.lints.rust]` refuses unsafe code (the two files that really need it, the Credential Manager of Windows and the calls into PDFium, say so with an explicit allowance and the reason) and `[workspace.lints.clippy]` denies the default groups plus `dbg_macro`, `todo` and `unimplemented`; every package takes it with `[lints] workspace = true`.
 
 ## [0.4.8] - The ribbon button in the docking frame and the shared scaffolds of the eight languages, the window and the command line
