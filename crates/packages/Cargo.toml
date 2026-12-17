@@ -1,0 +1,18 @@
+[package]
+name = "eh3d-packages"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "The catalog of component packages and footprints of the suite: empty until the owner imports a file, the reading and writing of the names of IPC-7351B and the importers of the package table that the pick-and-place program reads"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+eh3d-i18n = { path = "../i18n" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true

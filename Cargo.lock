@@ -591,6 +591,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "eh3d-packages"
+version = "0.0.1"
+dependencies = [
+ "eh3d-i18n",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "eh3d-printers"
 version = "0.0.1"
 dependencies = [
@@ -604,6 +614,16 @@ dependencies = [
 name = "eh3d-printmaterials"
 version = "0.0.1"
 dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "eh3d-profiles"
+version = "0.0.1"
+dependencies = [
+ "eh3d-i18n",
  "serde",
  "serde_json",
  "thiserror",
@@ -655,6 +675,16 @@ version = "0.0.1"
 dependencies = [
  "eh3d-bungard-formats",
  "eh3d-view",
+]
+
+[[package]]
+name = "eh3d-tools"
+version = "0.0.1"
+dependencies = [
+ "eh3d-i18n",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
