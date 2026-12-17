@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The button of the ribbon is in the docking frame, once for every program:** the new module `eh3d_dock::ribbon_button` (feature `gui`) draws the tall button (the drawing over its words, on at most two lines, Chinese and Japanese kept on one line when short) and the short button (drawing and words side by side) that PNP, CNC and LASER each had a copy of, with the same effects (it lights up and lifts its drawing under the pointer, sinks while pressed, goes faint when disabled) and the little triangle of a button that opens a list. A program passes the marks of its drawing, a tint and the flags `primary`, `on` and `list` in a `Face`, and keeps what the button does. It adds public items only; nothing that existed changes. 4 new tests.
+
 ## [0.4.7] - The branch autolevel of the project, a test of the real keychain, the workflow pinned to full commit ids and the screens base up to date
 
 - **The commit ids of the workflow follow the two screens, Studio and the Android app:** they point at the commits that carry the 140 settings of the server and the texts of the two refusals of the live adjustment of a laser job, which the copies and the tables of this repository are checked against.
