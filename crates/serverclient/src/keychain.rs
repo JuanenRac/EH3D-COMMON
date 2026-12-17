@@ -326,6 +326,7 @@ impl Vault for MemoryVault {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // the calls into the Credential Manager of Windows (windows-sys) are all unsafe; nothing else in this file is
 mod windows {
     //! The Credential Manager of Windows, generic credentials of this user (`CredWriteW`, `CredReadW`, `CredDeleteW`).
     use super::Vault;
