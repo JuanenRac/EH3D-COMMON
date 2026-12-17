@@ -456,6 +456,17 @@ name = "eh3d-bungard-formats"
 version = "0.0.1"
 
 [[package]]
+name = "eh3d-cli-kit"
+version = "0.0.1"
+dependencies = [
+ "eh3d-container",
+ "eh3d-i18n",
+ "eh3d-safepath",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "eh3d-common"
 version = "0.4.7"
 dependencies = [
@@ -539,6 +550,17 @@ version = "0.0.1"
 dependencies = [
  "serde_json",
 ]
+
+[[package]]
+name = "eh3d-gui-kit"
+version = "0.0.1"
+dependencies = [
+ "eh3d-i18n",
+]
+
+[[package]]
+name = "eh3d-i18n"
+version = "0.0.1"
 
 [[package]]
 name = "eh3d-image"

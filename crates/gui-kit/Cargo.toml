@@ -1,0 +1,16 @@
+[package]
+name = "eh3d-gui-kit"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "The scaffold of a window of the suite that has no screen in it: zoom and pan of a drawing, the list of files of the window that opens a file, and the command line of the window and of its picture mode (--shot)"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+# the language a window is asked for on the command line
+eh3d-i18n = { version = ">=0.0.1", path = "../i18n" }
+
+[lints]
+workspace = true

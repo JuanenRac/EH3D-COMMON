@@ -1,0 +1,24 @@
+[package]
+name = "eh3d-cli-kit"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "The scaffold of a command-line program of the suite: the exit codes of the convention, a file read with a limit, options taken from the arguments, a result that is never taken for whole when it was cut short, and canonical JSON with its hash"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+# a file is read with a size limit by the one rule of the suite
+eh3d-safepath = { version = ">=0.0.1", path = "../safepath" }
+# canonical JSON and the SHA-256 of the integrity record
+eh3d-container = { version = ">=0.0.1", path = "../container" }
+eh3d-i18n = { version = ">=0.0.1", path = "../i18n" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+# the tests make their own files
+tempfile = "3"
+
+[lints]
+workspace = true
