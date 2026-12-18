@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A Marlin jog that would leave the travel is refused whole (`MarlinController::with_travel`, `with_jog_limits`, error 109):** once the travel is known (given, or read by `M211` through `max_travel`, now with both ends of each axis) a step by hand past it is refused before anything is sent, from the machine position the controller follows (the offset of `G92` included); from outside the travel a step towards the inside is allowed, and where the position of the axis is not believed the controller does not judge. On by default; tried on the simulator only
+- **The simulated Marlin touches a surface (`MarlinDevice::surface_z`):** `G38.2` goes down to the surface and stops there, or reaches its target and fails with the error of a probe; with it the Z probe of a program on Marlin, whose zero of the work is `G92`, is tried (tests for a `G92` typed with a workspace in force and by the zero button as well)
+
 ## [0.4.8] - The ribbon button in the docking frame and the shared scaffolds of the eight languages, the window and the command line
 
 - **The scaffold of the command line of a program is in one place (`eh3d-cli-kit`):** the exit codes of the convention of the suite (0, 1, 2, 10 and 64) and the code of a run that has an output (`--strict` turns a warning into a failure), a file read with a limit by the rule of `eh3d-safepath`, the text of a file made fit to print on one line, the options taken out of the arguments (a wrong use says what is wrong in the eight languages), an output that ends with a failure when the result was cut short, and the canonical JSON of a result with its SHA-256. 18 new tests. The nine satellites carried each their own copy; none has moved yet.
