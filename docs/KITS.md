@@ -23,16 +23,16 @@ The six programs that had these three files (AUTOLEVEL, CAM-DEBUGGER, GERBERVIEW
 
 ## `eh3d-cli-kit`: the scaffold of a command
 
-* `exit`: the exit codes of the convention of the suite (`OK` 0, `FAILED` 1, `WARNINGS` 2, `TODO` 10, `USAGE` 64) and `of_run(findings, warnings, strict)`, the code of a run that has an output.
+* `exit`: the exit codes of the convention of the suite (`OK` 0, `FAILED` 1 a check that did not pass, `USAGE` 2 a wrong use, `WARNINGS` 3, `TODO` 10) and `of_run(findings, warnings, strict)`, the code of a run that has an output.
 * `text`: `read_text(path, limit)` reads an input file by the rule of `eh3d-safepath` (a regular file only, never more than the limit, UTF-8) and `one_line(text)` makes a text that came from a file fit to print on one line, so that a file cannot write lines of its own into the output.
 * `args`: `take_flag`, `take_value` and `refuse_unknown` take the options out of the arguments; a wrong use is a `Usage` that says what is wrong in eight languages (`usage.message(lang)`) and ends with `exit::USAGE`.
 * `out`: `CheckedOut` keeps the first error of a write and `run_checked` ends with the failure code when the result was cut short (a full disk, a closed pipe), whatever the command did with its own prints.
 * `json`: `canonical_with_hash(&value)` gives the canonical JSON of a value (RFC 8785, the one of the containers) and the SHA-256 of that text, so two runs that say the same print the same bytes.
 
-The satellites end today with their own table (`2` for an input that cannot be used); a satellite moves to the table of the convention in its own version, with its tests changed on the same day.
+The satellites already end with this table (`1` a check that did not pass, `2` a wrong use or an input that cannot be used, `3` a result that was not judged); every other program moves to it when it takes this version, so that `1` is never a wrong use and `2` is never a failed check.
 
 ## What is not done yet
 
-* The programs have not moved to the crates, and the three programs that drew the ribbon button (PNP, CNC and LASER) still carry their own copy: the button is now in `eh3d-dock` (see [DOCKING.md](DOCKING.md)) and each program drops its copy when it takes this version. A first move of one program of the CAM chain to `eh3d-gui-kit` and `eh3d-i18n`, and of one satellite to `eh3d-cli-kit`, waits for this version of the repository to be the one they point at.
+* The three programs that drew the ribbon button (PNP, CNC and LASER) still carry their own copy: the button is now in `eh3d-dock` (see [DOCKING.md](DOCKING.md)) and each program drops its copy when it takes this version. The five programs of the CAM chain take the zoom, the list of files, the picture mode and the languages from `eh3d-gui-kit` and `eh3d-i18n`, and the nine satellites take the checked writing and the one-line text from `eh3d-cli-kit`; the canonical hash of a JSON of the command kit is not taken yet, because taking it would change hashes that are already written.
 * The drawing of the window (`top_bar`, `status_bar`, `dialog_window`, `install_fonts`, the help read from the README) is not in `eh3d-gui-kit`: it differs between programs and is moved only when the same code is found in more than one.
 * The build text that 16 repositories embed (`build.rs`) is not in these crates.

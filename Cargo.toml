@@ -13,9 +13,9 @@ categories = ["data-structures", "parser-implementations"]
 
 [workspace]
 # the data crate of the suite is the root package; the crates beside it may draw, read files or talk to machines
-members = [".", "crates/view", "crates/archive", "crates/controller", "crates/formats", "crates/filedialog", "crates/fleet", "crates/levelling", "crates/auxnode", "crates/inspect", "crates/image", "crates/summary", "crates/diagnostic", "crates/container", "crates/project", "crates/materials", "crates/printmaterials", "crates/printers", "crates/serverclient", "crates/dock", "crates/viewer", "crates/filekind", "crates/attachpanel", "crates/safepath", "crates/corpus", "crates/i18n", "crates/gui-kit", "crates/cli-kit"]
+members = [".", "crates/view", "crates/archive", "crates/controller", "crates/formats", "crates/filedialog", "crates/fleet", "crates/levelling", "crates/auxnode", "crates/inspect", "crates/image", "crates/summary", "crates/diagnostic", "crates/container", "crates/project", "crates/materials", "crates/printmaterials", "crates/printers", "crates/serverclient", "crates/dock", "crates/viewer", "crates/filekind", "crates/attachpanel", "crates/safepath", "crates/corpus", "crates/i18n", "crates/gui-kit", "crates/cli-kit", "crates/tools", "crates/packages", "crates/profiles"]
 # a plain `cargo test` or `cargo clippy` covers the same crates as the CI
-default-members = [".", "crates/view", "crates/archive", "crates/controller", "crates/formats", "crates/filedialog", "crates/fleet", "crates/levelling", "crates/auxnode", "crates/inspect", "crates/image", "crates/summary", "crates/diagnostic", "crates/container", "crates/project", "crates/materials", "crates/printmaterials", "crates/printers", "crates/serverclient", "crates/dock", "crates/viewer", "crates/filekind", "crates/attachpanel", "crates/safepath", "crates/corpus", "crates/i18n", "crates/gui-kit", "crates/cli-kit"]
+default-members = [".", "crates/view", "crates/archive", "crates/controller", "crates/formats", "crates/filedialog", "crates/fleet", "crates/levelling", "crates/auxnode", "crates/inspect", "crates/image", "crates/summary", "crates/diagnostic", "crates/container", "crates/project", "crates/materials", "crates/printmaterials", "crates/printers", "crates/serverclient", "crates/dock", "crates/viewer", "crates/filekind", "crates/attachpanel", "crates/safepath", "crates/corpus", "crates/i18n", "crates/gui-kit", "crates/cli-kit", "crates/tools", "crates/packages", "crates/profiles"]
 resolver = "2"
 
 [workspace.package]
@@ -26,8 +26,16 @@ license = "GPL-3.0-or-later"
 authors = ["JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>"]
 repository = "https://github.com/JuanenRac/EH3D-COMMON"
 
+[workspace.lints.rust]
+# unsafe code is refused; a module that really needs it says so with an explicit #[allow(unsafe_code)] and a comment that gives the reason
+unsafe_code = "deny"
+
 [workspace.lints.clippy]
-# the lints every crate is held to, written once; empty today: the CI already runs clippy with warnings as errors and nothing more is asked of the crates yet
+# the groups the CI already runs with warnings as errors, plus the three macros that must not reach a release
+all = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
 
 [dependencies]
 # serde / serde_json: project.json and integrity.json are plain JSON, readable without this crate.

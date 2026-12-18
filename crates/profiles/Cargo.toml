@@ -1,0 +1,18 @@
+[package]
+name = "eh3d-profiles"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "The catalog of manufacturer profiles of the suite (what a board house, an assembler or a machine can make): empty until the owner imports a file, the checks of the data and the importers of the capability files and the profiles of the manufacturing-profile program"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+eh3d-i18n = { path = "../i18n" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true

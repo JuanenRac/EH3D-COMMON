@@ -114,12 +114,33 @@ impl Lang {
     }
 }
 
-/// Puts the values in the places `{0}`, `{1}`... of a text.
+/// Puts the values in the places `{0}`, `{1}`... of a text. The template is read once: a value that holds `{1}` (a file name can) is never filled again,
+/// and a place with no value stays as it was written.
 pub fn fill(template: &str, values: &[&str]) -> String {
-    let mut out = template.to_string();
-    for (k, v) in values.iter().enumerate() {
-        out = out.replace(&format!("{{{k}}}"), v);
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(at) = rest.find('{') {
+        let (before, from) = rest.split_at(at);
+        out.push_str(before);
+        let place = from
+            .strip_prefix('{')
+            .and_then(|r| r.split_once('}'))
+            .map(|(digits, _)| digits)
+            .filter(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|digits| digits.parse::<usize>().ok().map(|k| (k, digits.len() + 2)))
+            .and_then(|(k, len)| values.get(k).map(|v| (*v, len)));
+        match place {
+            Some((value, len)) => {
+                out.push_str(value);
+                rest = &from[len..];
+            }
+            None => {
+                out.push('{');
+                rest = &from[1..];
+            }
+        }
     }
+    out.push_str(rest);
     out
 }
 
@@ -207,6 +228,13 @@ mod tests {
             places("{0} of {2}"),
             [true, false, true, false, false, false, false, false]
         );
+    }
+
+    #[test]
+    fn a_value_that_holds_a_place_is_never_filled_again() {
+        assert_eq!(fill("{0} and {1}", &["{1}", "b"]), "{1} and b");
+        assert_eq!(fill("{2} {0} {x} {", &["a"]), "{2} a {x} {");
+        assert_eq!(fill("日本{0}語", &["の"]), "日本の語");
     }
 
     #[test]

@@ -12,6 +12,9 @@
 //! The signatures are those of the public headers `fpdfview.h`, `fpdf_text.h` of the pinned release.
 //! The 32-bit Windows library uses the C calling convention.
 
+// explicit permission (the workspace refuses unsafe code): the calls into the C library are all unsafe, and this file is the only place that makes them
+#![allow(unsafe_code)]
+
 use std::ffi::{c_char, c_double, c_float, c_int, c_ulong, c_void};
 use std::path::Path;
 use std::ptr::{null, null_mut};

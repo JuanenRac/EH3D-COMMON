@@ -9,7 +9,7 @@
 //! validation laboratory) each wrote the same pieces: read an input file with a limit, print one line of text that came from a file, take the options out of
 //! the arguments, make sure a result that was cut short is not taken for a whole one, and print canonical JSON with its hash. They are here once:
 //!
-//! * [`exit`]: the exit codes of the convention of the suite (`0` done, `1` failed, `2` done with warnings, `10` something to do, `64` wrong use).
+//! * [`exit`]: the exit codes of the convention of the suite (`0` done, `1` a check that did not pass, `2` wrong use, `3` done with warnings, `10` something to do).
 //! * [`text`]: [`text::read_text`] (a file read with a limit by the rule of `eh3d-safepath`) and [`text::one_line`] (a text of a file fit to print on one line).
 //! * [`args`]: [`args::take_flag`] and [`args::take_value`] take an option out of the arguments; a wrong use is a [`args::Usage`].
 //! * [`out`]: [`out::CheckedOut`] keeps the first error of a write, so a result cut short ends with a failure.
