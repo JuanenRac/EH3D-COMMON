@@ -2045,11 +2045,11 @@ mod tests {
     fn a_probe_is_taken_without_a_homing_and_the_place_of_the_machine_stays_unbelieved() {
         let mut c = marlin(Impair::clean(), false);
         assert_eq!(trusted(&c), [false; 3]);
-        // the board that was not homed counts from where it was switched on
-        let start = machine(&mut c)[2];
-        c.transport_mut().device_mut().surface_z = Some(start - 10.0);
-        lines(&mut c, &["G91", "G38.2 Z-60 F60", "G90", "G92 Z1.6"]);
-        assert_eq!(machine(&mut c)[2], start - 10.0);
+        // the board that was not homed counts from where it was switched on: the head is taken up first
+        lines(&mut c, &["G90", "G1 Z30 F600"]);
+        c.transport_mut().device_mut().surface_z = Some(10.0);
+        lines(&mut c, &["G91", "G38.2 Z-20 F60", "G90", "G92 Z1.6"]);
+        assert_eq!(machine(&mut c)[2], 10.0);
         let s = c.status().unwrap();
         assert!((s.work_mm[2] - 1.6).abs() < 1e-9, "{s:?}");
         // neither the touch nor the zero of the work tells where the machine is
