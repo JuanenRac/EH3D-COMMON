@@ -2042,6 +2042,21 @@ mod tests {
     }
 
     #[test]
+    fn a_probe_is_taken_without_a_homing_and_the_place_of_the_machine_stays_unbelieved() {
+        let mut c = marlin(Impair::clean(), false);
+        assert_eq!(trusted(&c), [false; 3]);
+        // the board that was not homed counts from where it was switched on
+        let start = machine(&mut c)[2];
+        c.transport_mut().device_mut().surface_z = Some(start - 10.0);
+        lines(&mut c, &["G91", "G38.2 Z-60 F60", "G90", "G92 Z1.6"]);
+        assert_eq!(machine(&mut c)[2], start - 10.0);
+        let s = c.status().unwrap();
+        assert!((s.work_mm[2] - 1.6).abs() < 1e-9, "{s:?}");
+        // neither the touch nor the zero of the work tells where the machine is
+        assert_eq!(trusted(&c), [false; 3]);
+    }
+
+    #[test]
     fn a_probe_that_touches_nothing_fails_with_the_number_of_a_probe() {
         let mut c = homed_at_50_40_30();
         lines(&mut c, &["G91"]);

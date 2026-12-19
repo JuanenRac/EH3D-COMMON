@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The Z probe of a Marlin that was not homed is covered by a test:** the controller takes `G38.2` and the `G92 Z` that sets the zero of the work, and the place of the machine stays not believed. Simulated Marlin only; no code changes. The test count of the READMEs is now 1490.
+
 - The Portuguese README names the canvas of the graphics card in European Portuguese.
 
 - **A 2D canvas on the graphics card (`eh3d-gpucanvas`, wgpu):** lines, discs, rings and triangles in millimetres are sent once to the card and drawn with one instanced call, so a pan or a zoom changes only a uniform; it draws into a pass of the program (`Renderer`) or, without a window, into a picture and measures the frame times (`offscreen`). It also builds for WebAssembly (WebGL2 and WebGPU), which the CI checks; no program in a browser uses it yet. Guide in `docs/GPUCANVAS.md`; the test count of the READMEs is now 1489.
