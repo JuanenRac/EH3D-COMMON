@@ -33,9 +33,11 @@
 //!   touching the bytes of the others, find derived branches that are out of date, and take the
 //!   `manufacturing` branch in and out as a `.eh3dproj`.
 //!
-//! What is designed and has its hooks but is not implemented yet: encryption of a branch
-//! (a branch that says it is encrypted is refused for reading with `EH3D-PKG-023` and kept as it
-//! is). Nothing here opens a window or the network, reads the clock or runs anything that is in
+//! * [`branchcrypt`]: the encryption of a branch under a password (Argon2id and XChaCha20-Poly1305, the ones that already
+//!   protect a key file). A branch that is encrypted is refused for reading without its key with `EH3D-PKG-023` and kept as it
+//!   is; with the key it is read, saved encrypted again or decrypted on purpose.
+//!
+//! Nothing here opens a window or the network, reads the clock or runs anything that is in
 //! a file. The only program ever started is the system tool `icacls`, on Windows, to limit a new
 //! secret key file to its owner.
 
@@ -44,6 +46,7 @@
 
 pub mod appbranch;
 pub mod attachments;
+pub mod branchcrypt;
 pub mod ed25519;
 pub mod keylock;
 pub mod manufacturing;
@@ -60,6 +63,7 @@ pub use attachments::{
     AttachError, AttachRequest, Attacher, Attachment, AttachmentIndex, AttachmentLimits,
     AttachmentSource, ComponentLink, ComponentQuery, Consent,
 };
+pub use branchcrypt::BranchKey;
 pub use ed25519::{Ed25519Keyring, Ed25519Signer, KeyError, KeyPair, KeyProtection};
 pub use eh3d_filekind::{AttachmentKind, Danger};
 pub use keylock::{KdfParams, Password};

@@ -388,3 +388,103 @@ fn keys_under_a_password_and_signatures_to_replace_from_the_command_line() {
         assert_eq!(done.status.code(), Some(0), "{done:?}");
     }
 }
+
+#[test]
+fn a_branch_is_encrypted_and_opened_from_the_command_line() {
+    let dir = tempdir().unwrap();
+    let file = project(dir.path());
+    // put together here so that no password is written in the source
+    let phrase = ["made", "up", "branch", "phrase"].join(" ");
+    let other = ["another", "made", "up", "phrase"].join(" ");
+
+    // no terminal and no --password-stdin: nothing is asked and nothing changes
+    let before = std::fs::read(&file).unwrap();
+    let none = run(&["encrypt-branch", &file, "pcb"]);
+    assert_eq!(none.status.code(), Some(1), "{none:?}");
+    let short = run_with_line(
+        &["encrypt-branch", &file, "pcb", "--password-stdin"],
+        "short",
+    );
+    assert_eq!(short.status.code(), Some(1), "{short:?}");
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+
+    let done = run_with_line(
+        &[
+            "encrypt-branch",
+            &file,
+            "pcb",
+            "--key-id",
+            "owner",
+            "--password-stdin",
+        ],
+        &phrase,
+    );
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    assert!(!all_of(&done).contains(&phrase));
+    let info = run(&["info", &file]);
+    assert!(out(&info).contains("encrypted"), "{}", out(&info));
+    // the clear files are not extracted from an encrypted branch
+    let plain = dir.path().join("plain");
+    let refused = run(&["extract-branch", &file, "pcb", plain.to_str().unwrap()]);
+    assert_eq!(refused.status.code(), Some(0), "{refused:?}");
+    let cipher = std::fs::read(plain.join("outline.json")).unwrap();
+    assert!(!cipher.windows(10).any(|w| w == b"rect 40x30"));
+
+    // opened into a folder, with the right password and not with another one
+    let opened = dir.path().join("opened");
+    let opened_arg = opened.to_str().unwrap();
+    let wrong = run_with_line(
+        &[
+            "decrypt-branch",
+            &file,
+            "pcb",
+            "--out",
+            opened_arg,
+            "--password-stdin",
+        ],
+        &other,
+    );
+    assert_eq!(wrong.status.code(), Some(1), "{wrong:?}");
+    assert!(!opened.join("outline.json").exists());
+    let right = run_with_line(
+        &[
+            "decrypt-branch",
+            &file,
+            "pcb",
+            "--out",
+            opened_arg,
+            "--password-stdin",
+        ],
+        &phrase,
+    );
+    assert_eq!(right.status.code(), Some(0), "{right:?}");
+    let text = std::fs::read_to_string(opened.join("outline.json")).unwrap();
+    assert!(text.contains("rect 40x30"), "{text}");
+
+    // wrong use: neither or both of --out and --in-place
+    let neither = run(&["decrypt-branch", &file, "pcb"]);
+    assert_eq!(neither.status.code(), Some(64), "{neither:?}");
+    let both = run(&[
+        "decrypt-branch",
+        &file,
+        "pcb",
+        "--in-place",
+        "--out",
+        opened_arg,
+    ]);
+    assert_eq!(both.status.code(), Some(64), "{both:?}");
+
+    // in place, the branch is in the clear again
+    let back = run_with_line(
+        &[
+            "decrypt-branch",
+            &file,
+            "pcb",
+            "--in-place",
+            "--password-stdin",
+        ],
+        &phrase,
+    );
+    assert_eq!(back.status.code(), Some(0), "{back:?}");
+    assert!(!out(&run(&["info", &file])).contains("encrypted"));
+}

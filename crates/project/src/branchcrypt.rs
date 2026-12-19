@@ -1,0 +1,463 @@
+// =============================================================================
+// EH3D-COMMON - crates/project/src/branchcrypt.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
+//! Encryption of one branch of a project under a password.
+//!
+//! Only what is already in the dependency tree is used: **Argon2id** (RFC 9106, `argon2`) turns the password into a 32 byte key and
+//! **XChaCha20-Poly1305** (`chacha20poly1305`) seals every file of the branch, the two crates and versions that already protect a
+//! secret key file (see [`crate::keylock`]). Nothing here is a cipher of its own, and no key is ever written into a project or a
+//! repository: the password is the only secret and it stays outside the file.
+//!
+//! What the file holds for an encrypted branch:
+//!
+//! * its `branch.json` stays readable and carries an [`EncryptionRecord`]: the algorithm (`xchacha20-poly1305`), a label for the key
+//!   (`key_id`, never a secret) and the parameters of the key derivation (`kdf`, `m`, `t`, `p`, and the random 16 byte `salt`);
+//! * every other file of the branch is replaced by `01 | nonce (24 bytes) | ciphertext | tag (16 bytes)`; the names, the sizes
+//!   (plus 41 bytes) and the number of the files are **not** hidden, only their contents;
+//! * the tag of each file authenticates the name of the branch, the name of the file and the algorithm as well, so a file moved
+//!   to another place, another branch or another project record is refused instead of read;
+//! * the integrity records and the content hash of the branch are those of the encrypted bytes, so an encrypted branch is checked,
+//!   kept byte for byte and extracted as it is by programs that do not have the password.
+//!
+//! The cost of the key derivation is the one of [`KdfParams::default`] (64 MiB, 3 passes) unless the caller chooses another, and a
+//! file may ask for no more than [`KdfParams::is_allowed`] lets it (a made-up record cannot exhaust the computer). A new password is
+//! at least 12 characters ([`Password::is_long_enough`]). Each file is sealed in memory, so a file larger than [`MAX_ENTRY_BYTES`]
+//! is refused. A wrong password and a damaged file are the same refusal, `EH3D-PKG-023`, and say nothing else; nothing of the
+//! password or the key is printed or kept (both are wiped from memory when they are dropped).
+//!
+//! The file is not reproducible byte for byte when it is encrypted again, because the salt and the nonces are random; a branch
+//! that nobody rewrites keeps its bytes.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use chacha20poly1305::{aead::AeadInOut, KeyInit, Tag, XChaCha20Poly1305, XNonce};
+use eh3d_container::{ContainerError, PkgCode, Violation};
+use serde_json::{json, Value};
+use zeroize::Zeroizing;
+
+use crate::keylock::{derive_key, KdfParams, Password};
+use crate::project::BranchUpdate;
+use crate::records::{from_hex, to_hex, EncryptionRecord};
+
+/// The algorithm written in the record of an encrypted branch.
+pub const ALGORITHM: &str = "xchacha20-poly1305";
+/// The key derivation written in the parameters.
+pub const KDF: &str = "argon2id-v19";
+/// The most bytes of one file of an encrypted branch (it is sealed and opened in memory).
+pub const MAX_ENTRY_BYTES: usize = 256 * 1024 * 1024;
+/// The longest label of a key.
+pub const MAX_KEY_ID: usize = 64;
+
+const VERSION: u8 = 1;
+const NONCE: usize = 24;
+const TAG: usize = 16;
+/// The bytes that a sealed file has more than its contents.
+pub const OVERHEAD: usize = 1 + NONCE + TAG;
+const LABEL: &[u8] = b"eh3d-branch-encryption-v1";
+
+fn refused(code: PkgCode, why: &str, at: &str) -> ContainerError {
+    ContainerError::Rejected(Violation::new(code, why.to_owned()).at(at))
+}
+
+/// The key of one encrypted branch, derived from its password. It is wiped from memory when it is dropped and shows nothing of
+/// itself.
+pub struct BranchKey {
+    key: Zeroizing<[u8; 32]>,
+    branch: String,
+    key_id: String,
+}
+
+impl fmt::Debug for BranchKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("BranchKey(..)")
+    }
+}
+
+impl BranchKey {
+    /// The branch it opens.
+    pub fn branch(&self) -> &str {
+        &self.branch
+    }
+
+    /// The label of the key, as the record of the branch states it.
+    pub fn key_id(&self) -> &str {
+        &self.key_id
+    }
+
+    fn cipher(&self) -> XChaCha20Poly1305 {
+        XChaCha20Poly1305::new((&*self.key).into())
+    }
+
+    fn aad(&self, rel: &str) -> Vec<u8> {
+        associated(&self.branch, rel)
+    }
+
+    /// Seals the contents of one file, with the nonce given (random for a real file).
+    pub fn seal(
+        &self,
+        rel: &str,
+        plain: &[u8],
+        nonce: [u8; NONCE],
+    ) -> Result<Vec<u8>, ContainerError> {
+        if plain.len() > MAX_ENTRY_BYTES {
+            return Err(refused(
+                PkgCode::BranchRecord,
+                "a file of an encrypted branch is larger than the limit",
+                &self.branch,
+            ));
+        }
+        let mut sealed = Vec::with_capacity(plain.len() + OVERHEAD);
+        sealed.push(VERSION);
+        sealed.extend_from_slice(&nonce);
+        sealed.extend_from_slice(plain);
+        let body: &mut [u8] = &mut sealed[1 + NONCE..];
+        let tag = self
+            .cipher()
+            .encrypt_inout_detached(<&XNonce>::from(&nonce), &self.aad(rel), body.into())
+            .map_err(|_| {
+                refused(
+                    PkgCode::BranchRecord,
+                    "the file could not be sealed",
+                    &self.branch,
+                )
+            })?;
+        sealed.extend_from_slice(tag.as_slice());
+        Ok(sealed)
+    }
+
+    /// Opens the stored bytes of one file. A wrong password, a changed byte and a file that was moved are the same refusal
+    /// (`EH3D-PKG-023`).
+    pub fn open(&self, rel: &str, stored: &[u8]) -> Result<Vec<u8>, ContainerError> {
+        let fail = || {
+            refused(
+                PkgCode::EncryptedBranch,
+                "the branch could not be opened: wrong password or damaged file",
+                &self.branch,
+            )
+        };
+        if stored.len() < OVERHEAD || stored[0] != VERSION {
+            return Err(fail());
+        }
+        let nonce: [u8; NONCE] = stored[1..1 + NONCE].try_into().map_err(|_| fail())?;
+        let tag_at = stored.len() - TAG;
+        let tag: [u8; TAG] = stored[tag_at..].try_into().map_err(|_| fail())?;
+        let mut plain = Zeroizing::new(stored[1 + NONCE..tag_at].to_vec());
+        self.cipher()
+            .decrypt_inout_detached(
+                <&XNonce>::from(&nonce),
+                &self.aad(rel),
+                plain.as_mut_slice().into(),
+                <&Tag>::from(&tag),
+            )
+            .map_err(|_| fail())?;
+        Ok(std::mem::take(&mut *plain))
+    }
+}
+
+fn associated(branch: &str, rel: &str) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(LABEL.len() + branch.len() + rel.len() + ALGORITHM.len() + 3);
+    aad.extend_from_slice(LABEL);
+    aad.push(0);
+    aad.extend_from_slice(ALGORITHM.as_bytes());
+    aad.push(0);
+    aad.extend_from_slice(branch.as_bytes());
+    aad.push(0);
+    aad.extend_from_slice(rel.as_bytes());
+    aad
+}
+
+/// The parameters of an encryption record, checked: the cost of the key derivation and the salt.
+fn read_parameters(
+    record: &EncryptionRecord,
+    branch: &str,
+) -> Result<(KdfParams, [u8; 16]), ContainerError> {
+    let bad = |why: &str| refused(PkgCode::BranchRecord, why, branch);
+    if record.algorithm != ALGORITHM {
+        return Err(bad(
+            "the branch is encrypted with an algorithm this program does not have",
+        ));
+    }
+    let p = &record.parameters;
+    if p.get("kdf").and_then(Value::as_str) != Some(KDF) {
+        return Err(bad("the key derivation of the branch is not known"));
+    }
+    let number = |key: &str| {
+        p.get(key)
+            .and_then(Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| bad("a cost of the key derivation is missing or not a number"))
+    };
+    let params = KdfParams {
+        memory_kib: number("m")?,
+        passes: number("t")?,
+        lanes: number("p")?,
+    };
+    if !params.is_allowed() {
+        return Err(bad("the key derivation asks for more than is allowed"));
+    }
+    let salt: [u8; 16] = p
+        .get("salt")
+        .and_then(Value::as_str)
+        .filter(|s| !s.bytes().any(|b| b.is_ascii_uppercase()))
+        .and_then(from_hex)
+        .and_then(|v| v.try_into().ok())
+        .ok_or_else(|| bad("the salt of the branch is missing or not 16 bytes of hexadecimal"))?;
+    Ok((params, salt))
+}
+
+/// Derives the key of the branch `branch` whose record is `record`, from the password.
+pub fn key_for(
+    branch: &str,
+    record: &EncryptionRecord,
+    password: &Password,
+) -> Result<BranchKey, ContainerError> {
+    let (params, salt) = read_parameters(record, branch)?;
+    let key = derive_key(password, &salt, params).map_err(|_| {
+        refused(
+            PkgCode::EncryptedBranch,
+            "the key of the branch could not be derived",
+            branch,
+        )
+    })?;
+    Ok(BranchKey {
+        key,
+        branch: branch.to_owned(),
+        key_id: record.key_id.clone(),
+    })
+}
+
+fn valid_key_id(key_id: &str) -> bool {
+    !key_id.is_empty()
+        && key_id.len() <= MAX_KEY_ID
+        && key_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b))
+}
+
+impl BranchUpdate {
+    /// This update with every file sealed under a password: the contents are ciphertext and the record says how they were made.
+    /// `key_id` is a label of the key (letters, digits and `-_.:`, never the password or anything derived from it). The
+    /// password must be at least 12 characters. The salt and the nonces are random.
+    pub fn encrypted(
+        self,
+        password: &Password,
+        key_id: &str,
+    ) -> Result<BranchUpdate, ContainerError> {
+        let mut random = |bytes: &mut [u8]| {
+            getrandom::fill(bytes)
+                .map_err(|_| refused(PkgCode::BranchRecord, "the system gave no random bytes", ""))
+        };
+        self.encrypted_with(password, key_id, KdfParams::default(), &mut random)
+    }
+
+    /// As [`BranchUpdate::encrypted`], with the cost of the key derivation chosen and the source of the random bytes given (the
+    /// tests give a fixed one, and make the cost small).
+    pub fn encrypted_with(
+        mut self,
+        password: &Password,
+        key_id: &str,
+        params: KdfParams,
+        random: &mut dyn FnMut(&mut [u8]) -> Result<(), ContainerError>,
+    ) -> Result<BranchUpdate, ContainerError> {
+        let at = self.id.clone();
+        if self.encryption.is_some() {
+            return Err(refused(
+                PkgCode::BranchRecord,
+                "the branch is encrypted already",
+                &at,
+            ));
+        }
+        if !valid_key_id(key_id) {
+            return Err(refused(
+                PkgCode::BranchRecord,
+                "the label of the key is not valid",
+                &at,
+            ));
+        }
+        if !password.is_long_enough() {
+            return Err(refused(
+                PkgCode::BranchRecord,
+                "the password of a branch has at least 12 characters",
+                &at,
+            ));
+        }
+        let mut salt = [0u8; 16];
+        random(&mut salt)?;
+        let record = EncryptionRecord {
+            algorithm: ALGORITHM.to_owned(),
+            key_id: key_id.to_owned(),
+            parameters: json!({
+                "kdf": KDF,
+                "m": params.memory_kib,
+                "t": params.passes,
+                "p": params.lanes,
+                "salt": to_hex(&salt),
+            }),
+        };
+        let key = key_for(&at, &record, password)?;
+        let mut sealed: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for (rel, plain) in &self.entries {
+            let mut nonce = [0u8; NONCE];
+            random(&mut nonce)?;
+            sealed.insert(rel.clone(), key.seal(rel, plain, nonce)?);
+        }
+        self.entries = sealed;
+        self.encryption = Some(record);
+        Ok(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cheap() -> KdfParams {
+        KdfParams {
+            memory_kib: 64,
+            passes: 1,
+            lanes: 1,
+        }
+    }
+
+    fn words(n: usize) -> Password {
+        Password::new(format!("made up words {n}"))
+    }
+
+    fn counting() -> impl FnMut(&mut [u8]) -> Result<(), ContainerError> {
+        let mut next = 0u8;
+        move |bytes: &mut [u8]| {
+            for b in bytes.iter_mut() {
+                next = next.wrapping_add(1);
+                *b = next;
+            }
+            Ok(())
+        }
+    }
+
+    fn update() -> BranchUpdate {
+        BranchUpdate::new("cad", "1.0", "0.1.0")
+            .with_entry("model.txt", b"a box of 40 by 30 by 10")
+            .with_entry("deep/notes.txt", b"")
+    }
+
+    #[test]
+    fn a_sealed_file_opens_with_its_password_and_with_no_other() {
+        let sealed = update()
+            .encrypted_with(&words(1), "owner", cheap(), &mut counting())
+            .unwrap();
+        let record = sealed.encryption.clone().unwrap();
+        assert_eq!(record.algorithm, ALGORITHM);
+        assert_eq!(record.key_id, "owner");
+        let stored = &sealed.entries["model.txt"];
+        assert_eq!(stored.len(), b"a box of 40 by 30 by 10".len() + OVERHEAD);
+        assert!(!stored.windows(5).any(|w| w == b"a box"));
+        let key = key_for("cad", &record, &words(1)).unwrap();
+        assert_eq!(
+            key.open("model.txt", stored).unwrap(),
+            b"a box of 40 by 30 by 10"
+        );
+        assert_eq!(
+            key.open("deep/notes.txt", &sealed.entries["deep/notes.txt"])
+                .unwrap(),
+            b""
+        );
+        let wrong = key_for("cad", &record, &words(2)).unwrap();
+        let err = wrong.open("model.txt", stored).unwrap_err();
+        assert!(
+            matches!(&err, ContainerError::Rejected(v) if v.code == PkgCode::EncryptedBranch),
+            "{err}"
+        );
+        assert_eq!(format!("{key:?}"), "BranchKey(..)");
+    }
+
+    #[test]
+    fn a_file_that_is_changed_or_moved_is_refused() {
+        let sealed = update()
+            .encrypted_with(&words(1), "owner", cheap(), &mut counting())
+            .unwrap();
+        let record = sealed.encryption.clone().unwrap();
+        let key = key_for("cad", &record, &words(1)).unwrap();
+        let stored = sealed.entries["model.txt"].clone();
+        // every byte of the stored file is covered
+        for at in 0..stored.len() {
+            let mut changed = stored.clone();
+            changed[at] ^= 1;
+            assert!(key.open("model.txt", &changed).is_err(), "byte {at}");
+        }
+        // under another name or in another branch it does not open
+        assert!(key.open("deep/notes.txt", &stored).is_err());
+        let other = key_for("pcb", &record, &words(1)).unwrap();
+        assert!(other.open("model.txt", &stored).is_err());
+        // short or of another version
+        assert!(key.open("model.txt", &stored[..OVERHEAD - 1]).is_err());
+        let mut newer = stored.clone();
+        newer[0] = 2;
+        assert!(key.open("model.txt", &newer).is_err());
+    }
+
+    #[test]
+    fn the_record_is_checked_before_a_password_is_used() {
+        let sealed = update()
+            .encrypted_with(&words(1), "owner", cheap(), &mut counting())
+            .unwrap();
+        let good = sealed.encryption.unwrap();
+        let with = |f: &dyn Fn(&mut EncryptionRecord)| {
+            let mut r = good.clone();
+            f(&mut r);
+            key_for("cad", &r, &words(1))
+        };
+        assert!(with(&|_| ()).is_ok());
+        assert!(with(&|r| r.algorithm = "aes-256-gcm".into()).is_err());
+        assert!(with(&|r| r.parameters["kdf"] = json!("argon2i-v19")).is_err());
+        assert!(with(&|r| r.parameters["m"] = json!(4_294_967_295u64)).is_err());
+        assert!(with(&|r| r.parameters["t"] = json!(999)).is_err());
+        assert!(with(&|r| r.parameters["p"] = json!(0)).is_err());
+        assert!(with(&|r| r.parameters["salt"] = json!("00")).is_err());
+        assert!(with(&|r| r.parameters["salt"] = json!("AA".repeat(16))).is_err());
+        assert!(with(&|r| r.parameters = Value::Null).is_err());
+        // a salt that is changed gives another key: nothing opens
+        let sealed = update()
+            .encrypted_with(&words(1), "owner", cheap(), &mut counting())
+            .unwrap();
+        let mut moved = sealed.encryption.clone().unwrap();
+        moved.parameters["salt"] = json!("00".repeat(16));
+        let key = key_for("cad", &moved, &words(1)).unwrap();
+        assert!(key.open("model.txt", &sealed.entries["model.txt"]).is_err());
+    }
+
+    #[test]
+    fn the_rules_of_a_new_encryption() {
+        let short = Password::new("short".into());
+        assert!(update()
+            .encrypted_with(&short, "owner", cheap(), &mut counting())
+            .is_err());
+        for bad in ["", "has space", "ñ", &"a".repeat(MAX_KEY_ID + 1)] {
+            assert!(
+                update()
+                    .encrypted_with(&words(1), bad, cheap(), &mut counting())
+                    .is_err(),
+                "{bad}"
+            );
+        }
+        let once = update()
+            .encrypted_with(&words(1), "owner", cheap(), &mut counting())
+            .unwrap();
+        assert!(once
+            .encrypted_with(&words(1), "owner", cheap(), &mut counting())
+            .is_err());
+        // the same content with the same random bytes gives the same file; with other bytes it does not
+        let a = update()
+            .encrypted_with(&words(1), "k", cheap(), &mut counting())
+            .unwrap();
+        let b = update()
+            .encrypted_with(&words(1), "k", cheap(), &mut counting())
+            .unwrap();
+        assert_eq!(a.entries, b.entries);
+        let c = update().encrypted(&words(1), "k").unwrap();
+        assert_ne!(c.entries, a.entries);
+        assert!(!format!("{:?}", c.encryption).contains("made up words"));
+    }
+}

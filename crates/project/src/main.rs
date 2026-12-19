@@ -12,6 +12,8 @@
 //! eh3d-project keygen KEYFILE [--password-stdin | --no-password]
 //! eh3d-project protect-key KEYFILE [--password-stdin]
 //! eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project] [--password-stdin] [--replace-signature]
+//! eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]
+//! eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]
 //! eh3d-project extract-branch FILE BRANCH OUT_DIR
 //! eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj
 //! eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]
@@ -34,7 +36,8 @@
 //! `--strict`), 3 something needed an agreement that was not given (a dangerous or unknown
 //! attachment, a signature to replace), 1 anything else that failed, 64 wrong use. Nothing is
 //! written except by `extract-branch`, `extract-attachment` and `keygen`, which never replace a
-//! file, by `protect-key`, which rewrites the key file given to it, and by `sign`, `attach`,
+//! file, by `encrypt-branch` and `decrypt-branch --in-place`, which rewrite the project given to them (the
+//! password of a branch is asked like that of a key file, never taken from the command line), by `protect-key`, which rewrites the key file given to it, and by `sign`, `attach`,
 //! `attach-link`, `attachment-links` and `detach`, which rewrite the project given to them.
 //! Nothing is opened, run or downloaded. The secret key is read from the path given; it and the
 //! password are never printed.
@@ -56,7 +59,7 @@ use eh3d_project::{
 };
 use zeroize::Zeroizing;
 
-const USAGE: &str = "usage:\n  eh3d-project info FILE [--json]\n  eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...\n  eh3d-project extract-branch FILE BRANCH OUT_DIR\n  eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj\n  eh3d-project keygen KEYFILE [--password-stdin | --no-password]\n  eh3d-project protect-key KEYFILE [--password-stdin]\n  eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project] [--password-stdin] [--replace-signature]\n  eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]\n  eh3d-project attach-link FILE URL (--sha256 HEX [--size BYTES] | --of PATH) [--name NAME] [--title TEXT] [LINKS]\n  eh3d-project attachments FILE [--json] [LINKS]\n  eh3d-project extract-attachment FILE ID OUT_DIR [--confirm-dangerous] [--max-mb N]\n  eh3d-project attachment-links FILE ID (add|remove) LINKS\n  eh3d-project detach FILE ID\nLINKS: --ref R5, --value 10k, --part NUMBER, --maker-part MAKER NUMBER (each as often as needed)";
+const USAGE: &str = "usage:\n  eh3d-project info FILE [--json]\n  eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...\n  eh3d-project extract-branch FILE BRANCH OUT_DIR\n  eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj\n  eh3d-project keygen KEYFILE [--password-stdin | --no-password]\n  eh3d-project protect-key KEYFILE [--password-stdin]\n  eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project] [--password-stdin] [--replace-signature]\n  eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]\n  eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]\n  eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]\n  eh3d-project attach-link FILE URL (--sha256 HEX [--size BYTES] | --of PATH) [--name NAME] [--title TEXT] [LINKS]\n  eh3d-project attachments FILE [--json] [LINKS]\n  eh3d-project extract-attachment FILE ID OUT_DIR [--confirm-dangerous] [--max-mb N]\n  eh3d-project attachment-links FILE ID (add|remove) LINKS\n  eh3d-project detach FILE ID\nLINKS: --ref R5, --value 10k, --part NUMBER, --maker-part MAKER NUMBER (each as often as needed)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -71,6 +74,8 @@ fn main() -> ExitCode {
         Some("keygen") => keygen(&args[1..]),
         Some("protect-key") => protect_key(&args[1..]),
         Some("sign") => sign(&args[1..]),
+        Some("encrypt-branch") => encrypt_branch(&args[1..]),
+        Some("decrypt-branch") => decrypt_branch(&args[1..]),
         Some("attach") => attach(&args[1..]),
         Some("attach-link") => attach_link(&args[1..]),
         Some("attachments") => list_attachments(&args[1..]),
@@ -476,6 +481,70 @@ fn sign(args: &[String]) -> Result<u8, Failure> {
             project.sign_project(&signer, &options)?;
         }
         println!("signed the project with {}", signer.key_id());
+    }
+    Ok(0)
+}
+
+/// `encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]`: seals every file of one branch.
+fn encrypt_branch(args: &[String]) -> Result<u8, Failure> {
+    let [file, branch, rest @ ..] = args else {
+        return Err(Failure::Usage);
+    };
+    let (mut key_id, mut from_stdin) = ("branch-key".to_owned(), false);
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--password-stdin" => from_stdin = true,
+            "--key-id" => {
+                i += 1;
+                key_id = rest.get(i).ok_or(Failure::Usage)?.clone();
+            }
+            _ => return Err(Failure::Usage),
+        }
+        i += 1;
+    }
+    let project = open(file)?;
+    let password = new_password(from_stdin)?;
+    project.encrypt_branch(branch, &password, &key_id, &SaveOptions::default())?;
+    println!("encrypted the branch {branch} with the key {key_id}; the names and sizes of its files stay visible");
+    Ok(0)
+}
+
+/// `decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]`: opens one branch.
+fn decrypt_branch(args: &[String]) -> Result<u8, Failure> {
+    let [file, branch, rest @ ..] = args else {
+        return Err(Failure::Usage);
+    };
+    let (mut out, mut in_place, mut from_stdin) = (None, false, false);
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--password-stdin" => from_stdin = true,
+            "--in-place" => in_place = true,
+            "--out" if out.is_none() => {
+                i += 1;
+                out = Some(rest.get(i).ok_or(Failure::Usage)?);
+            }
+            _ => return Err(Failure::Usage),
+        }
+        i += 1;
+    }
+    if in_place == out.is_some() {
+        return Err(Failure::Usage);
+    }
+    let mut project = open(file)?;
+    let password = if from_stdin {
+        password_from_stdin()?
+    } else {
+        password_from_terminal("Password of the branch: ")?
+    };
+    if let Some(out) = out {
+        let key = project.branch_key(branch, &password)?;
+        let count = project.extract_branch_decrypted(&key, Path::new(out))?;
+        println!("{count} files written to {out}, opened");
+    } else {
+        project.decrypt_branch(branch, &password, &SaveOptions::default())?;
+        println!("the branch {branch} is in the clear again; its signature, if any, is gone");
     }
     Ok(0)
 }

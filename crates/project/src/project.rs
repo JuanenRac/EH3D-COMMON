@@ -17,7 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use eh3d_container::{
@@ -28,6 +28,8 @@ use eh3d_diagnostic::Diagnostic;
 use serde_json::Value;
 
 use crate::attachments::{AttachmentIndex, INDEX_FILE};
+use crate::branchcrypt::{BranchKey, MAX_ENTRY_BYTES, OVERHEAD};
+use crate::keylock::Password;
 use crate::meta::{ConversionReport, DocIndex, Metadata, DOC_INDEX_FILE, META_FILE, REPORT_FILE};
 use crate::records::{
     branch_content_hash, try_signing_message, BranchIndexEntry, BranchRecord, Dependency,
@@ -1266,8 +1268,23 @@ impl Project {
         update: BranchUpdate,
         options: &SaveOptions<'_>,
     ) -> Result<Project> {
+        self.save_branch_in(writer, update, options, false)
+    }
+
+    /// [`Project::save_branch`], where `allow_clear` lets an encrypted branch be saved without its encryption (only the
+    /// decryption of a branch on purpose does).
+    fn save_branch_in(
+        self,
+        writer: &Writer,
+        update: BranchUpdate,
+        options: &SaveOptions<'_>,
+        allow_clear: bool,
+    ) -> Result<Project> {
         let id = update.id.clone();
         self.check_may_write(writer, &id, &update.format, &update.app_version)?;
+        if !allow_clear && update.encryption.is_none() {
+            self.refuse_clear_over_encrypted(&id)?;
+        }
         let mut new_files = Vec::new();
         for (rel, bytes) in &update.entries {
             if crate::ed25519::looks_like_secret_key(bytes) {
@@ -1348,6 +1365,151 @@ impl Project {
         self.commit_branch(record, plan, options)
     }
 
+    /// An encrypted branch is never saved in clear by accident: a program that owns one opens it with its password and encrypts
+    /// what it writes again (`EH3D-PKG-023`).
+    fn refuse_clear_over_encrypted(&self, id: &str) -> Result<()> {
+        if self.branches.get(id).is_some_and(Branch::is_encrypted) {
+            return Err(refuse_at(
+                PkgCode::EncryptedBranch,
+                "the branch is encrypted: save it encrypted again, or decrypt it on purpose",
+                id,
+            ));
+        }
+        Ok(())
+    }
+
+    /// The key of an encrypted branch from its password. The derivation takes some time and memory, so a program makes it
+    /// once for a branch. A wrong password shows when a file is opened (`EH3D-PKG-023`).
+    pub fn branch_key(&self, id: &str, password: &Password) -> Result<BranchKey> {
+        let branch = self
+            .branches
+            .get(id)
+            .ok_or_else(|| refuse_at(PkgCode::BranchRef, "there is no such branch", id))?;
+        let record = branch
+            .record
+            .as_ref()
+            .and_then(|r| r.encryption.as_ref())
+            .ok_or_else(|| refuse_at(PkgCode::BranchRecord, "the branch is not encrypted", id))?;
+        crate::branchcrypt::key_for(id, record, password)
+    }
+
+    /// One file of an encrypted branch, opened with its key (`EH3D-PKG-023` when the key is not the one or the file was
+    /// changed).
+    pub fn read_entry_decrypted(&mut self, key: &BranchKey, rel: &str) -> Result<Vec<u8>> {
+        let id = key.branch();
+        let branch = self
+            .branches
+            .get(id)
+            .ok_or_else(|| refuse_at(PkgCode::BranchRef, "there is no such branch", id))?;
+        if rel == BRANCH_FILE || !branch.files.contains_key(rel) {
+            return Err(refuse_at(
+                PkgCode::OutsideRoots,
+                "there is no such file in the branch",
+                &entry_name(id, rel),
+            ));
+        }
+        let name = entry_name(id, rel);
+        let stored = self
+            .container
+            .read_limited(&name, (MAX_ENTRY_BYTES + OVERHEAD) as u64)?;
+        key.open(rel, &stored)
+    }
+
+    /// Every file of an encrypted branch, opened (`branch.json` is not one of them).
+    pub fn read_branch_decrypted(&mut self, key: &BranchKey) -> Result<BTreeMap<String, Vec<u8>>> {
+        let rels: Vec<String> = self
+            .branches
+            .get(key.branch())
+            .map(|b| {
+                b.files
+                    .keys()
+                    .filter(|r| r.as_str() != BRANCH_FILE)
+                    .cloned()
+                    .collect()
+            })
+            .ok_or_else(|| {
+                refuse_at(PkgCode::BranchRef, "there is no such branch", key.branch())
+            })?;
+        let mut out = BTreeMap::new();
+        for rel in rels {
+            let plain = self.read_entry_decrypted(key, &rel)?;
+            out.insert(rel, plain);
+        }
+        Ok(out)
+    }
+
+    /// The writer and the update that give a branch back as it is, with every file read as the caller gets it.
+    fn same_branch(
+        &self,
+        id: &str,
+        entries: BTreeMap<String, Vec<u8>>,
+    ) -> Result<(Writer, BranchUpdate)> {
+        let record = self
+            .branches
+            .get(id)
+            .ok_or_else(|| refuse_at(PkgCode::BranchRef, "there is no such branch", id))?
+            .record
+            .as_ref()
+            .ok_or_else(|| refuse_at(PkgCode::BranchRecord, "the branch has no record", id))?;
+        let writer = Writer::new(&record.app, &[id]);
+        let mut update = BranchUpdate::new(id, &record.format, &record.app_version);
+        update.entries = entries;
+        update.depends = record.depends.clone();
+        update.extra = record.extra.clone();
+        Ok((writer, update))
+    }
+
+    /// Seals every file of the branch `id` under a password: its contents become ciphertext and its record says how (see
+    /// [`crate::branchcrypt`]). The signature of the branch, if it had one, is lost (the bytes are other ones): sign it again
+    /// afterwards. A sealed branch or project is refused (`EH3D-PKG-020`) and so is a branch that is encrypted already.
+    pub fn encrypt_branch(
+        mut self,
+        id: &str,
+        password: &Password,
+        key_id: &str,
+        options: &SaveOptions<'_>,
+    ) -> Result<Project> {
+        if self.branches.get(id).is_some_and(Branch::is_encrypted) {
+            return Err(refuse_at(
+                PkgCode::BranchRecord,
+                "the branch is encrypted already",
+                id,
+            ));
+        }
+        let rels: Vec<String> = self
+            .branches
+            .get(id)
+            .map(|b| {
+                b.files
+                    .keys()
+                    .filter(|r| r.as_str() != BRANCH_FILE)
+                    .cloned()
+                    .collect()
+            })
+            .ok_or_else(|| refuse_at(PkgCode::BranchRef, "there is no such branch", id))?;
+        let mut entries = BTreeMap::new();
+        for rel in rels {
+            entries.insert(rel.clone(), self.read_entry(id, &rel)?);
+        }
+        let (writer, update) = self.same_branch(id, entries)?;
+        let update = update.encrypted(password, key_id)?;
+        self.save_branch(&writer, update, options)
+    }
+
+    /// Writes the branch `id` in clear again, on purpose: every file is opened with the password and the record loses its
+    /// encryption. The signature, if any, is lost.
+    pub fn decrypt_branch(
+        mut self,
+        id: &str,
+        password: &Password,
+        options: &SaveOptions<'_>,
+    ) -> Result<Project> {
+        let key = self.branch_key(id, password)?;
+        let entries = self.read_branch_decrypted(&key)?;
+        let (writer, update) = self.same_branch(id, entries)?;
+        self.save_branch_in(&writer, update, options, true)
+    }
+
     /// Why `writer` may not write the branch `id`, if it may not: a sealed project or branch (020), a name that is not a branch
     /// (015), a branch of another program (017), a format or a program version that is not usable (015).
     pub(crate) fn check_may_write(
@@ -1414,6 +1576,7 @@ impl Project {
     ) -> Result<Project> {
         let id = update.id.clone();
         self.check_may_write(writer, &id, &update.format, &update.app_version)?;
+        self.refuse_clear_over_encrypted(&id)?;
         let mut files: Vec<(String, u64, String)> = Vec::new();
         if let Some(old) = self.branches.get(&id) {
             for rel in &update.keep {
@@ -1645,6 +1808,22 @@ impl Project {
     /// read whole: a branch that cannot be read leaves nothing behind, and the extraction can be
     /// tried again. Returns the number of files written.
     pub fn extract_branch(&mut self, id: &str, directory: &Path) -> Result<usize> {
+        self.extract_branch_with(id, directory, None)
+    }
+
+    /// [`Project::extract_branch`] for an encrypted branch with its key: the files come out opened, and `branch.json` as it
+    /// is stored.
+    pub fn extract_branch_decrypted(&mut self, key: &BranchKey, directory: &Path) -> Result<usize> {
+        let id = key.branch().to_owned();
+        self.extract_branch_with(&id, directory, Some(key))
+    }
+
+    fn extract_branch_with(
+        &mut self,
+        id: &str,
+        directory: &Path,
+        key: Option<&BranchKey>,
+    ) -> Result<usize> {
         let branch = self
             .branches
             .get(id)
@@ -1655,7 +1834,7 @@ impl Project {
             check_extract_target(directory, rel)?;
         }
         let staging = extract_staging(directory)?;
-        let result = self.extract_into(id, &rels, &staging, directory);
+        let result = self.extract_into(id, &rels, &staging, directory, key);
         let _ = std::fs::remove_dir_all(&staging);
         result
     }
@@ -1668,18 +1847,27 @@ impl Project {
         rels: &[String],
         staging: &Path,
         directory: &Path,
+        key: Option<&BranchKey>,
     ) -> Result<usize> {
         for rel in rels {
             let target = staging.join(rel);
             if let Some(parent) = target.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            let mut stream = self.container.read_stream(&entry_name(id, rel))?;
             let mut file = std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&target)?;
-            io::copy(&mut stream, &mut file)?;
+            match key {
+                Some(key) if rel != BRANCH_FILE => {
+                    let plain = self.read_entry_decrypted(key, rel)?;
+                    file.write_all(&plain)?;
+                }
+                _ => {
+                    let mut stream = self.container.read_stream(&entry_name(id, rel))?;
+                    io::copy(&mut stream, &mut file)?;
+                }
+            }
             file.sync_all()?;
         }
         let mut moved: Vec<PathBuf> = Vec::with_capacity(rels.len());

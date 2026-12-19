@@ -230,7 +230,7 @@ A project without any of this is valid. Integrity is always there; everything el
 |---|---|---|
 | Integrity | SHA-256 of every entry (`integrity.json`), content hash of every branch, content hash of the whole file (the audit log left out). Detects damage and accidental change. It is **not authenticity**: whoever can change the entries can rewrite the record. | Done |
 | Signature | A signature of a branch (in its record) or of the project (in `project.json`) over the canonical JSON of the record without its `signature`, with a fixed label (`eh3d-branch-signature-v1`, `eh3d-project-signature-v1`). The record carries the algorithm, the identifier of the key and the value in hexadecimal; **the keys are never in the file** (a private key is not read or kept by the crate, public keys are given by the program through the `Verifier` trait). The record of a branch states its content hash, so a signed branch is covered file by file. Wrong signature `EH3D-PKG-021`; required and missing, or the key unknown `EH3D-PKG-022`. | Done, with Ed25519 (see Signatures below) |
-| Encryption | A branch can be stored encrypted; its record says the algorithm, the key identifier and the parameters, and only its `branch.json` stays readable. The other branches stay readable. Reading an encrypted branch without its key is `EH3D-PKG-023`; the branch is kept byte for byte and can be extracted as it is. | The record and the refusal are done; the cipher is pending |
+| Encryption | A branch can be stored encrypted; its record says the algorithm, the key identifier and the parameters, and only its `branch.json` stays readable. The other branches stay readable. Reading an encrypted branch without its key is `EH3D-PKG-023`; the branch is kept byte for byte and can be extracted as it is. Every file is sealed on its own (`01 | nonce 24 | ciphertext | tag 16`, XChaCha20-Poly1305 under a key that Argon2id makes from the password, with the branch and the path of the file as associated data); the names and sizes of the files and the record stay visible. A clear save over an encrypted branch is refused (`EH3D-PKG-023`) and so is a branch that is encrypted already. | Done (`branchcrypt.rs`, record 0005); no independent review |
 | Seal | A branch or the whole project can be sealed read-only (who, when, why). A write to a sealed branch or project is refused (`EH3D-PKG-020`). A seal is a rule of the programs; with a signature over the record it is also provable. | Done |
 | Audit log | `audit/log.jsonl`: one canonical JSON line for each save (action, program, program version, time given by the caller, branch). It is outside the content hash, so it does not change the content of the project. A program decides whether to write it. | Done |
 
@@ -382,6 +382,8 @@ eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--req
 eh3d-project extract-branch FILE BRANCH OUT_DIR
 eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj
 eh3d-project keygen KEYFILE
+eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]
+eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]
 eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project]
 eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]
 eh3d-project attach-link FILE URL (--sha256 HEX [--size BYTES] | --of PATH) [--name NAME] [--title TEXT] [LINKS]

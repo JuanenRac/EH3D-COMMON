@@ -130,7 +130,7 @@ pub(crate) enum LockError {
     Open,
 }
 
-fn derive(
+pub(crate) fn derive_key(
     password: &Password,
     salt: &[u8; 16],
     params: KdfParams,
@@ -219,7 +219,7 @@ impl Locked {
         salt: [u8; 16],
         nonce: [u8; 24],
     ) -> Result<Locked, LockError> {
-        let key = derive(password, &salt, params)?;
+        let key = derive_key(password, &salt, params)?;
         let mut locked = Locked {
             params,
             public,
@@ -244,7 +244,7 @@ impl Locked {
 
     /// The seed, with the password it was sealed under.
     pub(crate) fn open(&self, password: &Password) -> Result<Zeroizing<[u8; 32]>, LockError> {
-        let key = derive(password, &self.salt, self.params)?;
+        let key = derive_key(password, &self.salt, self.params)?;
         let cipher = XChaCha20Poly1305::new((&*key).into());
         let mut seed = Zeroizing::new([0u8; 32]);
         seed.copy_from_slice(&self.sealed[..32]);
