@@ -50,14 +50,40 @@ jobs:
           workspaces: EH3D-COMMON
       - name: Format
         run: cargo fmt --all --check
+      # the tests of the canvas of the graphics card draw off screen: on Linux with the software card of Mesa, on Windows with WARP
+      - name: Software graphics card
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
       - name: Lints
         run: cargo ci-lint
       - name: Tests
+        env:
+          EH3D_GPU_REQUIRED: "1"
         run: cargo ci-test
       - name: Lints of the optional mDNS resolver of the client
         run: cargo clippy -p eh3d-serverclient --all-targets --features mdns -- -D warnings
       - name: Tests of the optional mDNS resolver of the client
         run: cargo test -p eh3d-serverclient --all-targets --features mdns
+
+  canvas-wasm:
+    # the canvas of the graphics card also builds for a browser (WebGPU and WebGL2)
+    name: Canvas for a browser (WebAssembly)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --component clippy
+          rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: EH3D-COMMON
+      - name: Lints for WebAssembly
+        run: cargo clippy -p eh3d-gpucanvas --target wasm32-unknown-unknown -- -D warnings
 
   gui-check:
     # the panels drawn with egui are compiled apart and do not decide the result of the run until it has been seen to build
