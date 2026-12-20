@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The README now starts with the name and e-mail of the author.
+
 - **The Z probe of a Marlin that was not homed is covered by a test:** the controller takes `G38.2` and the `G92 Z` that sets the zero of the work, and the place of the machine stays not believed. Simulated Marlin only; no code changes. The test count of the READMEs is now 1490.
 
 - The Portuguese README names the canvas of the graphics card in European Portuguese.
