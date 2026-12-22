@@ -1,6 +1,10 @@
 # Design: the server and the clients list projects and branches
 
-Status: **design only**. The server and the clients are other repositories; nothing here is implemented in them, and nothing in this repository changes for it except what is named below.
+Status: **the contract is written and tested here** (`eh3d_project::projectlist`: `list_folder`, `to_json`, `branches_json`, the codes of `NoteCode` and the schema `eh3d.project-list/1`). The server and the clients are other repositories and do not use it yet: the two calls below are still to be added to the server and the clients still have to draw the rows.
+
+## The answer
+
+`GET /api/v1/projects` answers `{"schema": "eh3d.project-list/1", "truncated": false, "projects": [...]}`. Each project is `{"file", "name", "id", "branches": [{"id", "app", "format", "app_version", "files", "hash", "codes"}], "warnings": []}`, or `{"file", "error": {"code", "message"}}` when it could not be read. `codes` holds `unknown`, `sealed`, `encrypted`, `signed` or `out_of_date`; a client refuses a `schema` it does not know and shows a code it does not know as the plain code. The answer of one project (`branches_json`) has `schema`, `id`, `name`, `branches` and `warnings`. A folder with more than 500 projects lists the first 500 by name and says `truncated`.
 
 ## What a person should see
 

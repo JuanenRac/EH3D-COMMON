@@ -29,6 +29,8 @@
 //!   taken out only when a person agrees;
 //! * [`suiteview`] and [`suitetext`]: what a window shows and asks before it writes a project, and its words in the eight
 //!   languages;
+//! * [`projectlist`]: the list of the projects of a folder and of their branches that the server answers and the
+//!   clients draw: notes as stable codes, a project that cannot be read as a row with its error code, no content;
 //! * [`project`]: open, read the branches of other programs, check, save one branch without
 //!   touching the bytes of the others, find derived branches that are out of date, and take the
 //!   `manufacturing` branch in and out as a `.eh3dproj`.
@@ -52,6 +54,7 @@ pub mod keylock;
 pub mod manufacturing;
 pub mod meta;
 pub mod project;
+pub mod projectlist;
 pub mod records;
 pub mod revision;
 pub mod security;
