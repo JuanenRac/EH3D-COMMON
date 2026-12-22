@@ -375,6 +375,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_controller_that_reaches_a_machine_can_take_a_stop_out_of_turn() {
+        let t = crate::mock::MockTransport::default;
+        let klipper = crate::klippersim::RpcLink::new(
+            crate::klippersim::KlipperDevice::new(),
+            crate::wire::Impair::clean(),
+        );
+        assert!(crate::grbl::GrblController::new(t())
+            .urgent_channel()
+            .is_some());
+        assert!(crate::marlin::MarlinController::new(t())
+            .urgent_channel()
+            .is_some());
+        assert!(crate::klipper::KlipperController::new(klipper)
+            .urgent_channel()
+            .is_some());
+        assert!(crate::sim::SimController::new().urgent_channel().is_some());
+    }
+
+    #[test]
     fn every_family_has_a_name_a_key_and_a_way_to_be_reached() {
         for f in Family::ALL {
             assert!(!f.name().is_empty());

@@ -239,9 +239,7 @@ pub fn resolve_file_token(
     if loaded.migrated {
         let written = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
-            .and_then(|text| {
-                std::fs::write(path, blank_token_line(&text)).map_err(|e| e.to_string())
-            });
+            .and_then(|text| write_private(path, &blank_token_line(&text)));
         if let Err(e) = written {
             loaded.warning = Some(format!(
                 "the token is in the keychain, but the settings file could not be written without it ({e}): take the line server_token out by hand"
@@ -286,6 +284,26 @@ pub fn restrict_file(path: &Path) -> Result<(), String> {
         let _ = path;
         Ok(())
     }
+}
+
+/// Writes a settings file that may hold the token so that it is never open to others, not even for a moment: a new file is born 0600 and an
+/// old one is closed before the text goes in. Programs that save their settings use this instead of writing and then [`restrict_file`].
+pub fn write_private(path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    if path.exists() {
+        restrict_file(path)?;
+    }
+    options
+        .open(path)
+        .and_then(|mut f| f.write_all(text.as_bytes()))
+        .map_err(|e| e.to_string())
 }
 
 /// A keychain in memory, for the tests of the programs.
@@ -752,6 +770,21 @@ mod tests {
         let file = dir.join("s.cfg");
         std::fs::write(&file, "server_token = t\n").unwrap();
         assert!(restrict_file(&file).is_ok());
+        let born = dir.join("new.cfg");
+        write_private(&born, "server_token = a-longer-one\n").unwrap();
+        write_private(&born, "server_token = b\n").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&born).unwrap(),
+            "server_token = b\n"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&born).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
