@@ -320,17 +320,26 @@ inline bool may_send(Health verdict, const Request& r) {
     if (verdict == Health::Ok || verdict == Health::Degraded) return true;
     return r.path == "/api/v1/health" || is_stop_order(r);
 }
-inline Request job_report_request(const std::string& id) { return {"GET", "/api/v1/jobs/" + id, ""}; }
-inline Request job_start_request(const std::string& id) { return {"POST", "/api/v1/jobs/" + id + "/start", "{}"}; }
-inline Request job_cancel_request(const std::string& id) { return {"POST", "/api/v1/jobs/" + id + "/cancel", "{}"}; }
+/// The id of a job or a machine as it goes into the path of a request: only letters, digits, `_`, `-` and `.` (64 at most) stay, so an id that comes from the server or from the settings cannot add a segment, a query or an escape to the path; an id made only of dots is empty.
+inline std::string path_id(const std::string& id) {
+    std::string safe;
+    for (char c : id) {
+        if (safe.size() >= 64) break;
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.') safe += c;
+    }
+    if (safe.find_first_not_of('.') == std::string::npos) safe.clear();
+    return safe;
+}inline Request job_report_request(const std::string& id) { return {"GET", "/api/v1/jobs/" + path_id(id), ""}; }
+inline Request job_start_request(const std::string& id) { return {"POST", "/api/v1/jobs/" + path_id(id) + "/start", "{}"}; }
+inline Request job_cancel_request(const std::string& id) { return {"POST", "/api/v1/jobs/" + path_id(id) + "/cancel", "{}"}; }
 /// Stops whatever job the server has on the machine (`POST /machines/:id/stop`); it needs no job id, so it works for a job another program started after the last reading of
 /// the fleet. An old server has no such route (404 or 405).
-inline Request machine_stop_request(const std::string& machine) { return {"POST", "/api/v1/machines/" + machine + "/stop", "{}"}; }
+inline Request machine_stop_request(const std::string& machine) { return {"POST", "/api/v1/machines/" + path_id(machine) + "/stop", "{}"}; }
 /// The emergency stop of a machine of a plugin (`POST /work/machines/:id/emergency-stop`): a laser ends its job, a real controller gets the feed hold and the soft reset, and the machine
 /// latches. It needs no job id and no body; a server from before a laser had that route answers 404 or 501.
-inline Request work_emergency_stop_request(const std::string& machine) { return {"POST", "/api/v1/work/machines/" + machine + "/emergency-stop", "{}"}; }
+inline Request work_emergency_stop_request(const std::string& machine) { return {"POST", "/api/v1/work/machines/" + path_id(machine) + "/emergency-stop", "{}"}; }
 /// The cancel of the job of a machine of a plugin (`POST /work/jobs/:id/cancel`): the backup of the emergency stop for a server that has no such route.
-inline Request work_job_cancel_request(const std::string& id) { return {"POST", "/api/v1/work/jobs/" + id + "/cancel", "{}"}; }
+inline Request work_job_cancel_request(const std::string& id) { return {"POST", "/api/v1/work/jobs/" + path_id(id) + "/cancel", "{}"}; }
 /// What the answer of an emergency stop says of the controller of the machine: true when it says the stop did NOT get there (`controller.sent` is false); `detail` then holds the words of the
 /// server about why (cut to 200 bytes at a whole character, empty when it gives none). False when the answer says nothing of the kind (a plugin that does not tell, a server from before the
 /// field, a text that is not JSON) or when the stop got there.
@@ -353,13 +362,13 @@ inline bool stop_not_delivered(const std::string& body, std::string& detail) {
 /// The body of an answer: the identifier of the question the screen shows (`pause.question` of the job), so that the server refuses the answer (`409 question_changed`) when
 /// the job asks something else by then. A server of an earlier version gives no identifier and gets none.
 inline std::string answer_body(const std::string& question) { return question.empty() ? std::string("{}") : "{\"question\":" + json_quote(question) + "}"; }
-inline Request job_confirm_request(const std::string& id, const std::string& question = {}) { return {"POST", "/api/v1/jobs/" + id + "/confirm", answer_body(question)}; }
+inline Request job_confirm_request(const std::string& id, const std::string& question = {}) { return {"POST", "/api/v1/jobs/" + path_id(id) + "/confirm", answer_body(question)}; }
 /// Holds a running job where it is (`POST /jobs/:id/pause`) and lets a held one go on (`POST /jobs/:id/resume`). A drilling or routing job holds at the end of a hole or path.
-inline Request job_pause_request(const std::string& id) { return {"POST", "/api/v1/jobs/" + id + "/pause", "{}"}; }
-inline Request job_resume_request(const std::string& id, const std::string& question = {}) { return {"POST", "/api/v1/jobs/" + id + "/resume", answer_body(question)}; }
+inline Request job_pause_request(const std::string& id) { return {"POST", "/api/v1/jobs/" + path_id(id) + "/pause", "{}"}; }
+inline Request job_resume_request(const std::string& id, const std::string& question = {}) { return {"POST", "/api/v1/jobs/" + path_id(id) + "/resume", answer_body(question)}; }
 /// Asks the server to make a new job, ready and not started, from the saved request of a stopped one (`POST /jobs/:id/resume-from`): it brings the `skip` forward
 /// by itself, so no file is sent. An old server has no such route (404 or 405).
-inline Request job_resume_from_request(const std::string& id) { return {"POST", "/api/v1/jobs/" + id + "/resume-from", "{}"}; }
+inline Request job_resume_from_request(const std::string& id) { return {"POST", "/api/v1/jobs/" + path_id(id) + "/resume-from", "{}"}; }
 
 /// A drilling or routing job made of the text of the file of the card (and its tool table when there is one); the server plans it and keeps
 /// it ready: nothing starts until `job_start_request` is sent, and that goes through the gate of the screen.
@@ -382,7 +391,7 @@ inline Request job_request(const std::string& machine, bool route, const std::st
     // the bar of the tool changer (chaining and places of the tools): the request of the second version; without it the request is the one of the first version
     if (rack != nullptr && rack->present()) body += ",\"request_version\":2,\"rack\":" + rack_json(*rack);
     body += "}";
-    return {"POST", "/api/v1/machines/" + machine + "/jobs", body};
+    return {"POST", "/api/v1/machines/" + path_id(machine) + "/jobs", body};
 }
 
 /// What the server answered about the bar of the job it made: `rack_applied` true when it planned the tool changes with the chaining and the places, false when it says it did not
@@ -400,7 +409,7 @@ inline Request job_gcode_request(const std::string& machine, const std::string& 
     std::string body = std::string("{\"kind\":\"gcode\",\"name\":") + json_quote(name) + ",\"gcode\":" + json_quote(program);
     if (skip > 0) body += ",\"skip\":" + std::to_string(skip);
     body += "}";
-    return {"POST", "/api/v1/machines/" + machine + "/jobs", body};
+    return {"POST", "/api/v1/machines/" + path_id(machine) + "/jobs", body};
 }
 
 /// How a job ended, as `GET /jobs/:id` says it: its state (`done`, `cancelled`, `failed`, ...), why, and the holes (the paths of a routing job) it did of the ones it had.
@@ -431,7 +440,7 @@ inline bool parse_job_report(const std::string& body, JobReport& out) {
 
 /// The spindle of the machine and its limits (`GET /machines/:id/spindle`): which one it carries (`original` or `vfd`; empty when none is said), the slowest and
 /// the fastest turns of the one in use, and the top speed the node of the machine is told to keep to (0 when none is known).
-inline Request spindle_request(const std::string& machine) { return {"GET", "/api/v1/machines/" + machine + "/spindle", ""}; }
+inline Request spindle_request(const std::string& machine) { return {"GET", "/api/v1/machines/" + path_id(machine) + "/spindle", ""}; }
 
 struct SpindleView {
     bool known = false;
@@ -467,7 +476,7 @@ inline int spindle_ceiling(int settings_max_rpm, const SpindleView& s) {
 }
 
 /// The machine as the server holds it (`GET /machines/:id`): its configuration file is where the table (the course of the machine) is written.
-inline Request machine_request(const std::string& machine) { return {"GET", "/api/v1/machines/" + machine, ""}; }
+inline Request machine_request(const std::string& machine) { return {"GET", "/api/v1/machines/" + path_id(machine), ""}; }
 
 /// The table of the machine in mm: the course of the machine less the offset of the work, which is what a board has to fit in (the server refuses a hole outside it with
 /// `out_of_table`).

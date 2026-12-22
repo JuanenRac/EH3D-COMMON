@@ -317,6 +317,31 @@ static void the_machines_of_the_plugins() {
     CHECK(fv.work.empty());
 }
 
+static void the_pin_keeps_the_flags_it_does_not_waive() {
+    const std::uint32_t kNotTrusted = 0x08, kNameMismatch = 0x04, kExpired = 0x01, kWeakKey = 0x10000;
+    const std::uint32_t waived = kNotTrusted | kNameMismatch;
+    // the chain above the leaf: the trust flag goes, an expired certificate stays expired
+    CHECK(pin_flags(kNotTrusted, waived, kNotTrusted, false, false) == 0);
+    CHECK(pin_flags(kNotTrusted | kExpired, waived, kNotTrusted, false, true) == kExpired);
+    // the leaf with the pinned key somewhere in the chain: trusted, but expiry and a weak key still refuse it
+    CHECK(pin_flags(kNotTrusted | kNameMismatch, waived, kNotTrusted, true, true) == 0);
+    CHECK(pin_flags(kExpired | kWeakKey | kNameMismatch, waived, kNotTrusted, true, true) == (kExpired | kWeakKey));
+    // the leaf with no pinned key in the chain is never trusted
+    CHECK(pin_flags(0, waived, kNotTrusted, true, false) == kNotTrusted);
+}
+
+static void the_ids_in_a_path_cannot_add_to_it() {
+    CHECK(path_id("job-12_a.b") == "job-12_a.b");
+    CHECK(path_id("../../auth/sessions") == "....authsessions");
+    CHECK(path_id("a/b?c=d#e f%2f") == "abcdef2f");
+    CHECK(path_id("..").empty() && path_id(".").empty() && path_id("").empty());
+    CHECK(path_id(std::string(200, 'a')).size() == 64);
+    CHECK(job_cancel_request("x/../../machines/m1/stop").path == "/api/v1/jobs/x....machinesm1stop/cancel");
+    CHECK(machine_stop_request("m1/../x").path == "/api/v1/machines/m1..x/stop");
+    CHECK(spindle_request("m 1").path == "/api/v1/machines/m1/spindle");
+    CHECK(job_report_request("abc").path == "/api/v1/jobs/abc");
+    CHECK(machine_stop_request("bungard-1").path == "/api/v1/machines/bungard-1/stop");
+}
 int main() {
     the_table();
     the_font_rule();
@@ -329,6 +354,8 @@ int main() {
     the_tries_again();
     the_connection_settings();
     the_machines_of_the_plugins();
+    the_pin_keeps_the_flags_it_does_not_waive();
+    the_ids_in_a_path_cannot_add_to_it();
     std::printf("session: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

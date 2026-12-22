@@ -48,9 +48,9 @@ int verify_pin(void*, mbedtls_x509_crt* crt, int depth, uint32_t* flags) {
         size_t len = 0;
         if (mbedtls_base64_encode(b64, sizeof b64, &len, hash, sizeof hash) == 0 && g_pin.size() == len && g_pin.compare(0, len, reinterpret_cast<const char*>(b64), len) == 0) g_pin_seen = true;
     }
-    // the chain is judged at the leaf (depth 0, the last one called): trusted only if a certificate of it carried the pinned key
-    if (depth == 0) *flags = g_pin_seen ? 0 : MBEDTLS_X509_BADCERT_NOT_TRUSTED;
-    else *flags = 0;
+    // the pin takes the place of the trust in an authority and of the name; what else mbedTLS found (expired, weak signature or key, wrong use of the key) still refuses the chain,
+    // and the leaf (depth 0, the last one called) is trusted only if a certificate of the chain carried the pinned key
+    *flags = hmi::pin_flags(*flags, MBEDTLS_X509_BADCERT_NOT_TRUSTED | MBEDTLS_X509_BADCERT_CN_MISMATCH, MBEDTLS_X509_BADCERT_NOT_TRUSTED, depth == 0, g_pin_seen);
     return 0;
 }
 

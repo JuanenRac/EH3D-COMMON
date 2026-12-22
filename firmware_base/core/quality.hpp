@@ -29,13 +29,13 @@ constexpr int kLightLevels[4] = {0, 30, 60, 80};
 
 /// The ring on in the white of the camera at a level (0: off).
 inline Request light_request(const std::string& machine, int level) {
-    const std::string base = "/api/v1/machines/" + machine + "/head/light";
+    const std::string base = "/api/v1/machines/" + path_id(machine) + "/head/light";
     if (level <= 0) return {"POST", base + "?on=0", ""};
     return {"POST", base + "?on=1&level=" + std::to_string(level > 100 ? 100 : level) + "&tone=white&sectors=all", ""};
 }
 
 /// The ring as it is now.
-inline Request light_status_request(const std::string& machine) { return {"GET", "/api/v1/machines/" + machine + "/head/light", ""}; }
+inline Request light_status_request(const std::string& machine) { return {"GET", "/api/v1/machines/" + path_id(machine) + "/head/light", ""}; }
 
 /// The check: the ring is lit at `light` (0: left as it is), the picture is taken, and the ring shows how it went. `hole_mm` is the width of the hole of the job that is in the
 /// centre of the picture (0: none, only the picture and the channels are judged).
@@ -45,20 +45,20 @@ inline Request inspect_request(const std::string& machine, int light, double hol
     std::string body = std::string("{\"holes\":") + hole;
     if (light > 0) body += ",\"light\":" + std::to_string(light > 100 ? 100 : light) + ",\"restore_light\":true";
     body += "}";
-    return {"POST", "/api/v1/machines/" + machine + "/head/inspect", body};
+    return {"POST", "/api/v1/machines/" + path_id(machine) + "/head/inspect", body};
 }
 
 /// The last check of the machine (the screen asks for it when it opens, so it shows what the desktop program last found too).
-inline Request inspect_last_request(const std::string& machine) { return {"GET", "/api/v1/machines/" + machine + "/head/inspect", ""}; }
+inline Request inspect_last_request(const std::string& machine) { return {"GET", "/api/v1/machines/" + path_id(machine) + "/head/inspect", ""}; }
 
 /// Makes the profile one of the presets: `standard`, `fine_pitch` or `prototype`; the scale of the picture is kept.
 inline Request preset_request(const std::string& machine, int index) {
     static const char* const names[3] = {"standard", "fine_pitch", "prototype"};
-    return {"PUT", "/api/v1/machines/" + machine + "/head/inspect/profile", std::string("{\"preset\":\"") + names[index < 0 ? 0 : index > 2 ? 2 : index] + "\"}"};
+    return {"PUT", "/api/v1/machines/" + path_id(machine) + "/head/inspect/profile", std::string("{\"preset\":\"") + names[index < 0 ? 0 : index > 2 ? 2 : index] + "\"}"};
 }
 
 /// Sets the scale of the picture from the hole that was just measured in the centre.
-inline Request calibrate_request(const std::string& machine) { return {"POST", "/api/v1/machines/" + machine + "/head/inspect/calibrate", "{}"}; }
+inline Request calibrate_request(const std::string& machine) { return {"POST", "/api/v1/machines/" + path_id(machine) + "/head/inspect/calibrate", "{}"}; }
 
 // ---- the answers ---------------------------------------------------------------------------------------------------------------------------
 

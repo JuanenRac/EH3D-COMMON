@@ -84,6 +84,7 @@ struct Settings {
     bool jog_block_running = true;          // SAFETY: no move by hand while a job runs or waits
     bool jog_limits = true;                 // SAFETY: the head stays inside the table and above the board (a move that would pass the end goes to the end)
     bool jog_safe_z = true;                 // SAFETY: Z goes up to the clearance before the head crosses the board
+    bool jog_send = false;                  // SAFETY: off, the moves of the panel are worked out and refused ("not sent"); on, each one goes to EH3D-SERVER as a jog of the machine (a step, never a held arrow)
     std::string rack_places = "1-14";       // the places of the bar of the tool changer that the machine defines
     bool rack_check = true;                 // SAFETY: a job on a machine with the tool changer does not start while a tool has no place, a place is not defined or two tools share one
     bool rack_chain = true;                 // the request of the job carries the places of the tools and the chaining of the drilling and the routing (the server may turn it down)
@@ -423,6 +424,8 @@ inline Settings parse_settings(const std::string& text, std::vector<Problem>& pr
             if (flag()) s.jog_limits = b;
         } else if (key == "jog_safe_z") {
             if (flag()) s.jog_safe_z = b;
+        } else if (key == "jog_send") {
+            if (flag()) s.jog_send = b;
         } else if (key == "rack_places") {
             std::vector<int> places;
             if (parse_places(val, places) && !places.empty()) s.rack_places = val; else bad("places from 1 to 14, like 1-14 or 1,2,5-8", CfgReason::Range);
