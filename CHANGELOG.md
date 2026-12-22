@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The order of the declared unit and the supposed one of a drill file is written down and tested:** what the file declares is looked at first, and only what it leaves out is supposed and told (`docs/FORMAT_ERRORS.md`); a test covers a file with its whole format, one with a unit and no digits and one with nothing. The guide of the use from another repository also says that this repository replaces `EH3D-CAM-COMMON`. A Gerber file with no unit is still refused (`EH3D-FORMATS-016`).
+
 ### Fixed
 
 - **The table of errors of the client library has the newest refusals of the server:** backups, two-step sign-in, confirmation, locked movement, wrong password and the rest of the current catalog, with their texts in the eight languages; two texts that changed in the Studio are updated.
