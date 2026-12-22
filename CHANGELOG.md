@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.5.0] - Project lists, encrypted branches, GPU canvas and hardened firmware base
+
 ### Changed
 
 - **The firmware base takes the stop and the moves by hand of the two screens:** `core/gate.hpp` (a stop of the screen or the voice latches the gate until it is acknowledged; a job of another program on the machine blocks the move by hand), the new text of the panel that moves the machine by hand (`ui_text.hpp`, `locales.hpp`) and the count of the keys in `tests/test_locales.cpp` are taken from the two screens, and the validation takes both at their current commits.
