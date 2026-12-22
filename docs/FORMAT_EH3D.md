@@ -120,6 +120,19 @@ All of the following are optional. When a record is there, it is checked; when i
 
 `title` and `description` (a text in each language: the key is the language code, and a text that is not empty needs `en`), `authors` (name, contact), `license` (an SPDX identifier), `tags`, `revision`, `customer`, `standards`, `materials` and `links`. Language codes are the eight of the project and **no others**: `en`, `es`, `de`, `fr`, `it`, `ja`, `zh`, `pt-PT`.
 
+### Thumbnail: `common/thumbnail/thumbnail.png`
+
+A project may carry one small picture, so that a list of projects (the launcher of the suite) can show it without opening any branch. Any program may write it when it saves, as one file of the `common` branch; it takes part in the integrity and in the signature like any other file. The format version stays **1.0.0**: the thumbnail is one more optional file of `common`, a file with none reads and writes exactly as before, and a program that does not know it keeps the file byte for byte (it only does not check it).
+
+The file is data from outside and is judged by `eh3d_project::thumbnail::validate_png` before anything draws it, without decoding a pixel:
+
+* a PNG file, at most **256 KiB** and **512 x 512 pixels** by default. Both limits are settings of the program (`ThumbnailLimits`, to be read from its configuration file) and neither can go over the fixed ceilings of **1 MiB** and **1024 pixels** on a side;
+* only the chunks that are needed to draw it: `IHDR`, `PLTE`, `tRNS`, `IDAT`, `IEND`, `sRGB`, `gAMA`, `cHRM` and `pHYs`, each well formed, in the order of the PNG rules and with a right CRC. Text (`tEXt`, `zTXt`, `iTXt`), `eXIf`, `iCCP`, animation chunks and every unknown or private chunk are refused, so no metadata and no hidden data travel in it. Interlaced pictures are refused;
+* the picture data must start with a plain zlib header and be able to hold the size the header declares (a stream of a few bytes that claims a huge picture is refused). The decoded size is fixed by the sides alone (`ThumbnailInfo::raw_len`); a program that decodes the picture gives that number as the limit of its decompression;
+* nothing else lives in `common/thumbnail/`.
+
+A file that fails is `EH3D-PKG-015` in `Project::diagnose` (entry `common/thumbnail/thumbnail.png`) and `read_thumbnail` refuses it with the same code; a file over the limit in bytes is never read. A program writes it with `BranchUpdate::with_entry(THUMBNAIL_FILE, ..)` (or `WorkingCopy::put`) after `check_for_writing`, which makes the same judgement as the reader, so what a program writes is what every reader accepts. The picture is a preview and not a source of truth: it is never used to rebuild anything.
+
 ### Documentation: `docs/<branch>/`
 
 The documentation of a program is a branch of its own, so it takes part in the integrity and in the signature. `docs/<branch>/index.json` lists the documents: `path`, `kind` (`markdown`, `pdf`, `image`, `text`, `report`, which must agree with the extension), `title` in each language, `lang` and `translation_of` (the document this one translates, in another language). Every path must be a safe name of a file that is there and be listed once. `docs/project` documents the project as a whole (assembly and use guides, test reports, a readable history of changes); each program adds documents about its own branch to `docs/<program>`.

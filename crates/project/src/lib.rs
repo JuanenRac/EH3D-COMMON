@@ -17,6 +17,8 @@
 //!   and the version they were taken at, the content hash of a branch;
 //! * [`meta`]: the optional metadata, the index of documents (in the eight languages of the
 //!   project) and the report of a conversion;
+//! * [`thumbnail`]: the optional small PNG of a project (`common/thumbnail/thumbnail.png`), judged by its structure and
+//!   its limits before anything draws it;
 //! * [`security`]: the traits of signing and checking and the status of a signature;
 //! * [`ed25519`]: the signature algorithm of the suite and its key files, which live outside
 //!   every project;
@@ -61,6 +63,7 @@ pub mod security;
 pub mod spec;
 pub mod suitetext;
 pub mod suiteview;
+pub mod thumbnail;
 
 pub use attachments::{
     AttachError, AttachRequest, Attacher, Attachment, AttachmentIndex, AttachmentLimits,

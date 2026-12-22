@@ -44,6 +44,7 @@ use crate::spec::{
     BRANCH_FILE, COMMON_BRANCH, CONTAINER_VERSION, DOCS_ROOT, FORMAT_VERSION, MANUFACTURING_BRANCH,
     RECORD_SCHEMA,
 };
+use crate::thumbnail::{self, ThumbnailLimits, THUMBNAIL_FILE};
 
 /// Everything here fails with the error of the container: a refusal with a stable code, or a
 /// failure of the file system.
@@ -914,6 +915,30 @@ impl Project {
                 .and_then(|m| m.validate());
             if let Err(why) = outcome {
                 add(PkgCode::BranchRecord, why, Some(id), Some(name));
+            }
+        }
+        if id == COMMON_BRANCH {
+            let limits = ThumbnailLimits::default();
+            let mut why = thumbnail::check_listed(&branch.files, &limits);
+            if why.is_none() && branch.files.contains_key(THUMBNAIL_FILE) {
+                let name = entry_name(id, THUMBNAIL_FILE);
+                why = match self
+                    .container
+                    .read_limited(&name, limits.effective().max_bytes)
+                {
+                    Ok(bytes) => thumbnail::validate_png(&bytes, &limits)
+                        .err()
+                        .map(|e| e.to_string()),
+                    Err(e) => Some(e.to_string()),
+                };
+            }
+            if let Some(why) = why {
+                add(
+                    PkgCode::BranchRecord,
+                    why,
+                    Some(id),
+                    Some(entry_name(id, THUMBNAIL_FILE)),
+                );
             }
         }
         if id.starts_with("docs/") && branch.files.contains_key(DOC_INDEX_FILE) {
