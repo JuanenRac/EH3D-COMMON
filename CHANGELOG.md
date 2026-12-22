@@ -10,7 +10,7 @@ All notable changes to this project are documented here.
 
 - **A settings file with the token is never open to others, not even for a moment (tested; the rights are checked on Unix only):** the new `eh3d_serverclient::write_private` creates the file with 0600 and closes an old one before writing, and the move of the token into the keychain writes with it. A test now requires GRBL, Marlin, Klipper and the simulator to have the urgent channel for stops. A program that saves its own settings and then calls `restrict_file` should use it instead; none has been changed here.
 
-- **The check of the tables of refusals follows the server (checks of the repository):** the validation takes the catalog of the server at its current commit.
+- **The check of the tables of refusals follows the server (checks of the repository):** the validation takes the catalog of the server and the texts of Studio at their current commits.
 
 ## [0.5.0] - Project lists, encrypted branches, GPU canvas and hardened firmware base
 
