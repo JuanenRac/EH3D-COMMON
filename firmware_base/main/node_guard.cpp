@@ -24,7 +24,7 @@ extern "C" {
 #include "freertos/task.h"
 }
 #include "core/board_mark.hpp"
-#include "core/board_s3.hpp"
+#include "core/board.hpp"
 #include "esp_partition.h"
 #if __has_include("esp_core_dump.h") && defined(CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH)
 #include "esp_core_dump.h"

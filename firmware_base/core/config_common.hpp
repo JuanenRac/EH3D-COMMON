@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-#include "board_s3.hpp"
+#include "board.hpp"
 #include "json.hpp"
 
 namespace eh3d::config {

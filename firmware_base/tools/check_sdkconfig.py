@@ -65,16 +65,31 @@ def differences(asked: dict[str, str], made: dict[str, str]) -> list[str]:
 
 
 def profile_of(sdkconfig: Path) -> str:
-    """`s3-eth` -> `s3-eth`; `s3-wifi` -> `s3-wifi`; anything else -> ''."""
-    match = re.search(r"(s3-eth|s3-wifi)$", sdkconfig.parent.name)
+    """`s3-eth` -> `s3-eth`; `s3-wifi` -> `s3-wifi`; `p4-eth` -> `p4-eth`; anything else -> ''."""
+    match = re.search(r"(s3-eth|s3-wifi|p4-eth)$", sdkconfig.parent.name)
     return match.group(1) if match else ""
 
 
+def chip_of(board: str) -> str:
+    """The chip of a board comes from its name: `s3-*` is the ESP32-S3, `p4-*` the ESP32-P4 (the same rule as tools/build_node.sh and the firmware workflow)."""
+    return {"s3": "esp32s3", "p4": "esp32p4"}.get(board[:2], "")
+
+
+def defaults_files(board: str) -> list[Path]:
+    """The files of defaults of a board, in the order the build reads them: the common ones, those of its chip, those of the board."""
+    files = [ROOT / "sdkconfig.defaults"]
+    chip = chip_of(board)
+    if chip:
+        files.append(ROOT / f"sdkconfig.defaults.{chip}")
+    if board:
+        files.append(ROOT / f"sdkconfig.board.{board}")
+    return [path for path in files if path.exists()]
+
+
 def check(sdkconfig: Path) -> list[str]:
-    asked = wanted(ROOT / "sdkconfig.defaults")
-    board = profile_of(sdkconfig)
-    if board and (ROOT / f"sdkconfig.board.{board}").exists():
-        asked.update(wanted(ROOT / f"sdkconfig.board.{board}"))
+    asked: dict[str, str] = {}
+    for path in defaults_files(profile_of(sdkconfig)):
+        asked.update(wanted(path))
     return differences(asked, generated(sdkconfig))
 
 
@@ -86,6 +101,8 @@ def self_test() -> int:
     assert differences({"CONFIG_X": "n"}, {}) == []   # an unset symbol that the build never heard of is the same thing
     assert profile_of(Path("x/.compile/s3-eth/sdkconfig")) == "s3-eth"
     assert profile_of(Path("x/build/foo/sdkconfig")) == ""
+    assert profile_of(Path("x/build/p4-eth/sdkconfig")) == "p4-eth"
+    assert chip_of("s3-wifi") == "esp32s3" and chip_of("p4-eth") == "esp32p4" and chip_of("") == ""
     print("check_sdkconfig self-test passed")
     return 0
 

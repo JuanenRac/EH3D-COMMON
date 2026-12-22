@@ -3,7 +3,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-// @PROJECT@ - the node's network: the Ethernet port of the s3-eth board, the Wi-Fi station and the Wi-Fi access point.
+// @PROJECT@ - the node's network: the Ethernet port of the s3-eth and p4-eth boards, the Wi-Fi station and the Wi-Fi access point (the ESP32-P4 has no radio: only the cable).
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //
 // Nothing here has run on a board. The station joins the network of the settings and joins it again 3 seconds after any loss; the access point (the setup
@@ -23,12 +23,23 @@ extern "C" {
 #include "esp_netif.h"
 #include "esp_random.h"
 #include "esp_timer.h"
-#include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#include "soc/soc_caps.h"
+#if SOC_WIFI_SUPPORTED
+#include "esp_wifi.h"
+#endif
 }
-#if defined(EH3D_BOARD_S3_ETH)
+// What the board has: a cable (the W5500 of the s3-eth board or the internal MAC of the p4-eth board) and a radio (every chip but the ESP32-P4). The code of a part the chip does not have
+// is not built, so the image of the P4 never names the radio driver.
+#if defined(EH3D_BOARD_S3_ETH) || defined(EH3D_BOARD_P4_ETH)
+#define EH3D_NET_CABLE 1
+#endif
+#if SOC_WIFI_SUPPORTED
+#define EH3D_NET_WIFI 1
+#endif
+#if defined(EH3D_NET_CABLE)
 #include "board_ethernet.hpp"
 #endif
 #include "core/backoff.hpp"
@@ -43,19 +54,19 @@ Status g_status;
 netplan::Plan g_plan;
 config::Settings g_settings;
 esp_netif_t* g_ip_netif = nullptr;   // the interface that holds the node's address
-#if defined(EH3D_BOARD_S3_ETH)
+#if defined(EH3D_NET_CABLE)
 esp_eth_handle_t g_eth = nullptr;
 #endif
-esp_timer_handle_t g_reconnect_timer = nullptr;
-bool g_wifi_running = false;   // the driver was started by start()
+[[maybe_unused]] esp_timer_handle_t g_reconnect_timer = nullptr;   // the Wi-Fi code uses it; a chip with no radio does not
+[[maybe_unused]] bool g_wifi_running = false;   // the driver was started by start()
 std::mutex g_scan_lock;
 std::atomic<bool> g_scan_switched_mode{false};   // true while scan() has changed the mode of the radio only to be able to search
 
 // Which saved network the station is on now (0: the one above, 1..: settings.sta.backup[index-1]) and how many times in a row
 // it has failed to connect since the last success or switch. After enough failures, and only when another saved network
 // exists, the next one in the list is tried - the same backup networks a phone or laptop would remember, tried in order.
-int g_sta_index = 0;
-int g_sta_attempts = 0;
+[[maybe_unused]] int g_sta_index = 0;
+[[maybe_unused]] int g_sta_attempts = 0;
 retry::Backoff g_wifi_backoff(1000, 30000);   // the wait between tries of the same network grows from 1 s to 30 s (with a little scatter)
 // While the rescue access point is the only way into the node and someone is on it, the station stays quiet: every try at a Wi-Fi network that is not
 // there scans all channels, the access point shares the radio, and the person's phone loses the network in the middle of whatever it was doing (found
@@ -68,7 +79,7 @@ constexpr std::int64_t kStationPauseUs = 10 * 1000 * 1000;
 constexpr std::int64_t kStationMaxPauseUs = 10LL * 60 * 1000 * 1000;
 std::atomic<std::int64_t> g_pause_since_us{0};
 
-bool station_should_wait() {
+[[maybe_unused]] bool station_should_wait() {
   if (!(g_rescue_open && g_ap_clients > 0)) { g_pause_since_us = 0; return false; }
   const std::int64_t now = esp_timer_get_time();
   if (g_pause_since_us == 0) g_pause_since_us = now;
@@ -76,12 +87,14 @@ bool station_should_wait() {
 }
 constexpr int kStaAttemptsBeforeSwitch = 4;
 
-config::Network station_network(const config::Settings& s, int index) {
+[[maybe_unused]] config::Network station_network(const config::Settings& s, int index) {
   if (index <= 0 || static_cast<std::size_t>(index) > s.sta.backup.size()) return {s.sta.ssid, s.sta.password};
   return s.sta.backup[static_cast<std::size_t>(index) - 1];
 }
-int station_network_count(const config::Settings& s) { return 1 + static_cast<int>(s.sta.backup.size()); }
+[[maybe_unused]] int station_network_count(const config::Settings& s) { return 1 + static_cast<int>(s.sta.backup.size()); }
+#if defined(EH3D_NET_WIFI)
 void apply_station_network(int index);   // defined below, after the Wi-Fi config helpers it uses
+#endif
 
 std::string text_of(const esp_ip4_addr_t& address) {
   char text[16];
@@ -126,7 +139,7 @@ void on_ip_lost(void*, esp_event_base_t, int32_t, void*) {
   g_status.ip.clear();
 }
 
-#if defined(EH3D_BOARD_S3_ETH)
+#if defined(EH3D_NET_CABLE)
 void on_eth_event(void*, esp_event_base_t, int32_t event_id, void*) {
   switch (event_id) {
     case ETHERNET_EVENT_CONNECTED: {
@@ -181,6 +194,7 @@ void apply_ip(esp_netif_t* netif, const config::Settings& s, const std::string& 
   }
 }
 
+#if defined(EH3D_NET_WIFI)
 void reconnect_station(void*) {
   if (station_should_wait()) { esp_timer_start_once(g_reconnect_timer, kStationPauseUs); return; }
   esp_wifi_connect();
@@ -379,13 +393,19 @@ void rescue_task(void*) {
   if (!reachable) open_rescue_access_point();
   vTaskDelete(nullptr);
 }
+#endif  // EH3D_NET_WIFI
 }  // namespace
 
 void arm_rescue(const netplan::Plan& rescue_plan, int after_seconds) {
+#if defined(EH3D_NET_WIFI)
   if (!rescue_plan.ap.enabled || after_seconds <= 0) return;
   g_rescue = rescue_plan;
   g_rescue_after_s = after_seconds;
   xTaskCreate(rescue_task, "net-rescue", 6144, nullptr, 2, nullptr);
+#else
+  (void)rescue_plan;   // a chip with no radio has no access point to open: the way in is the cable
+  (void)after_seconds;
+#endif
 }
 
 bool start(const config::Settings& s, const netplan::Plan& plan) {
@@ -406,22 +426,26 @@ bool start(const config::Settings& s, const netplan::Plan& plan) {
   // node aborting and restarting in a loop.
   const auto step = [](esp_err_t result, const char* what) { if (result != ESP_OK) ESP_LOGE(kTag, "%s failed: %s", what, esp_err_to_name(result)); return result == ESP_OK; };
   if (!step(esp_netif_init(), "the network stack")) return false;
+#if defined(EH3D_NET_WIFI)
   if (!step(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &on_wifi_event, nullptr), "the Wi-Fi events")) return false;
+#endif
   if (!step(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &on_ip_event, nullptr), "the address events")) return false;
   if (!step(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, &on_ip_lost, nullptr), "the address-lost events")) return false;
-#if defined(EH3D_BOARD_S3_ETH)
+#if defined(EH3D_NET_CABLE)
   if (!step(esp_event_handler_register(ETH_EVENT, ESP_EVENT_ANY_ID, &on_eth_event, nullptr), "the cable events")) return false;
   if (!step(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, &on_ip_event, nullptr), "the cable address events")) return false;
   if (!step(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_LOST_IP, &on_ip_lost, nullptr), "the cable address-lost events")) return false;
 #endif
 
+#if defined(EH3D_NET_WIFI)
   if (plan.station) {
     esp_timer_create_args_t timer{};
     timer.callback = &reconnect_station;
     timer.name = "wifi-reconnect";
     esp_timer_create(&timer, &g_reconnect_timer);
   }
-#if defined(EH3D_BOARD_S3_ETH)
+#endif
+#if defined(EH3D_NET_CABLE)
   if (plan.wired) {
     g_eth = ethernet_driver_create();
     if (g_eth == nullptr) {
@@ -440,6 +464,7 @@ bool start(const config::Settings& s, const netplan::Plan& plan) {
     }
   }
 #endif
+#if defined(EH3D_NET_WIFI)
   const bool wifi = plan.ap.enabled || plan.station;
   if (plan.ap.enabled) esp_netif_create_default_wifi_ap();
   if (plan.station) {
@@ -448,17 +473,23 @@ bool start(const config::Settings& s, const netplan::Plan& plan) {
     g_ip_netif = sta_netif;
   }
   if (wifi && !wifi_setup(s, plan)) return false;
-#if defined(EH3D_BOARD_S3_ETH)
+#else
+  const bool wifi = false;   // no radio: whatever the plan asks for in Wi-Fi is not there (the settings of a P4 node refuse it)
+#endif
+#if defined(EH3D_NET_CABLE)
   if (g_eth != nullptr && !step(esp_eth_start(g_eth), "starting the cable")) { g_status.ethernet_ok = false; if (!wifi) return false; }
 #endif
+#if defined(EH3D_NET_WIFI)
   if (wifi) {
     if (!step(esp_wifi_start(), "starting Wi-Fi")) return false;
     wifi_tune(plan);
     g_wifi_running = true;
   }
+#endif
   return true;
 }
 
+#if defined(EH3D_NET_WIFI)
 namespace {
 const char* security_text(wifi_auth_mode_t mode) {
   switch (mode) {
@@ -511,6 +542,13 @@ bool scan(std::vector<ScanEntry>& out, std::string& error) {
   if (previous == WIFI_MODE_AP) { esp_wifi_set_mode(WIFI_MODE_AP); g_scan_switched_mode = false; }
   return ok;
 }
+#else
+bool scan(std::vector<ScanEntry>& out, std::string& error) {
+  out.clear();
+  error = "wifi_unavailable";   // this chip has no radio
+  return false;
+}
+#endif  // EH3D_NET_WIFI
 
 bool has_ip() {
   std::lock_guard<std::mutex> guard(g_lock);
@@ -524,11 +562,13 @@ bool reachable() {
 }
 
 void disconnect_before_restart() {
+#if defined(EH3D_NET_WIFI)
   wifi_mode_t mode;
   if (esp_wifi_get_mode(&mode) != ESP_OK) return;   // Wi-Fi was never started
   if (mode != WIFI_MODE_STA && mode != WIFI_MODE_APSTA) return;
   esp_wifi_disconnect();
   vTaskDelay(pdMS_TO_TICKS(100));   // give the deauthentication frame a moment to actually go out before the radio powers down
+#endif
 }
 
 Status status() {
@@ -537,6 +577,7 @@ Status status() {
     std::lock_guard<std::mutex> guard(g_lock);
     copy = g_status;
   }
+#if defined(EH3D_NET_WIFI)
   if (copy.ap_active) {
     wifi_sta_list_t list{};
     if (esp_wifi_ap_get_sta_list(&list) == ESP_OK) copy.ap_clients = list.num;
@@ -545,6 +586,7 @@ Status status() {
     wifi_ap_record_t record{};
     if (esp_wifi_sta_get_ap_info(&record) == ESP_OK) copy.sta_rssi = record.rssi;
   }
+#endif
   return copy;
 }
 

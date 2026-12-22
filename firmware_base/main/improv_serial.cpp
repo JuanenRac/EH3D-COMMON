@@ -22,6 +22,7 @@ extern "C" {
 #include "freertos/task.h"
 }
 #include "api_shared.hpp"
+#include "core/board.hpp"
 #include "core/improv.hpp"
 #include "core/json.hpp"
 #include "network.hpp"
@@ -76,7 +77,7 @@ void answer(const improv::Rpc& rpc) {
     case improv::Command::kGetCurrentState: send(improv::state_packet(current_state())); break;
     case improv::Command::kGetDeviceInfo: {
       const std::unique_ptr<config::Settings> s(new (std::nothrow) config::Settings(store::settings()));   // on the heap: the set-up task has a small stack
-      send(improv::result_packet(improv::Command::kGetDeviceInfo, {"@PROJECT@", api::version_text(), "ESP32-S3", s ? s->node_name : std::string()}));
+      send(improv::result_packet(improv::Command::kGetDeviceInfo, {"@PROJECT@", api::version_text(), std::string(board::kChip) == "esp32p4" ? "ESP32-P4" : "ESP32-S3", s ? s->node_name : std::string()}));
       break;
     }
     case improv::Command::kGetWifiNetworks: send(improv::result_packet(improv::Command::kGetWifiNetworks, {})); break;   // an empty answer ends the list: scanning is the panel's

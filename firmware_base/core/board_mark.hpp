@@ -19,7 +19,9 @@
 #include <cstring>
 #include <string>
 
-#if defined(EH3D_BOARD_S3_ETH)
+#if defined(EH3D_BOARD_P4_ETH)
+#define EH3D_BOARD_MARK_TEXT "EH3D-BOARD-MARK:p4-eth"
+#elif defined(EH3D_BOARD_S3_ETH)
 #define EH3D_BOARD_MARK_TEXT "EH3D-BOARD-MARK:s3-eth"
 #else
 #define EH3D_BOARD_MARK_TEXT "EH3D-BOARD-MARK:s3-wifi"

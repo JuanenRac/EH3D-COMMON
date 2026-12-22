@@ -77,6 +77,19 @@ HMI_CANDIDATES = [
 ] + [f"locales/{n}.tsv" for n in "names".split()]
 CANDIDATES_OF = {"EH3D-NODE-BUNGARD-HMI": HMI_CANDIDATES, "EH3D-NODE-HMI-GUI": HMI_CANDIDATES}
 
+# The ESP32-P4 layer (the chip is named by the board, a chip with no radio, the internal Ethernet MAC, the pin of the erase button). These files are shared, but only with the
+# projects that have taken it: a project takes it by having its own core/board.hpp (the pin table of its chip, `kChip`, `kHasWifi`, `pin_warning`) next to the base, which the
+# shared sources include. A project that has not (its sources still include core/board_s3.hpp) keeps the copy it has until it does; add it to the list of the file here when it does.
+# `import` gives these files only these targets (and takes the others away), so `check` and `sync` never ask a project that does not carry the layer for it.
+P4_CANDIDATES = [
+    "main/network.cpp", "main/entropy.cpp", "main/improv_serial.cpp", "main/api_shared.cpp", "main/node_guard.cpp", "main/board_ethernet_p4.cpp",
+    "core/board_mark.hpp", "core/board_p4_pins.hpp", "core/config_common.hpp", "core/node_settings.hpp", "core/factory_button.hpp",
+    "tools/check_sdkconfig.py", "tests/test_factory_button.cpp",
+]
+P4_PROJECTS = ["EH3D-NODE-BUNGARD"]
+RESTRICTED = {rel: P4_PROJECTS for rel in P4_CANDIDATES}
+CANDIDATES.extend(rel for rel in P4_CANDIDATES if rel not in CANDIDATES)
+
 
 def to_base(text: str, names: tuple[str, ...]) -> str:
     # the longest forms first, so that a short one never eats part of a long one
@@ -127,13 +140,18 @@ def command_import(project: str, only: list[str] | None = None) -> int:
     for rel in group:
         if only and rel not in only:
             continue
+        if rel in RESTRICTED and project not in RESTRICTED[rel]:
+            continue   # a project that has not taken the layer of the ESP32-P4 does not give its copy to the base
         source = read(ROOT / project / rel)
         if source is None:
             continue
         write_text(BASE_DIR / rel, to_base(source, names))
         entry = manifest["files"].setdefault(rel, {"targets": {}})
-        for target_project in sharing:
-            entry["targets"][target_project] = rel
+        if rel in RESTRICTED:
+            entry["targets"] = {target_project: rel for target_project in RESTRICTED[rel]}
+        else:
+            for target_project in sharing:
+                entry["targets"][target_project] = rel
         taken += 1
     BASE_DIR.mkdir(parents=True, exist_ok=True)
     MANIFEST.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")

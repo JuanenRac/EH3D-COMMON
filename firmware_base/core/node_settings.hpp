@@ -16,7 +16,7 @@
 #include <string_view>
 #include <vector>
 
-#include "board_s3.hpp"
+#include "board.hpp"
 #include "config_common.hpp"
 #include "admin_sources.hpp"
 #include "json.hpp"

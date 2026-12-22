@@ -24,7 +24,7 @@ extern "C" {
 #include "esp_timer.h"
 }
 #include "clock_sync.hpp"
-#include "core/board_s3.hpp"
+#include "core/board.hpp"
 #include "core/json.hpp"
 #include "network.hpp"
 #include "psram_mem.hpp"
@@ -41,7 +41,7 @@ std::string version_text() { return esp_app_get_description()->version; }
 void write_hardware(json::Writer& w) {
   esp_chip_info_t chip{};
   esp_chip_info(&chip);
-  const char* model = chip.model == CHIP_ESP32S3 ? "esp32-s3" : chip.model == CHIP_ESP32 ? "esp32" : chip.model == CHIP_ESP32C3 ? "esp32-c3" : "?";
+  const char* model = chip.model == CHIP_ESP32S3 ? "esp32-s3" : chip.model == CHIP_ESP32P4 ? "esp32-p4" : chip.model == CHIP_ESP32 ? "esp32" : chip.model == CHIP_ESP32C3 ? "esp32-c3" : "?";
   std::uint32_t flash_bytes = 0;
   esp_flash_get_size(nullptr, &flash_bytes);
   esp_bootloader_desc_t bootloader{};
