@@ -111,7 +111,7 @@ jobs:
         run: |
           # every project is taken at a full commit id (never at the head of a branch); to follow a project, change its id here
           for pair in \
-            EH3D-SERVER=4df316514e7aa2d9402f4c23975977924ae453df \
+            EH3D-SERVER=9443ecc5a78096c6b50630f17ac013e8da9943e0 \
             EH3D-STUDIO=1cb66889b7a86dc9706a9fef0338ff1094cb5332 \
             EH3D-ANDROID-CONTROL=e7154230822f24241a3c7ea43377c82b3123443e; do
             project="${pair%%=*}"
