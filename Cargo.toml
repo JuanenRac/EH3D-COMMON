@@ -76,3 +76,8 @@ debug = "line-tables-only"
 
 [lints]
 workspace = true
+
+# the release build with the checks of overflow on: `cargo test --profile release-checked` (an integer that overflows is a panic, not a wrap)
+[profile.release-checked]
+inherits = "release"
+overflow-checks = true
