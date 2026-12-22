@@ -86,7 +86,7 @@ fn the_table_is_the_catalog_of_the_server() {
 }
 
 /// The codes the server added for the laser, the pick-and-place, the printers, the farm, the slicer and the Gerber reader, with their status.
-const NEW_CODES: [(&str, u16); 36] = [
+const NEW_CODES: [(&str, u16); 42] = [
     ("air_assist_off", 409),
     ("bad_axis", 422),
     ("bad_feed", 422),
@@ -123,6 +123,12 @@ const NEW_CODES: [(&str, u16); 36] = [
     ("test_fire_refused", 422),
     ("thermal_runaway", 409),
     ("unit_unknown", 422),
+    ("machine_limit_looser", 422),
+    ("project_folder_off", 409),
+    ("project_folder_unreadable", 500),
+    ("update_pending", 409),
+    ("voice_failed", 502),
+    ("voice_off", 409),
 ];
 
 #[test]

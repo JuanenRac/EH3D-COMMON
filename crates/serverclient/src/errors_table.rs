@@ -1419,6 +1419,20 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
         ],
     },
     ErrorEntry {
+        code: "machine_limit_looser",
+        status: 422,
+        texts: [
+            "The server only lets a limit of a machine be made stricter from a client. To loosen it, stop the server and edit the file of the machines on the computer of the server.",
+            "El servidor solo deja que un cliente haga más estricto un límite de máquina. Para aflojarlo, detenga el servidor y edite el fichero de máquinas en el equipo del servidor.",
+            "Il server permette a un client solo di rendere più restrittivo un limite di macchina. Per allentarlo, ferma il server e modifica il file delle macchine sul computer del server.",
+            "Der Server lässt eine Maschinengrenze von einem Programm aus nur strenger setzen. Zum Lockern den Server anhalten und die Maschinendatei auf dem Serverrechner bearbeiten.",
+            "Le serveur ne laisse un client que durcir une limite de machine. Pour l'assouplir, arrêtez le serveur et modifiez le fichier des machines sur l'ordinateur du serveur.",
+            "O servidor só deixa um cliente tornar mais restritivo um limite de máquina. Para o aliviar, pare o servidor e edite o ficheiro das máquinas no computador do servidor.",
+            "服务器只允许客户端把机器限制调得更严格。如需放宽，请停止服务器并在服务器电脑上编辑机器文件。",
+            "サーバーはクライアントから機械の上限を厳しくする変更だけを受け付けます。緩めるにはサーバーを停止し、サーバーのコンピューターで機械ファイルを編集してください。",
+        ],
+    },
+    ErrorEntry {
         code: "machines_busy",
         status: 409,
         texts: [
@@ -1976,6 +1990,34 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
             "O programa pede uma temperatura ou um avanço acima de um limite da máquina, por isso é recusado por inteiro.",
             "程序要求的温度或进给速度超过机器的某项上限，因此整个程序被拒绝。",
             "プログラムが機械の上限を超える温度または送り速度を要求しているため、全体を拒否しました。",
+        ],
+    },
+    ErrorEntry {
+        code: "project_folder_off",
+        status: 409,
+        texts: [
+            "The server lists no project files: its folder is not set (project_folder in server.cfg).",
+            "El servidor no lista ficheros de proyecto: no tiene carpeta fijada (project_folder en server.cfg).",
+            "Il server non elenca file di progetto: la sua cartella non è impostata (project_folder in server.cfg).",
+            "Der Server listet keine Projektdateien auf: sein Ordner ist nicht gesetzt (project_folder in server.cfg).",
+            "Le serveur ne liste aucun fichier de projet : son dossier n'est pas défini (project_folder dans server.cfg).",
+            "O servidor não lista ficheiros de projeto: não tem pasta definida (project_folder em server.cfg).",
+            "服务器不列出项目文件：未设置其文件夹（server.cfg 中的 project_folder）。",
+            "サーバーはプロジェクトファイルを一覧しません。フォルダーが未設定です（server.cfg の project_folder）。",
+        ],
+    },
+    ErrorEntry {
+        code: "project_folder_unreadable",
+        status: 500,
+        texts: [
+            "The server cannot read its folder of project files. Check the folder and its permissions on the server.",
+            "El servidor no puede leer su carpeta de ficheros de proyecto. Revise en el servidor la carpeta y sus permisos.",
+            "Il server non riesce a leggere la sua cartella dei file di progetto. Controlla sul server la cartella e i permessi.",
+            "Der Server kann seinen Ordner mit Projektdateien nicht lesen. Ordner und Rechte auf dem Server prüfen.",
+            "Le serveur ne peut pas lire son dossier de fichiers de projet. Vérifiez le dossier et ses droits sur le serveur.",
+            "O servidor não consegue ler a sua pasta de ficheiros de projeto. Verifique no servidor a pasta e as permissões.",
+            "服务器无法读取其项目文件文件夹。请在服务器上检查该文件夹及其权限。",
+            "サーバーがプロジェクトファイルのフォルダーを読み取れません。サーバーでフォルダーと権限を確認してください。",
         ],
     },
     ErrorEntry {
@@ -2693,6 +2735,20 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
         ],
     },
     ErrorEntry {
+        code: "update_pending",
+        status: 409,
+        texts: [
+            "An update that restarts the server is waiting or running: no job is prepared, resumed or started until it ends, because the restart would stop it.",
+            "Hay una actualización que reinicia el servidor en espera o en curso: no se prepara, reanuda ni inicia ningún trabajo hasta que termine, porque el reinicio lo detendría.",
+            "È in attesa o in corso un aggiornamento che riavvia il server: nessun lavoro viene preparato, ripreso o avviato finché non termina, perché il riavvio lo fermerebbe.",
+            "Ein Update, das den Server neu startet, wartet oder läuft: Bis es beendet ist, wird kein Auftrag vorbereitet, fortgesetzt oder gestartet, weil ihn der Neustart anhalten würde.",
+            "Une mise à jour qui redémarre le serveur est en attente ou en cours : aucun travail n'est préparé, repris ni démarré tant qu'elle n'est pas terminée, car le redémarrage l'arrêterait.",
+            "Há uma atualização que reinicia o servidor em espera ou em curso: nenhum trabalho é preparado, retomado ou iniciado até ela terminar, porque o reinício o pararia.",
+            "有一个会重启服务器的更新正在等待或运行：在其结束之前不会准备、恢复或启动任何作业，因为重启会使作业中断。",
+            "サーバーを再起動する更新が待機中または実行中です。再起動でジョブが止まってしまうため、更新が終わるまでジョブの準備・再開・開始はできません。",
+        ],
+    },
+    ErrorEntry {
         code: "update_refused",
         status: 409,
         texts: [
@@ -2774,6 +2830,34 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
             "Esse utilizador já existe.",
             "该用户已存在。",
             "そのユーザーは既に存在します。",
+        ],
+    },
+    ErrorEntry {
+        code: "voice_failed",
+        status: 502,
+        texts: [
+            "The voice program of the server did not start, took too long, failed or did not write a WAV file; the voice of the browser reads the text instead.",
+            "El programa de voz del servidor no arrancó, tardó demasiado, falló o no escribió un fichero WAV; la voz del navegador lee el texto en su lugar.",
+            "Il programma vocale del server non è partito, ha impiegato troppo, ha fallito o non ha scritto un file WAV; la voce del browser legge il testo al suo posto.",
+            "Das Sprachprogramm des Servers wurde nicht gestartet, brauchte zu lange, ist fehlgeschlagen oder hat keine WAV-Datei geschrieben; stattdessen liest die Stimme des Browsers den Text vor.",
+            "Le programme de voix du serveur n'a pas démarré, a pris trop de temps, a échoué ou n'a pas écrit de fichier WAV ; la voix du navigateur lit le texte à la place.",
+            "O programa de voz do servidor não arrancou, demorou demasiado, falhou ou não escreveu um ficheiro WAV; a voz do navegador lê o texto em seu lugar.",
+            "服务器的语音程序未能启动、耗时过长、失败或未写出 WAV 文件；改由浏览器的语音朗读文字。",
+            "サーバーの音声プログラムが起動しなかった、時間がかかりすぎた、失敗した、または WAV ファイルを書き出しませんでした。代わりにブラウザーの音声でテキストを読み上げます。",
+        ],
+    },
+    ErrorEntry {
+        code: "voice_off",
+        status: 409,
+        texts: [
+            "The server has no voice: the switch voice_engine is off or voice_program is not set. The sound and the text are still given.",
+            "El servidor no tiene voz: el interruptor voice_engine está apagado o voice_program no está definido. El sonido y el texto se siguen dando.",
+            "Il server non ha la voce: l'interruttore voice_engine è spento o voice_program non è impostato. Suono e testo vengono comunque forniti.",
+            "Der Server hat keine Stimme: Der Schalter voice_engine ist aus oder voice_program ist nicht gesetzt. Ton und Text werden weiterhin geliefert.",
+            "Le serveur n'a pas de voix : l'interrupteur voice_engine est désactivé ou voice_program n'est pas défini. Le son et le texte restent fournis.",
+            "O servidor não tem voz: o interruptor voice_engine está desligado ou voice_program não está definido. O som e o texto continuam a ser dados.",
+            "服务器没有语音：开关 voice_engine 已关闭，或未设置 voice_program。仍会提供提示音和文字。",
+            "サーバーに音声がありません。スイッチ voice_engine がオフか、voice_program が未設定です。音とテキストは引き続き提供されます。",
         ],
     },
     ErrorEntry {
