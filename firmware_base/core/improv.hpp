@@ -27,6 +27,11 @@ enum class Command : std::uint8_t { kUnknown = 0x00, kWifiSettings = 0x01, kIden
 
 constexpr std::size_t kMaxData = 255;
 
+// May the "Wi-Fi settings" RPC change the node's network over the USB cable? The cable is the one door with no password, so it is open only while the node has no user yet (the first
+// set-up, which the panel itself only allows with the code of the console) and never while the machine is armed or finishing a job, because writing the settings stops the external RAM
+// where the queue of bytes for the machine may live. Once there is a user the network is changed from the panel, signed in. Identify, state and device information are always answered.
+inline bool wifi_rpc_allowed(bool users_empty, bool machine_busy) { return users_empty && !machine_busy; }
+
 inline std::uint8_t checksum(const std::vector<std::uint8_t>& bytes) {
   std::uint32_t sum = 0;
   for (const std::uint8_t b : bytes) sum += b;

@@ -102,6 +102,15 @@ inline bool is_private(std::uint32_t a) {
   return false;
 }
 
+// The source of a peer that the network layer reports with an IPv6 socket address (16 bytes). Only the form that carries an IPv4 address (::ffff:a.b.c.d, bytes 0-9 zero and 10-11 0xFF)
+// is an IPv4 source; any other IPv6 address (global, unique-local, link-local, loopback, ::) is "not readable" (0), which `allowed` always refuses: the list is of IPv4 networks, and the
+// low four bytes of a real IPv6 address say nothing about where it comes from.
+inline std::uint32_t source_from_ipv6(const std::uint8_t (&bytes)[16]) {
+  for (int i = 0; i < 10; ++i) if (bytes[i] != 0) return 0;
+  if (bytes[10] != 0xFF || bytes[11] != 0xFF) return 0;
+  return (static_cast<std::uint32_t>(bytes[12]) << 24) | (static_cast<std::uint32_t>(bytes[13]) << 16) | (static_cast<std::uint32_t>(bytes[14]) << 8) | static_cast<std::uint32_t>(bytes[15]);
+}
+
 // May this address use the panel? An empty list means the private ranges; an address the node could not read (0) is never allowed.
 inline bool allowed(std::uint32_t address, std::string_view list_text) {
   if (address == 0) return false;

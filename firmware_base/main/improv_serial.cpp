@@ -25,6 +25,7 @@ extern "C" {
 #include "core/board.hpp"
 #include "core/improv.hpp"
 #include "core/json.hpp"
+#include "link_server.hpp"
 #include "network.hpp"
 #include "node_store.hpp"
 #include "web_server.hpp"
@@ -44,7 +45,16 @@ void send(const std::vector<std::uint8_t>& bytes) {
 }
 
 // "Provisioned" says that the node joined the Wi-Fi network it was given, not that it has an address: a board with a cable has one without ever having used Improv, and told the page its job was done.
-improv::State current_state() { return network::status().sta_connected && network::has_ip() ? improv::State::kProvisioned : improv::State::kReady; }
+// Whether the cable may change the network now (core/improv.hpp: no user yet and the machine not armed or finishing a job).
+bool wifi_allowed() {
+  const LinkState link = link_state();
+  return improv::wifi_rpc_allowed(store::users_empty(), link.armed || link.draining);
+}
+
+improv::State current_state() {
+  if (!wifi_allowed()) return improv::State::kAuthorizationRequired;
+  return network::status().sta_connected && network::has_ip() ? improv::State::kProvisioned : improv::State::kReady;
+}
 
 std::string json_string(const std::string& text) {
   json::Writer w;
@@ -53,6 +63,12 @@ std::string json_string(const std::string& text) {
 }
 
 void take_wifi(const improv::Rpc& rpc) {
+  if (!wifi_allowed()) {
+    ESP_LOGW(kTag, "the Wi-Fi network from the Improv page was refused: the node has a user or the machine is armed (change it from the panel)");
+    send(improv::error_packet(improv::Error::kNotAuthorized));
+    send(improv::state_packet(improv::State::kAuthorizationRequired));
+    return;
+  }
   send(improv::state_packet(improv::State::kProvisioning));
   // "uplink":"wifi": on a board with a cable the node would otherwise go on using it and never join the network it was just given
   const std::string document = "{\"uplink\":\"wifi\",\"sta\":{\"enabled\":true,\"ssid\":" + json_string(rpc.ssid) + ",\"password\":" + json_string(rpc.password) + "}}";

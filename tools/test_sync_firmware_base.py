@@ -54,6 +54,18 @@ class RestrictedFilesTest(unittest.TestCase):
             targets = json.loads(manifest.read_text(encoding="utf-8"))["files"]["main/network.cpp"]["targets"]
             self.assertEqual(sorted(targets), ["EH3D-NODE-BUNGARD"])   # the other project lost the file in the manifest
 
+    def test_the_base_keeps_the_hardened_copies_of_the_bungard_nodes(self) -> None:
+        # a node's fix that is not in the base would be written over by the next sync
+        sources = (sync.BASE_DIR / "core" / "admin_sources.hpp").read_text(encoding="utf-8")
+        self.assertIn("source_from_ipv6", sources)
+        improv = (sync.BASE_DIR / "core" / "improv.hpp").read_text(encoding="utf-8")
+        self.assertIn("wifi_rpc_allowed", improv)
+        serial = (sync.BASE_DIR / "main" / "improv_serial.cpp").read_text(encoding="utf-8")
+        self.assertIn("wifi_allowed()", serial)
+        manifest = json.loads(sync.MANIFEST.read_text(encoding="utf-8"))
+        for rel in ("core/admin_sources.hpp", "core/improv.hpp"):
+            self.assertEqual(sorted(manifest["files"][rel]["targets"]), ["EH3D-NODE-BUNGARD", "EH3D-NODE-BUNGARD-AUX"], rel)
+
 
 if __name__ == "__main__":
     unittest.main()
