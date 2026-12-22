@@ -56,8 +56,8 @@ jobs:
         run: |
           # every project is taken at a full commit id (never at the head of a branch); to follow a project, change its id here
           for pair in \
-            EH3D-NODE-BUNGARD=35b700c33a0a1c177a43a34430ab7e0cda406bff \
-            EH3D-NODE-BUNGARD-AUX=cbef956b6cc3d62ebf984fd316527ea4ee61de02 \
+            EH3D-NODE-BUNGARD=6a9c91e8034110d19bfa34e268497d675bc18086 \
+            EH3D-NODE-BUNGARD-AUX=e1ada601f13db41a9ec50f6680e7167904a62964 \
             EH3D-NODE-BUNGARD-HMI=c07958e3a37cfc5a6b91dc0f985cd195af8acb08 \
             EH3D-NODE-HMI-GUI=bbc574321de8aa42a42b987d9cee102e0dd22d4b \
             EH3D-NODE-PNP-FEEDER=19a78e96b4b4798101598729f394d8fcf2a58324 \
