@@ -67,6 +67,13 @@ public:
         pressed_ = pressed;
     }
 
+    /// The stop of the screen, the voice or the application (not the input): from here no move, spindle order or start passes until the operator acknowledges on the screen, as after the
+    /// hardware stop. A stop that was only a request to the server and let the next order through would leave a jog that was already on its way, or the next one, free to move the machine.
+    void software_stop() {
+        latched_ = true;
+        drop();
+    }
+
     /// True once each time the hardware stop is pressed (not while it is held down): the application then stops the job of the machine on the server at once.
     bool take_stop_edge() {
         const bool edge = stop_edge_;
@@ -86,6 +93,10 @@ public:
         latched_ = false;
         return true;
     }
+
+    /// A job runs on the machine that this screen did not start (the fleet shows it, or the server says the machine is busy): a move by hand is refused as while the job of the screen runs,
+    /// and nothing else changes (the orders that need a job to run stay tied to the job of the screen).
+    void machine_busy(bool busy) { busy_ = busy; }
 
     /// The top speed of the spindle the machine carries, as the server says it (0 when it is not known: only the setting limits the order).
     void machine_spindle_max(int rpm) { machine_max_rpm_ = rpm < 0 ? 0 : rpm; }
@@ -118,7 +129,7 @@ public:
         if (a.kind == Kind::Spindle && s_.spindle_max_rpm == 0) return {Verdict::Refused, Why::SpindleDisabled};
         // a move by hand (the jog panel) does not need a job to be running; it is refused while one runs (the switch `jog_block_running`), and the hardware stop above always blocks it
         if (a.kind == Kind::Spindle && !controls_for(s_.machine).spindle) return {Verdict::Refused, Why::NoSpindleHere};
-        if (a.kind == Kind::Jog && armed_ && s_.jog_block_running) return {Verdict::Refused, Why::JobRunning};
+        if (a.kind == Kind::Jog && (armed_ || busy_) && s_.jog_block_running) return {Verdict::Refused, Why::JobRunning};
         if (!armed_ && a.kind != Kind::Start && a.kind != Kind::Jog) return {Verdict::Refused, Why::NotArmed};
         Decision d;
         action_ = a;
@@ -152,7 +163,7 @@ public:
             return false;
         }
         if (from == Origin::Voice && !s_.voice_confirm) return false;
-        if (latched_ || pressed_ || (!armed_ && action_.kind != Kind::Start && action_.kind != Kind::Jog) || (armed_ && action_.kind == Kind::Jog && s_.jog_block_running)) {
+        if (latched_ || pressed_ || (!armed_ && action_.kind != Kind::Start && action_.kind != Kind::Jog) || ((armed_ || busy_) && action_.kind == Kind::Jog && s_.jog_block_running)) {
             drop();
             return false;
         }
@@ -183,6 +194,7 @@ private:
     bool pressed_ = false;
     bool latched_ = true;  // a screen that has just started has not seen the stop released yet
     bool armed_ = false;
+    bool busy_ = false;
     bool stop_edge_ = false;
     int machine_max_rpm_ = 0;
     bool pending_ = false;
