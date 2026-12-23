@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **The shared firmware base of the screens has the sentence of six more refusals of the server, and the characters they need (checked on a computer; nothing was seen on a module):** `core/server_errors_gen.hpp` has the 207 codes of the server (before, 201; a screen showed only the code of `machine_limit_looser`, `project_folder_off`, `project_folder_unreadable`, `update_pending`, `voice_failed` and `voice_off`), and the two fonts and `core/font_ranges.hpp` were built again because four Chinese characters of those sentences were not in them. The check of the tables takes the phone app at the commit that has the new sentences, and the two screens are followed at theirs.
+
 - **The client library has the words of six refusals of the server that it did not know (tested):** `machine_limit_looser` (a limit of a machine can only be made stricter through the API), `project_folder_off`, `project_folder_unreadable`, `update_pending`, `voice_failed` and `voice_off`, each with its status and its text in eight languages. **Programs:** a program built with this library now shows the sentence of these codes instead of the raw code.
 
 - **A settings file with the token is never open to others, not even for a moment (tested; the rights are checked on Unix only):** the new `eh3d_serverclient::write_private` creates the file with 0600 and closes an old one before writing, and the move of the token into the keychain writes with it. A test now requires GRBL, Marlin, Klipper and the simulator to have the urgent channel for stops. A program that saves its own settings and then calls `restrict_file` should use it instead; none has been changed here.
