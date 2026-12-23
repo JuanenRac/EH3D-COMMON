@@ -519,6 +519,12 @@
         "EH3D-NODE-BUNGARD-AUX": "main/tls_cert.hpp"
       }
     },
+    "main/tls_pin.hpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "main/tls_pin.hpp",
+        "EH3D-NODE-HMI-GUI": "main/tls_pin.hpp"
+      }
+    },
     "main/touch_gsl3680.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD-HMI": "main/touch_gsl3680.cpp",
@@ -593,6 +599,12 @@
       "targets": {
         "EH3D-NODE-BUNGARD": "tests/test_shared.cpp",
         "EH3D-NODE-BUNGARD-AUX": "tests/test_shared.cpp"
+      }
+    },
+    "tests/test_tls_pin.cpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "tests/test_tls_pin.cpp",
+        "EH3D-NODE-HMI-GUI": "tests/test_tls_pin.cpp"
       }
     },
     "tests/test_touch.cpp": {

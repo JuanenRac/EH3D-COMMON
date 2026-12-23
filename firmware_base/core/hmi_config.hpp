@@ -65,6 +65,7 @@ struct Settings {
     std::string drill_format;               // how a drilling file that declares no number format is read (`drill_format` of the job); empty: nobody chose, the server refuses such a file
     SpindleOver spindle_over = SpindleOver::Clip;  // clip: an order for more turns than the spindle gives is cut to its top speed and the screen says so; refuse: it is refused
     bool hw_stop_required = true;           // the screen controls the machine only while the hardware stop input is wired and released
+    bool hw_stop_normally_open = false;     // the contact of the stop button: false (factory) normally closed, so a press or a broken wire reads as pressed; true normally open (a broken wire is not seen)
     std::uint32_t link_idle_ms = 3000;      // the link is lost when the machine stays quiet this long, 200..60000
     std::uint32_t stale_after_s = 15;       // the data shown (the fleet, the progress) are marked old when the server has not updated them for this long, 2..3600
     std::uint32_t stop_retries = 10;        // a stop the server could not be reached for is tried again this many times (0: only the first), 0..100
@@ -357,6 +358,8 @@ inline Settings parse_settings(const std::string& text, std::vector<Problem>& pr
             else bad("not clip or refuse");
         } else if (key == "hw_stop_required") {
             if (flag()) s.hw_stop_required = b;
+        } else if (key == "hw_stop_normally_open") {
+            if (flag()) s.hw_stop_normally_open = b;
         } else if (key == "link_idle_ms") {
             if (num(200, 60000)) s.link_idle_ms = n;
         } else if (key == "stale_after_s") {

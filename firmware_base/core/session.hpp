@@ -233,10 +233,10 @@ inline std::uint32_t retry_wait_ms(unsigned attempt) {
 
 /// What the check of the pinned key leaves of the flags that mbedTLS raised for a certificate of the chain. The pin takes the place of the trust in an authority and of the name, so only
 /// `waived` (not trusted, name does not match) is dropped; the rest (expired, not yet valid, weak signature or key, wrong use of the key, revoked) stays and fails the connection. The leaf
-/// is not trusted unless a certificate of the chain carried the pinned key.
-inline std::uint32_t pin_flags(std::uint32_t flags, std::uint32_t waived, std::uint32_t distrust, bool is_leaf, bool pin_seen) {
+/// is not trusted unless the pin proves it (main/tls_pin.hpp): `pin_proves`.
+inline std::uint32_t pin_flags(std::uint32_t flags, std::uint32_t waived, std::uint32_t distrust, bool is_leaf, bool pin_proves) {
     flags &= ~waived;
-    if (is_leaf && !pin_seen) flags |= distrust;
+    if (is_leaf && !pin_proves) flags |= distrust;
     return flags;
 }
 

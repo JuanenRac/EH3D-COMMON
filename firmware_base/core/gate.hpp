@@ -52,6 +52,13 @@ struct Decision {
     int rpm = 0;           // the turns of a spindle order that goes on
 };
 
+/// What the stop input means. `contact_closed` is whether the contact of the button closes its pin now; `normally_open` is the setting `hw_stop_normally_open` (off: a normally closed
+/// contact, so an open loop, by a press or by a broken wire, is a stop). An input that cannot be read is a stop.
+inline bool stop_input_pressed(bool readable, bool contact_closed, bool normally_open) {
+    if (!readable) return true;
+    return normally_open ? contact_closed : !contact_closed;
+}
+
 class Gate {
 public:
     explicit Gate(const Settings& s) : s_(s) {}

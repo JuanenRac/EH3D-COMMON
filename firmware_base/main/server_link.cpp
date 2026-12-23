@@ -12,17 +12,14 @@
 #include <strings.h>
 
 #include "esp_http_client.h"
-#include "mbedtls/base64.h"
-#include "mbedtls/pk.h"
-#include "mbedtls/sha256.h"
 #include "mbedtls/ssl.h"
-#include "mbedtls/x509_crt.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 #include "../core/server_errors.hpp"
 #include "../core/session.hpp"
 #include "../core/settings_contract.hpp"
+#include "tls_pin.hpp"
 
 namespace srvlink {
 
@@ -33,32 +30,14 @@ hmi::SessionTracker g_session;                  // the login of the screen (guar
 std::mutex g_session_mutex;
 
 // ---- HTTPS with the pinned key (server_tls = on) --------------------------------------------------------------------------------------------------
-// The certificate of the server is trusted only when the public key of one certificate of its chain is the one pinned in hmi.cfg (server_pin, the base64 SHA-256 of its
-// SubjectPublicKeyInfo, as the QR code of Studio gives it). The chain is still built and its signatures checked by mbedTLS; the name is not checked: the pin is.
+// The certificate of the server is trusted only when the pin of hmi.cfg proves it (server_pin, the base64 SHA-256 of the SubjectPublicKeyInfo of the server's certificate or of its authority,
+// as the QR code of Studio gives it): main/tls_pin.hpp. The chain is still built and its signatures checked by mbedTLS; the name is not checked: the pin is.
 std::string g_pin;            // the pin of the request being made (one request at a time: the calls are serialised by the caller)
-bool g_pin_seen = false;
-
-int verify_pin(void*, mbedtls_x509_crt* crt, int depth, uint32_t* flags) {
-    unsigned char der[600];   // an RSA-4096 key takes 550 bytes
-    const int n = mbedtls_pk_write_pubkey_der(&crt->pk, der, sizeof der);   // written at the END of the buffer
-    if (n > 0) {
-        unsigned char hash[32];
-        mbedtls_sha256(der + sizeof der - n, static_cast<size_t>(n), hash, 0);
-        unsigned char b64[48];
-        size_t len = 0;
-        if (mbedtls_base64_encode(b64, sizeof b64, &len, hash, sizeof hash) == 0 && g_pin.size() == len && g_pin.compare(0, len, reinterpret_cast<const char*>(b64), len) == 0) g_pin_seen = true;
-    }
-    // the pin takes the place of the trust in an authority and of the name; what else mbedTLS found (expired, weak signature or key, wrong use of the key) still refuses the chain,
-    // and the leaf (depth 0, the last one called) is trusted only if a certificate of the chain carried the pinned key
-    *flags = hmi::pin_flags(*flags, MBEDTLS_X509_BADCERT_NOT_TRUSTED | MBEDTLS_X509_BADCERT_CN_MISMATCH, MBEDTLS_X509_BADCERT_NOT_TRUSTED, depth == 0, g_pin_seen);
-    return 0;
-}
 
 esp_err_t attach_pin(void* conf) {
     auto* ssl = static_cast<mbedtls_ssl_config*>(conf);
-    g_pin_seen = false;
     mbedtls_ssl_conf_authmode(ssl, MBEDTLS_SSL_VERIFY_REQUIRED);
-    mbedtls_ssl_conf_verify(ssl, verify_pin, nullptr);
+    mbedtls_ssl_conf_verify(ssl, hmi::verify_pinned_chain, &g_pin);
     return ESP_OK;
 }
 
