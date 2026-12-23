@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **The firmware base of the two touch screens closes a gap in the pinned key of HTTPS (checked on a computer with mbedTLS; not compiled for a module here):** a forged server certificate sent together with the real certificate that carries the pinned key was accepted. The check is now `main/tls_pin.hpp`, with `tests/test_tls_pin.cpp`.
+
+- **The firmware base follows the two screens again:** the normally closed stop contact (`gate.hpp`, `hmi_config.hpp`, `board.hpp`, `board_p4.cpp`, `test_hmi.cpp`) was in the screens and not in the base, so a `sync` would have undone it.
+
 ### Fixed
 
 - **The shared firmware base of the screens has the sentence of six more refusals of the server, and the characters they need (checked on a computer; nothing was seen on a module):** `core/server_errors_gen.hpp` has the 207 codes of the server (before, 201; a screen showed only the code of `machine_limit_looser`, `project_folder_off`, `project_folder_unreadable`, `update_pending`, `voice_failed` and `voice_off`), and the two fonts and `core/font_ranges.hpp` were built again because four Chinese characters of those sentences were not in them. The check of the tables takes the phone app at the commit that has the new sentences, and the two screens are followed at theirs.

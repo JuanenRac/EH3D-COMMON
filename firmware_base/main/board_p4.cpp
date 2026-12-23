@@ -66,11 +66,11 @@ bool read_file(const std::string& path, std::string& out, std::size_t max_bytes)
     return ok;
 }
 
-void read_hardware_stop(bool& wired, bool& pressed) {
+bool read_hardware_stop(bool& wired, bool& closed) {
     static bool configured = false;
     wired = CONFIG_HMI_HW_STOP_GPIO >= 0;
-    pressed = false;
-    if (!wired) return;
+    closed = false;
+    if (!wired) return true;
     const gpio_num_t pin = static_cast<gpio_num_t>(CONFIG_HMI_HW_STOP_GPIO);
     if (!configured) {
         gpio_config_t cfg = {};
@@ -81,15 +81,16 @@ void read_hardware_stop(bool& wired, bool& pressed) {
 #else
         cfg.pull_down_en = GPIO_PULLDOWN_ENABLE;
 #endif
-        gpio_config(&cfg);
+        if (gpio_config(&cfg) != ESP_OK) return false;  // asked again on the next read
         configured = true;
     }
     const int level = gpio_get_level(pin);
 #if CONFIG_HMI_HW_STOP_ACTIVE_LOW
-    pressed = level == 0;
+    closed = level == 0;
 #else
-    pressed = level != 0;
+    closed = level != 0;
 #endif
+    return true;
 }
 
 void set_rotation(int degrees) {

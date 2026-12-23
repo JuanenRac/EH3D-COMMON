@@ -174,6 +174,33 @@ static void gate_rules() {
     g.link(true);
 }
 
+static void stop_contact() {
+    // factory: a normally closed contact. The loop closed is released; open (a press, a cut wire, a wire never fitted) is a stop
+    CHECK(!Settings{}.hw_stop_normally_open);
+    CHECK(!stop_input_pressed(true, true, false));
+    CHECK(stop_input_pressed(true, false, false));
+    // a normally open contact, chosen in the settings: closed is the press, and a cut wire reads as released
+    CHECK(stop_input_pressed(true, true, true));
+    CHECK(!stop_input_pressed(true, false, true));
+    // a pin that cannot be read is a stop with either contact
+    CHECK(stop_input_pressed(false, true, false) && stop_input_pressed(false, false, true));
+    std::vector<Problem> p;
+    CHECK(!parse_settings("", p).hw_stop_normally_open && p.empty());
+    CHECK(parse_settings("hw_stop_normally_open = on", p).hw_stop_normally_open && p.empty());
+    CHECK(!parse_settings("hw_stop_normally_open = maybe", p).hw_stop_normally_open && p.size() == 1);
+    // the cut wire in the middle of the work: the gate latches and refuses until the loop is closed again and the operator acknowledges
+    Settings s = ready_settings();
+    Gate g(s);
+    g.hardware_stop(true, stop_input_pressed(true, true, s.hw_stop_normally_open));
+    g.link(true);
+    g.hardware_stop(true, stop_input_pressed(true, false, s.hw_stop_normally_open));
+    CHECK(g.take_stop_edge());
+    CHECK(g.request({Kind::Motion, "m"}, Origin::Touch, 0).why == Why::HardwareStop);
+    CHECK(!g.acknowledge_release());
+    g.hardware_stop(true, stop_input_pressed(true, true, s.hw_stop_normally_open));
+    CHECK(g.acknowledge_release());
+}
+
 static void gate_switches() {
     // the hardware stop that is not wired: the screen does not control the machine when the setting asks for it
     Settings s = ready_settings();
@@ -583,6 +610,7 @@ int main() {
     health_check();
     settings_file();
     gate_rules();
+    stop_contact();
     gate_switches();
     the_start_the_pause_and_the_edge_of_the_stop();
     spindle_over_the_limit();

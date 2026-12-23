@@ -28,8 +28,9 @@ bool audio_start();
 void play(const std::int16_t* samples, std::size_t count, unsigned rate);
 /// Reads a file whole by its full path (the recordings of the voices); false when it is not there or is bigger than `max_bytes`.
 bool read_file(const std::string& path, std::string& out, std::size_t max_bytes);
-/// Reads the hardware stop input: `wired` is false when no pin is set.
-void read_hardware_stop(bool& wired, bool& pressed);
+/// Reads the hardware stop input: `wired` is false when no pin is set, `closed` says whether the contact of the button closes the pin to its active level (what that means is
+/// `hmi::stop_input_pressed`). False when the pin cannot be set up.
+bool read_hardware_stop(bool& wired, bool& closed);
 /// Turns the picture to the layout: 0 (standing up) or 90 degrees (lying down).
 void set_rotation(int degrees);
 /// Mounts the microSD card; false when there is no card or it cannot be read.
