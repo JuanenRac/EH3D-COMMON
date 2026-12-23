@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.5.1] - Bounded file readers, and the node firmware proves the server certificate with the pinned key
+
 ### Security
 
 - **The firmware base of the two touch screens closes a gap in the pinned key of HTTPS (checked on a computer with mbedTLS; not compiled for a module here):** a forged server certificate sent together with the real certificate that carries the pinned key was accepted. The check is now `main/tls_pin.hpp`, with `tests/test_tls_pin.cpp`.
