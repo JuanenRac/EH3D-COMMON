@@ -252,3 +252,37 @@ fn an_invalid_project_cannot_be_written() {
     package.metadata.name = String::new();
     assert!(package.to_bytes().is_err());
 }
+
+/// A package with one stored entry whose bytes do not match its checksum of the archive: reading the entry fails, so a refusal that does not come
+/// from that failure was given without reading it.
+fn spoiled_package(integrity: Option<&str>) -> Vec<u8> {
+    let stored = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
+    if let Some(record) = integrity {
+        out.start_file(INTEGRITY_ENTRY, stored).unwrap();
+        out.write_all(record.as_bytes()).unwrap();
+    }
+    out.start_file("layers/big", stored).unwrap();
+    out.write_all(b"MARKERMARKERMARKER").unwrap();
+    let mut bytes = out.finish().unwrap().into_inner();
+    let at = bytes.windows(6).position(|w| w == b"MARKER").unwrap();
+    bytes[at] ^= 0x01;
+    bytes
+}
+
+#[test]
+fn a_package_with_no_record_is_refused_before_its_entries_are_read() {
+    assert!(matches!(
+        Package::read(Cursor::new(spoiled_package(None))),
+        Err(Error::MissingEntry(n)) if n == INTEGRITY_ENTRY
+    ));
+}
+
+#[test]
+fn a_size_that_differs_from_the_record_is_refused_before_the_entries_are_read() {
+    let record = r#"{"algorithm":"sha256","files":{"layers/big":{"sha256":"00","size":3}}}"#;
+    assert!(matches!(
+        Package::read(Cursor::new(spoiled_package(Some(record)))),
+        Err(Error::Integrity { path, .. }) if path == "layers/big"
+    ));
+}

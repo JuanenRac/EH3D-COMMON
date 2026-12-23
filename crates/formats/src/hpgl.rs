@@ -15,6 +15,23 @@ pub const UNIT_MM: f64 = 0.025;
 /// The default number of chords of a whole circle (one every 5 degrees).
 pub const SEGMENTS_PER_CIRCLE: u32 = 72;
 
+/// The most points the outline or the plot of one file may have (the readers of the plot, the drawing and the Gerber outline). An arc of a few bytes
+/// asks for hundreds of points, so the limits on the size of a file do not bound them.
+pub const MAX_POINTS: usize = 10_000_000;
+
+/// The most problems [`diagnose`] tells about one plot.
+pub const MAX_FINDINGS: usize = 10_000;
+
+/// The refusal of a file whose drawing has more than [`MAX_POINTS`] points.
+pub(crate) fn too_many_points() -> FormatError {
+    FormatError {
+        code: Code::FileTooLarge,
+        line: None,
+        column: None,
+        detail: format!("more than {MAX_POINTS} points"),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Polyline {
     /// Pen number, which selects the routing tool.
@@ -87,7 +104,8 @@ impl Plot {
 }
 
 fn dist(a: (i32, i32), b: (i32, i32)) -> f64 {
-    (((a.0 - b.0) as f64).powi(2) + ((a.1 - b.1) as f64).powi(2)).sqrt()
+    // in `f64`: the difference of two `i32` does not always fit in an `i32`
+    (f64::from(a.0) - f64::from(b.0)).hypot(f64::from(a.1) - f64::from(b.1))
 }
 
 fn floats(args: &str) -> Vec<f64> {
@@ -144,7 +162,19 @@ pub fn parse(text: &str) -> Plot {
 }
 
 /// Like [`parse`], with the number of chords of a whole circle that the configuration of the machine asks for.
+///
+/// A file that asks for more than [`MAX_POINTS`] points gives no path at all (half a cut is worse than none) and counts as one ignored command;
+/// [`parse_strict`] and [`parse_limited`] refuse it with `EH3D-FORMATS-011`.
 pub fn parse_with(text: &str, segments_per_circle: u32) -> Plot {
+    read_plot(text, segments_per_circle).unwrap_or_else(|| Plot {
+        paths: Vec::new(),
+        ignored: 1,
+    })
+}
+
+/// The reading behind [`parse_with`]; `None` when the file asks for more than [`MAX_POINTS`] points.
+fn read_plot(text: &str, segments_per_circle: u32) -> Option<Plot> {
+    let mut total = 0usize;
     let default_chord = 360.0 / segments_per_circle.clamp(4, 3600) as f64;
     // the window of the user units (`SC`) and the two plotter points it is laid on (`IP`)
     let (mut sc, mut ip): (Option<[f64; 4]>, Option<[f64; 4]>) = (None, None);
@@ -208,6 +238,10 @@ pub fn parse_with(text: &str, segments_per_circle: u32) -> Plot {
                     let start = (c.0 + r, c.1);
                     let mut points = vec![round(start)];
                     points.extend(arc_points(start, c, 360.0, chord).into_iter().map(round));
+                    total += points.len();
+                    if total > MAX_POINTS {
+                        return None;
+                    }
                     plot.paths.push(Polyline { pen, points });
                 }
             }
@@ -225,7 +259,13 @@ pub fn parse_with(text: &str, segments_per_circle: u32) -> Plot {
                 } else {
                     map.map_or((cx, cy), |m| (cx * m.0 + m.2, cy * m.1 + m.3))
                 };
-                for p in arc_points(from, center, sweep, chord) {
+                let arc = arc_points(from, center, sweep, chord);
+                // counted with the pen up too: they are worked out all the same
+                total += arc.len();
+                if total > MAX_POINTS {
+                    return None;
+                }
+                for p in arc {
                     let to = round(p);
                     if down {
                         cur.get_or_insert_with(|| Polyline {
@@ -266,6 +306,10 @@ pub fn parse_with(text: &str, segments_per_circle: u32) -> Plot {
                         (false, None) => round((pair[0], pair[1])),
                     };
                     if down {
+                        total += 1;
+                        if total > MAX_POINTS {
+                            return None;
+                        }
                         cur.get_or_insert_with(|| Polyline {
                             pen,
                             points: vec![pos],
@@ -288,7 +332,7 @@ pub fn parse_with(text: &str, segments_per_circle: u32) -> Plot {
         }
     }
     finish(&mut cur, &mut plot);
-    plot
+    Some(plot)
 }
 
 /// One command of a plot with the place where it starts (line and column, both counted from 1, the column in characters).
@@ -299,36 +343,26 @@ struct Command<'a> {
 }
 
 /// The commands of a plot, split where [`parse_with`] splits them (a `;` or a line break), each with the place of its first character that is not a blank.
-fn commands(text: &str) -> Vec<Command<'_>> {
-    let mut out = Vec::new();
+/// One at a time: a file of nothing but separators would otherwise make a list of many times its size.
+fn commands(text: &str) -> impl Iterator<Item = Command<'_>> {
+    const ENDS: [char; 3] = [';', '\n', '\r'];
     let (mut line, mut column) = (1usize, 1usize);
-    let (mut start, mut start_line, mut start_column) = (0usize, 1usize, 1usize);
-    let mut push = |from: usize, to: usize, line: usize, column: usize| {
-        let raw = &text[from..to];
+    text.split_inclusive(ENDS).map(move |piece| {
+        let raw = piece.strip_suffix(ENDS).unwrap_or(piece);
         let blanks = raw.chars().take_while(|c| c.is_whitespace()).count();
-        out.push(Command {
+        let command = Command {
             text: raw.trim(),
             line,
             column: column + blanks,
-        });
-    };
-    for (index, c) in text.char_indices() {
-        if c == ';' || c == '\n' || c == '\r' {
-            push(start, index, start_line, start_column);
-            start = index + c.len_utf8();
-            if c == '\n' {
-                line += 1;
-                column = 1;
-            } else {
-                column += 1;
-            }
-            (start_line, start_column) = (line, column);
+        };
+        if piece.ends_with('\n') {
+            line += 1;
+            column = 1;
         } else {
-            column += 1;
+            column += piece.chars().count();
         }
-    }
-    push(start, text.len(), start_line, start_column);
-    out
+        command
+    })
 }
 
 /// The commands whose arguments are numbers.
@@ -372,12 +406,15 @@ fn misread_scaling(op: &str, f: &[f64]) -> bool {
 /// field), the last coordinate of a position command (`PU`, `PD`, `PA`, `PR`) that has no pair (`EH3D-FORMATS-007`, with the column of the command), a command
 /// that changes what is cut and is not followed, such as a rotation (`EH3D-FORMATS-012`), and a scaling that is not applied as written (`EH3D-FORMATS-013`:
 /// an `SC` or `IP` without its arguments, or user units drawn with no `IP` to lay them on). The reading of a file is the same whether or not this is asked;
-/// a clean file gives an empty list.
+/// a clean file gives an empty list. At most [`MAX_FINDINGS`] problems are told.
 pub fn diagnose(text: &str) -> Vec<FormatError> {
     let mut found = Vec::new();
     // the user units asked for and the plotter points they are laid on, as the reader keeps them
     let (mut scaled, mut points, mut told) = (false, false, false);
     for cmd in commands(text) {
+        if found.len() >= MAX_FINDINGS {
+            break;
+        }
         if cmd.text.len() < 2 || !cmd.text.is_char_boundary(2) {
             continue;
         }
@@ -410,7 +447,7 @@ pub fn diagnose(text: &str) -> Vec<FormatError> {
             }
             if field.parse::<f64>().is_ok() {
                 numbers += 1;
-            } else {
+            } else if found.len() < MAX_FINDINGS {
                 found.push(FormatError {
                     code: Code::HpglBadNumber,
                     line: Some(cmd.line),
@@ -470,7 +507,7 @@ pub fn parse_strict(text: &str, segments_per_circle: u32) -> Result<Plot, Format
     crate::limits::ReaderLimits::default().guard(text)?;
     match diagnose(text).into_iter().next() {
         Some(problem) => Err(problem),
-        None => Ok(parse_with(text, segments_per_circle)),
+        None => read_plot(text, segments_per_circle).ok_or_else(too_many_points),
     }
 }
 
@@ -482,7 +519,8 @@ pub fn parse_limited(
     limits: &crate::limits::ReaderLimits,
 ) -> Result<(Plot, crate::limits::LimitVerdict), FormatError> {
     let verdict = limits.guard(text)?;
-    Ok((parse_with(text, segments_per_circle), verdict))
+    let plot = read_plot(text, segments_per_circle).ok_or_else(too_many_points)?;
+    Ok((plot, verdict))
 }
 
 #[cfg(test)]

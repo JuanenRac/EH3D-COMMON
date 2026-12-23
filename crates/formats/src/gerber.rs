@@ -8,7 +8,9 @@
 //! and the flashes (`D03`) mean nothing for a route and are skipped. One path is made of the strokes that follow each other.
 
 use crate::error::{Code, FormatError};
-use crate::hpgl::{arc_points, Plot, Polyline, SEGMENTS_PER_CIRCLE, UNIT_MM};
+use crate::hpgl::{
+    arc_points, too_many_points, Plot, Polyline, MAX_POINTS, SEGMENTS_PER_CIRCLE, UNIT_MM,
+};
 use crate::limits::ReaderLimits;
 
 /// The file extensions a Gerber outline usually has (the profile or mechanical layer of the usual board programs).
@@ -112,28 +114,32 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
     let mut run: Vec<(f64, f64)> = Vec::new();
     let mut runs: Vec<Vec<(f64, f64)>> = Vec::new();
 
-    // the statements end at `*`; the ones between two `%` are parameters
-    let mut statements: Vec<(bool, String)> = Vec::new();
-    let (mut param, mut cur) = (false, String::new());
-    for c in text.chars() {
-        match c {
-            '%' => {
-                if !cur.is_empty() {
-                    statements.push((param, std::mem::take(&mut cur)));
+    // the statements end at `*`; the ones between two `%` are parameters. One at a time: a list of them all would be many times the size of the file
+    let (mut chars, mut param, mut cur) = (text.chars(), false, String::new());
+    let statements = std::iter::from_fn(move || {
+        for c in chars.by_ref() {
+            match c {
+                '%' => {
+                    let was = param;
+                    param = !param;
+                    if !cur.is_empty() {
+                        return Some((was, std::mem::take(&mut cur)));
+                    }
                 }
-                param = !param;
+                '*' => return Some((param, std::mem::take(&mut cur))),
+                c if c.is_whitespace() => {}
+                c => cur.push(c),
             }
-            '*' => statements.push((param, std::mem::take(&mut cur))),
-            c if c.is_whitespace() => {}
-            c => cur.push(c),
         }
-    }
-    for (is_param, stmt) in &statements {
+        None
+    });
+    let mut total = 0usize;
+    for (is_param, stmt) in statements {
         let stmt = stmt.as_str();
         if stmt.is_empty() {
             continue;
         }
-        if *is_param {
+        if is_param {
             if stmt.starts_with("FS") {
                 // FSLAX24Y24: the zeros that are left out, the absolute coordinates and the digits of X
                 let t = stmt.trim_start_matches("FS");
@@ -214,9 +220,11 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
             Some("1") => {
                 if run.is_empty() {
                     run.push((x, y));
+                    total += 1;
                 }
                 if mode == 1 {
                     run.push((nx, ny));
+                    total += 1;
                 } else {
                     let (i, j) = (read('I', 0.0)?, read('J', 0.0)?);
                     // a signed centre, `G75`: the arc goes the way the mode says, a whole circle when it ends where it began
@@ -234,7 +242,11 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
                     if let Some(last) = pts.last_mut() {
                         *last = (nx, ny);
                     }
+                    total += pts.len();
                     run.extend(pts);
+                }
+                if total > MAX_POINTS {
+                    return Err(too_many_points());
                 }
             }
             _ => {}
