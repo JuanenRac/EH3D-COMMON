@@ -9,7 +9,9 @@
 //! and the text mean nothing for a cut and are skipped.
 
 use crate::error::{Code, FormatError};
-use crate::hpgl::{arc_points, Plot, Polyline, SEGMENTS_PER_CIRCLE, UNIT_MM};
+use crate::hpgl::{
+    arc_points, too_many_points, Plot, Polyline, MAX_POINTS, SEGMENTS_PER_CIRCLE, UNIT_MM,
+};
 
 /// The file extension of a drawing.
 pub const EXTENSION: &str = "dxf";
@@ -45,9 +47,9 @@ fn unit_mm(code: i64) -> f64 {
     }
 }
 
-/// The strokes of an entity, each as a list of points in the drawing's own unit.
-fn strokes(e: &Entity, chord: f64) -> Vec<Vec<(f64, f64)>> {
-    match e.kind.as_str() {
+/// The strokes of an entity, each as a list of points in the drawing's own unit; `None` when it has more than `room` points.
+fn strokes(e: &Entity, chord: f64, room: usize) -> Option<Vec<Vec<(f64, f64)>>> {
+    let out = match e.kind.as_str() {
         "LINE" => vec![vec![(e.x, e.y), (e.x2, e.y2)]],
         "CIRCLE" if e.radius > 0.0 => {
             let start = (e.x + e.radius, e.y);
@@ -95,11 +97,16 @@ fn strokes(e: &Entity, chord: f64) -> Vec<Vec<(f64, f64)>> {
                     *last = b;
                 }
                 pts.extend(arc);
+                // asked at every stroke: a polyline of many bulges is one entity
+                if pts.len() > room {
+                    return None;
+                }
             }
             vec![pts]
         }
         _ => Vec::new(),
-    }
+    };
+    (out.iter().map(Vec::len).sum::<usize>() <= room).then_some(out)
 }
 
 /// The outline drawn in the file as the paths of a plot, in plotter units. `segments_per_circle` is how many chords a whole circle is
@@ -212,8 +219,10 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
 
     // the strokes, joined where one ends where the next begins
     let mut paths: Vec<Vec<(f64, f64)>> = Vec::new();
+    let mut total = 0usize;
     for e in &done {
-        for s in strokes(e, chord) {
+        for s in strokes(e, chord, MAX_POINTS - total).ok_or_else(too_many_points)? {
+            total += s.len();
             let s: Vec<(f64, f64)> = s.into_iter().map(|(x, y)| (x * mm, y * mm)).collect();
             let (Some(first), Some(_)) = (s.first().copied(), s.last()) else {
                 continue;
