@@ -22,7 +22,8 @@ use std::fs::{self, File};
 use std::io::{Cursor, Read, Seek, Write};
 use std::path::Path;
 
-use eh3d_container::{IntegrityError, NameError};
+use eh3d_container::integrity::ALGORITHM;
+use eh3d_container::{sha256_hex, IntegrityError, NameError};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -45,6 +46,8 @@ pub const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 /// The most entries a package may have.
 pub const MAX_ENTRIES: usize = 10_000;
+/// The largest `integrity.json` may be (the record of ten thousand entries is a few megabytes).
+const MAX_INTEGRITY_BYTES: u64 = 16 * 1024 * 1024;
 
 /// Checks that `name` is a portable path inside the package: relative, forward slashes only, no
 /// `.`/`..` parts, no empty parts, no drive letters, no control characters, a reasonable length.
@@ -71,6 +74,10 @@ fn integrity_error(error: IntegrityError) -> Error {
             integrity(name, "the entry is not listed in integrity.json")
         }
     }
+}
+
+fn entry_too_large(name: &str) -> Error {
+    Error::TooLarge(format!("'{name}' is larger than its limit"))
 }
 
 /// A project in memory: its metadata and the bytes of every data entry.
@@ -189,43 +196,87 @@ impl Package {
     }
 
     /// Reads and checks a package.
+    ///
+    /// The names, the sizes and the record of integrity are checked before any entry is decompressed, so a package that is going to be refused for
+    /// one of them does not fill the memory first.
     pub fn read<R: Read + Seek>(reader: R) -> Result<Self> {
         let mut archive = ZipArchive::new(reader)?;
         if archive.len() > MAX_ENTRIES {
             return Err(Error::TooLarge(format!("more than {MAX_ENTRIES} entries")));
         }
-        let mut raw: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        // what the directory of the archive says, with nothing decompressed
+        let mut listed: BTreeMap<String, (usize, u64)> = BTreeMap::new();
         let mut total: u64 = 0;
         for index in 0..archive.len() {
-            let file = archive.by_index(index)?;
+            let file = archive.by_index_raw(index)?;
             if file.is_dir() {
                 continue;
             }
             let name = file.name()?.into_owned();
             check_entry_name(&name)?;
-            if raw.contains_key(&name) {
+            if listed.contains_key(&name) {
                 return Err(Error::DuplicateEntry(name));
             }
-            let mut bytes = Vec::new();
-            file.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut bytes)?;
-            if bytes.len() as u64 > MAX_ENTRY_BYTES {
-                return Err(Error::TooLarge(format!(
-                    "'{name}' is larger than {MAX_ENTRY_BYTES} bytes"
-                )));
+            let size = file.size();
+            if size > MAX_ENTRY_BYTES {
+                return Err(entry_too_large(&name));
             }
-            total += bytes.len() as u64;
+            total = total.saturating_add(size);
             if total > MAX_TOTAL_BYTES {
                 return Err(Error::TooLarge(format!(
                     "the package is larger than {MAX_TOTAL_BYTES} bytes"
                 )));
             }
-            raw.insert(name, bytes);
+            listed.insert(name, (index, size));
         }
-        let integrity_bytes = raw
+        let (index, size) = listed
             .remove(INTEGRITY_ENTRY)
             .ok_or_else(|| Error::MissingEntry(INTEGRITY_ENTRY.into()))?;
+        if size > MAX_INTEGRITY_BYTES {
+            return Err(entry_too_large(INTEGRITY_ENTRY));
+        }
+        let mut integrity_bytes = Vec::new();
+        archive
+            .by_index(index)?
+            .take(MAX_INTEGRITY_BYTES + 1)
+            .read_to_end(&mut integrity_bytes)?;
+        if integrity_bytes.len() as u64 > MAX_INTEGRITY_BYTES {
+            return Err(entry_too_large(INTEGRITY_ENTRY));
+        }
         let integrity: Integrity = serde_json::from_slice(&integrity_bytes)?;
-        integrity.verify(&raw).map_err(integrity_error)?;
+        if integrity.algorithm != ALGORITHM {
+            return Err(integrity_error(IntegrityError::UnknownAlgorithm(
+                integrity.algorithm,
+            )));
+        }
+        // one record at a time: an entry is decompressed only when it is in the archive with the size the record gives
+        let mut raw: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for (name, record) in &integrity.files {
+            let (index, size) = *listed
+                .get(name)
+                .ok_or_else(|| Error::MissingEntry(name.clone()))?;
+            let differs = || integrity_error(IntegrityError::SizeDiffers(name.clone()));
+            if size != record.size {
+                return Err(differs());
+            }
+            let mut bytes = Vec::new();
+            // one byte more than declared shows an archive that lies about the size
+            archive
+                .by_index(index)?
+                .take(size + 1)
+                .read_to_end(&mut bytes)?;
+            if bytes.len() as u64 != size {
+                return Err(differs());
+            }
+            if sha256_hex(&bytes) != record.sha256 {
+                return Err(integrity_error(IntegrityError::HashDiffers(name.clone())));
+            }
+            raw.insert(name.clone(), bytes);
+        }
+        // what the record does not list is refused without being read
+        if let Some(extra) = listed.keys().find(|n| !integrity.files.contains_key(*n)) {
+            return Err(integrity_error(IntegrityError::NotListed(extra.clone())));
+        }
         let project = raw
             .remove(PROJECT_ENTRY)
             .ok_or_else(|| Error::MissingEntry(PROJECT_ENTRY.into()))?;
