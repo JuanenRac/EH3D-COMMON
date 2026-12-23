@@ -22,7 +22,8 @@ use std::fs::{self, File};
 use std::io::{Cursor, Read, Seek, Write};
 use std::path::Path;
 
-use eh3d_container::{IntegrityError, NameError};
+use eh3d_container::integrity::ALGORITHM;
+use eh3d_container::{sha256_hex, IntegrityError, NameError};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -243,31 +244,39 @@ impl Package {
             return Err(entry_too_large(INTEGRITY_ENTRY));
         }
         let integrity: Integrity = serde_json::from_slice(&integrity_bytes)?;
+        if integrity.algorithm != ALGORITHM {
+            return Err(integrity_error(IntegrityError::UnknownAlgorithm(
+                integrity.algorithm,
+            )));
+        }
+        // one record at a time: an entry is decompressed only when it is in the archive with the size the record gives
+        let mut raw: BTreeMap<String, Vec<u8>> = BTreeMap::new();
         for (name, record) in &integrity.files {
-            let (_, size) = listed
+            let (index, size) = *listed
                 .get(name)
                 .ok_or_else(|| Error::MissingEntry(name.clone()))?;
-            if *size != record.size {
-                return Err(integrity_error(IntegrityError::SizeDiffers(name.clone())));
+            let differs = || integrity_error(IntegrityError::SizeDiffers(name.clone()));
+            if size != record.size {
+                return Err(differs());
             }
-        }
-        if let Some(extra) = listed.keys().find(|n| !integrity.files.contains_key(*n)) {
-            return Err(integrity_error(IntegrityError::NotListed(extra.clone())));
-        }
-        let mut raw: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-        for (name, (index, size)) in listed {
             let mut bytes = Vec::new();
-            // the size the directory declares is also the record's: one byte more shows that the archive lied
+            // one byte more than declared shows an archive that lies about the size
             archive
                 .by_index(index)?
                 .take(size + 1)
                 .read_to_end(&mut bytes)?;
             if bytes.len() as u64 != size {
-                return Err(integrity_error(IntegrityError::SizeDiffers(name)));
+                return Err(differs());
             }
-            raw.insert(name, bytes);
+            if sha256_hex(&bytes) != record.sha256 {
+                return Err(integrity_error(IntegrityError::HashDiffers(name.clone())));
+            }
+            raw.insert(name.clone(), bytes);
         }
-        integrity.verify(&raw).map_err(integrity_error)?;
+        // what the record does not list is refused without being read
+        if let Some(extra) = listed.keys().find(|n| !integrity.files.contains_key(*n)) {
+            return Err(integrity_error(IntegrityError::NotListed(extra.clone())));
+        }
         let project = raw
             .remove(PROJECT_ENTRY)
             .ok_or_else(|| Error::MissingEntry(PROJECT_ENTRY.into()))?;
