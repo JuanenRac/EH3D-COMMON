@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **A wrong use of `eh3d-project` ends with exit code 2 (it was 64),** as the convention of the command-line tools of the suite says.
+
+### Fixed
+
+- **The drill reader puts the holes where the file says (checked with synthetic files, not on a machine):** incremental coordinates (`G91`, `ICI,ON`) were read as absolute and are now added; a move with the tool down (`M15` to `M16`/`M17`) was drilled as a hole and is now named among the lines left out, like the repeated pattern (`M02`), the canned text (`M97`, `M98`), the mirrored axes (`M70`, `M80`, `M90`) and whatever follows `M30`, which was drilled; a comment in the body, a tool defined in the body and a number with a point after `INCH` alone no longer refuse the file; a diameter with a decimal comma was read as 0; a file without `M48` that begins with `METRIC` was taken for the free title of a teach-in file, so its unit was lost.
+- **The Gerber outline is no longer cut at another scale or place without a word:** `G70`/`G71`, incremental coordinates (`FS..I`, `G91`), the single quadrant of `G74` and the step and repeat (`SR`) are followed; what is drawn inside a block aperture is not taken as a stroke of the board; a flash of a block, a moved, scaled, mirrored, rotated or swapped image and an arc without a centre are refused with the new code `EH3D-FORMATS-015`, and more digits than the format of a Gerber file holds with `EH3D-FORMATS-010`.
+
 ## [0.5.2] - The .eh3d 1.x reader, UUID v7 and HTTPS discovery in the shared client (tried against doubles only)
 
 - **The `.eh3d` reader accepts any minor of version 1:** a `format_version` 1.x and a branch format of the same major with a newer minor are opened, unknown members are kept, and writing a branch of a newer minor keeps its number. Another major is refused as before.

@@ -292,8 +292,11 @@ struct Format {
 impl Format {
     /// A coordinate in the unit of the file as a whole number of mils.
     fn mils(&self, text: &str) -> Option<i32> {
-        let Some(metric) = self.metric else {
-            return text.parse().ok();
+        let metric = match (self.metric, self.unit_said) {
+            (Some(metric), _) => metric,
+            // a number with a point is a value in the unit the header says: it is never a count of mils
+            (None, Some(metric)) if text.contains('.') => metric,
+            _ => return text.parse().ok(),
         };
         let (negative, body) = match text.strip_prefix('-') {
             Some(r) => (true, r),
@@ -365,7 +368,11 @@ impl Format {
     /// that does not fill the digits.
     fn supposes(&self, line: &str) -> bool {
         if self.metric.is_none() {
-            return true;
+            return self.unit_said.is_none()
+                || !line
+                    .split(['X', 'Y'])
+                    .filter(|n| !n.is_empty())
+                    .all(|n| n.contains('.'));
         }
         line.split(['X', 'Y'])
             // a number with a point, and a zero, mean the same whatever the format
@@ -463,6 +470,60 @@ fn parse_coord(s: &str, fmt: &Format, x: &mut i32, y: &mut i32) -> Option<()> {
     seen.then_some(())
 }
 
+/// [`parse_coord`] for a file whose coordinates may be increments of the last position (`G91`, `ICI,ON`).
+fn move_to(s: &str, fmt: &Format, incremental: bool, x: &mut i32, y: &mut i32) -> Option<()> {
+    if !incremental {
+        return parse_coord(s, fmt, x, y);
+    }
+    let (mut dx, mut dy) = (0, 0);
+    parse_coord(s, fmt, &mut dx, &mut dy)?;
+    *x = x.saturating_add(dx);
+    *y = y.saturating_add(dy);
+    Some(())
+}
+
+/// Keeps the position of the head through a line that is not a hole (a routed move), so that a later hole that leaves an axis out is where the machine would drill it.
+fn follow(line: &str, fmt: &Format, incremental: bool, x: &mut i32, y: &mut i32) {
+    if let Some(at) = line.find(['X', 'Y']) {
+        let tail = &line[at..];
+        let end = tail
+            .find(|c: char| !(c.is_ascii_digit() || matches!(c, 'X' | 'Y' | '-' | '+' | '.')))
+            .unwrap_or(tail.len());
+        // a move that cannot be read is already named among the lines left out
+        let _ = move_to(&tail[..end], fmt, incremental, x, y);
+    }
+}
+
+/// A line that begins with `T`: the number of the tool and what follows it (`C0.8`, `F200`, `S3`).
+fn tool_words(line: &str) -> Option<(u8, &str)> {
+    let rest = line.strip_prefix('T')?;
+    let end = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    let number = rest[..end].parse().ok()?;
+    let words = rest[end..].trim_start();
+    matches!(
+        words.chars().next(),
+        None | Some('C' | 'F' | 'S' | 'B' | 'H' | 'Z')
+    )
+    .then_some((number, words))
+}
+
+/// The diameter of the words of a tool, when they give one; `Err` when it cannot be read. A decimal comma is read as a point.
+fn diameter_of(words: &str) -> Result<Option<f64>, ()> {
+    let Some((_, after)) = words.split_once('C') else {
+        return Ok(None);
+    };
+    let end = after
+        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ','))
+        .unwrap_or(after.len());
+    after[..end]
+        .replace(',', ".")
+        .parse()
+        .map(Some)
+        .map_err(|_| ())
+}
+
 /// Whether a first line is the start of an Excellon file and not the free text of an old teach-in file.
 fn looks_like_excellon(l: &str) -> bool {
     let mut c = l.chars();
@@ -472,7 +533,7 @@ fn looks_like_excellon(l: &str) -> bool {
             .next()
             .is_some_and(|d| d.is_ascii_digit() || d == '-' || d == '+' || d == '.'),
         Some(';') => true,
-        Some('M') => l == "M71" || l == "M72",
+        Some('M') => l == "M71" || l == "M72" || l.starts_with("METRIC"),
         _ => l.starts_with("METRIC") || l.starts_with("INCH"),
     }
 }
@@ -562,6 +623,8 @@ fn parse_unchecked(
     let mut supposed = None::<FormatError>;
     let (mut tool, mut x, mut y) = (None::<u8>, 0, 0);
     let mut in_header = false;
+    // increments (`G91`, `ICI,ON`), the tool down in a routed move (`M15` to `M16`/`M17`) and the end of the program (`M30`)
+    let (mut incremental, mut down, mut ended) = (false, false, false);
     let mut fmt = Format::default();
     // Old teach-in files start with free text (title, unit note) that ends at the first `%`.
     // (a file whose first line is already Excellon - a tool, a coordinate, a comment, a unit - has no such text: a `%` at its end is not the end of a title)
@@ -586,6 +649,7 @@ fn parse_unchecked(
         };
         if line == "M48" {
             in_header = true;
+            ended = false;
             continue;
         }
         if line.starts_with('%') {
@@ -597,6 +661,14 @@ fn parse_unchecked(
             .strip_prefix(';')
             .map(str::trim_start)
             .filter(|c| c.starts_with("FILE_FORMAT="));
+        if line.starts_with(';') && comment_format.is_none() {
+            continue;
+        }
+        if ended && !line.starts_with('M') {
+            // after the end of the program nothing is drilled, and what is there is said
+            note_ignored(&mut out, n + 1, raw);
+            continue;
+        }
         if line.starts_with("METRIC")
             || line.starts_with("INCH")
             || line == "M71"
@@ -616,42 +688,88 @@ fn parse_unchecked(
             }
             continue;
         }
-        if line.starts_with('M') {
-            // M30 end of program; M15/M16 put the tool down and up for a routed slot, which this format of holes does not hold: said, not lost
-            if line == "M15" || line == "M16" {
+        if let Some(on) = line.strip_prefix("ICI") {
+            match on.trim_start_matches([',', ' ']) {
+                "ON" => incremental = true,
+                "OFF" => incremental = false,
+                _ => return Err(bad()),
+            }
+            continue;
+        }
+        if ["FMAT", "VER,", "DETECT,", "ATC,"]
+            .iter()
+            .any(|w| line.starts_with(w))
+        {
+            continue;
+        }
+        if let Some(after) = line.strip_prefix('M') {
+            let end = after
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(after.len());
+            let at_a_place = after[end..].contains(['X', 'Y']);
+            // M30 end of program. What moves, cuts, repeats or mirrors and is not holes is said, not lost: a routed slot (M15 to M16/M17), a route of
+            // limited depth (M14), a repeated pattern (M02 with an offset), a canned text (M97, M98) and swapped or mirrored axes (M70, M80, M90)
+            let left_out = match after[..end].parse::<u32>() {
+                Ok(30) => {
+                    ended = true;
+                    false
+                }
+                Ok(15) => {
+                    down = true;
+                    true
+                }
+                Ok(16 | 17) => {
+                    down = false;
+                    true
+                }
+                Ok(2) => at_a_place,
+                Ok(14 | 70 | 80 | 90 | 97 | 98) => true,
+                _ => false,
+            };
+            if left_out {
                 note_ignored(&mut out, n + 1, raw);
             }
             continue;
         }
         if in_header {
             if let Some(def) = line.strip_prefix('T') {
-                if let Some((num, dia)) = def.split_once('C') {
-                    let t: u8 = num.parse().map_err(|_| bad())?;
+                if let Some((num, words)) = def.split_once('C') {
+                    let end = num.find(|c: char| !c.is_ascii_digit()).unwrap_or(num.len());
+                    let t: u8 = num[..end].parse().map_err(|_| bad())?;
                     // Trailing feed/speed words (F.., S..) may follow the diameter.
-                    let end = dia
-                        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
-                        .unwrap_or(dia.len());
-                    out.diameters
-                        .push((t, dia[..end].parse().map_err(|_| bad())?));
+                    let diameter = diameter_of(&format!("C{words}")).map_err(|()| bad())?;
+                    out.diameters.extend(diameter.map(|d| (t, d)));
                 }
             }
             continue;
         }
         if line.starts_with('G') || line.starts_with("INCH") || line.starts_with("METRIC") {
-            // `G05` (drill mode) and `G90` (absolute) say nothing to do; a `G00`/`G01`/`G85` with a position is a slot, which is not read
+            // `G05` (drill mode) says nothing to do, `G90`/`G91` say whether the coordinates are absolute or increments; a `G00`/`G01`/`G85` with a
+            // position is a slot, which is not read
+            if line.contains("G90") {
+                incremental = false;
+            }
+            if line.contains("G91") {
+                incremental = true;
+            }
             if line.len() > 3 && line[1..].chars().any(|c| c == 'X' || c == 'Y') {
                 note_ignored(&mut out, n + 1, raw);
+                let used = chosen.and_then(|c| fmt.completed(c)).unwrap_or(fmt);
+                follow(line, &used, incremental, &mut x, &mut y);
             }
             continue;
         }
-        if let Some(num) = line.strip_prefix('T') {
-            let t: u8 = num.parse().map_err(|_| bad())?;
+        if line.starts_with('T') {
+            let (t, words) = tool_words(line).ok_or_else(bad)?;
+            // a file without `M48` may define its tools in the body: the diameter is kept, and the tool is used from its first hole
+            let diameter = diameter_of(words).map_err(|()| bad())?;
+            out.diameters.extend(diameter.map(|d| (t, d)));
             if t == 0 {
                 // T0: the tool is put away (KiCad and Altium write it before the end); it is no tool of the job
                 tool = None;
                 continue;
             }
-            if !out.tools.contains(&t) {
+            if diameter.is_none() && !out.tools.contains(&t) {
                 out.tools.push(t);
             }
             tool = Some(t);
@@ -676,7 +794,12 @@ fn parse_unchecked(
         if chosen.is_some() {
             out.metric = used.metric == Some(true);
         }
-        parse_coord(line, &used, &mut x, &mut y).ok_or_else(bad)?;
+        move_to(line, &used, incremental, &mut x, &mut y).ok_or_else(bad)?;
+        if down {
+            // the tool is down: a move of a routed slot, not a hole
+            note_ignored(&mut out, n + 1, raw);
+            continue;
+        }
         if chosen.is_none() && supposed.is_none() && fmt.supposes(line) {
             supposed = Some(FormatError {
                 code: Code::NcdFormatAssumed,
@@ -684,6 +807,9 @@ fn parse_unchecked(
                 column: None,
                 detail: line.to_string(),
             });
+        }
+        if !out.tools.contains(&t) {
+            out.tools.push(t);
         }
         out.holes.push(Hole {
             tool: t,
