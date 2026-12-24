@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **A Gerber file that declares no unit is refused (it was read in inches without a word):** a file with neither `MO` nor the old `G70` or `G71` gives the new code `EH3D-FORMATS-016`, in the eight languages. Excellon files are read as before.
 - **A wrong use of `eh3d-project` ends with exit code 2 (it was 64),** as the convention of the command-line tools of the suite says.
 
 ### Fixed

@@ -9,7 +9,8 @@
 //!
 //! What changes where the strokes are is followed: the units (`MO`, `G70`, `G71`), incremental coordinates (`FS..I`, `G91`), the single
 //! quadrant of `G74` and the step and repeat (`SR`). What is drawn inside a block aperture (`AB`) is its definition and not a stroke of
-//! the board. A flash of a block and an image that is moved, scaled, mirrored, rotated or swapped (`OF`, `SF`, `MI`, `IR`, `AS`) are not
+//! the board. A file that declares no unit (neither `MO` nor the old `G70` or `G71`) is refused (`EH3D-FORMATS-016`): inches and millimetres
+//! are both plausible and nothing is supposed. A flash of a block and an image that is moved, scaled, mirrored, rotated or swapped (`OF`, `SF`, `MI`, `IR`, `AS`) are not
 //! followed: the file is refused (`EH3D-FORMATS-015`), since the path would be somewhere else.
 
 use crate::error::{Code, FormatError};
@@ -256,6 +257,7 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
     };
     let mut mm_per_unit = 25.4;
     let mut saw_format = false;
+    let mut saw_units = false;
     let (mut x, mut y) = (0.0f64, 0.0f64);
     let mut last_op = 0u32;
     let mut mode = 1u8; // 1 line, 2 clockwise arc, 3 counterclockwise arc
@@ -338,8 +340,10 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
                 }
             } else if stmt.starts_with("MOMM") {
                 mm_per_unit = 1.0;
+                saw_units = true;
             } else if stmt.starts_with("MOIN") {
                 mm_per_unit = 25.4;
+                saw_units = true;
             }
             continue;
         }
@@ -352,8 +356,10 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
         for g in codes(&block, 'G') {
             match g {
                 1..=3 => mode = g as u8,
-                70 => mm_per_unit = 25.4,
-                71 => mm_per_unit = 1.0,
+                70 | 71 => {
+                    mm_per_unit = if g == 70 { 25.4 } else { 1.0 };
+                    saw_units = true;
+                }
                 74 => single = true,
                 75 => single = false,
                 90 => incremental = false,
@@ -468,6 +474,14 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
             detail: String::new(),
         });
     }
+    if !saw_units {
+        return Err(FormatError {
+            code: Code::GerberNoUnits,
+            line: None,
+            column: None,
+            detail: String::new(),
+        });
+    }
     if runs.is_empty() {
         return Err(FormatError {
             code: Code::GerberNoOutline,
@@ -525,6 +539,26 @@ X1.5Y0D01*"
         assert!(outline("M02*", 72)
             .unwrap_err()
             .starts_with("EH3D-FORMATS-008"));
+    }
+
+    #[test]
+    fn a_file_that_declares_no_unit_is_refused() {
+        let drawn = "X0Y0D02*\nX10000D01*\nM02*";
+        let bare = format!("%FSLAX24Y24*%\n{drawn}");
+        let e = outline_checked(&bare, 72).unwrap_err();
+        assert_eq!(e.code, Code::GerberNoUnits);
+        assert!(e.to_string().starts_with("EH3D-FORMATS-016"), "{e}");
+        // a comment that names a unit declares nothing
+        let comment = format!("%FSLAX24Y24*%\nG04 MOMM G71*\n{drawn}");
+        assert_eq!(
+            outline_checked(&comment, 72).unwrap_err().code,
+            Code::GerberNoUnits
+        );
+        // each of the four ways of declaring it is enough
+        for unit in ["%MOMM*%", "%MOIN*%", "G70*", "G71*"] {
+            let text = format!("%FSLAX24Y24*%\n{unit}\n{drawn}");
+            assert!(outline_checked(&text, 72).is_ok(), "{unit}");
+        }
     }
 
     #[test]
