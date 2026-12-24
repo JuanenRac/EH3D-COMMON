@@ -54,6 +54,32 @@ pub struct Seal {
     pub reason: Option<String>,
 }
 
+/// A [`Seal`] as a record holds it, with the members this version does not know.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SealRecord {
+    /// Who sealed it.
+    pub by: String,
+    /// When, as the caller wrote it.
+    pub at: String,
+    /// Why, in a few words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// What this crate does not know.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+impl From<Seal> for SealRecord {
+    fn from(seal: Seal) -> SealRecord {
+        SealRecord {
+            by: seal.by,
+            at: seal.at,
+            reason: seal.reason,
+            extra: BTreeMap::new(),
+        }
+    }
+}
+
 /// A signature slot. The key that made it is never in the file: `key_id` only names it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignatureRecord {
@@ -63,6 +89,9 @@ pub struct SignatureRecord {
     pub key_id: String,
     /// The signature, in lowercase hexadecimal.
     pub value: String,
+    /// What this crate does not know.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 /// An encryption slot of a branch: the entries are ciphertext and the key is outside the file.
@@ -75,6 +104,9 @@ pub struct EncryptionRecord {
     /// What the algorithm needs besides the key (nonces, salts); never a secret.
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub parameters: Value,
+    /// What this crate does not know.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 /// What `branch.json` holds.
@@ -98,7 +130,7 @@ pub struct BranchRecord {
     pub depends: Vec<Dependency>,
     /// Its seal, when it is sealed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seal: Option<Seal>,
+    pub seal: Option<SealRecord>,
     /// Its signature, when it is signed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature: Option<SignatureRecord>,
@@ -156,7 +188,7 @@ pub struct ProjectRecord {
     pub branches: Vec<BranchIndexEntry>,
     /// The seal of the whole project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seal: Option<Seal>,
+    pub seal: Option<SealRecord>,
     /// The signature of the whole project (covers the hash of every branch).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature: Option<SignatureRecord>,
@@ -274,6 +306,16 @@ mod tests {
     }
 
     #[test]
+    fn members_of_a_newer_version_stay_in_the_seal_and_in_the_slots() {
+        let text = r#"{"branch":"pcb","app":"a","format":"1.0","app_version":"0","content_hash":"h","encryption":{"algorithm":"x","key_id":"k","n1":1},"seal":{"at":"t","by":"b","n2":2},"signature":{"algorithm":"x","key_id":"k","n3":3,"value":"00"}}"#;
+        let record: BranchRecord = serde_json::from_str(text).unwrap();
+        let back = serde_json::to_value(&record).unwrap();
+        assert_eq!(back["encryption"]["n1"], 1);
+        assert_eq!(back["seal"]["n2"], 2);
+        assert_eq!(back["signature"]["n3"], 3);
+    }
+
+    #[test]
     fn the_signing_message_leaves_the_signature_out() {
         let mut record: BranchRecord = serde_json::from_str(
             r#"{"branch":"pcb","app":"a","format":"1.0","app_version":"0","content_hash":"h"}"#,
@@ -284,6 +326,7 @@ mod tests {
             algorithm: "x".into(),
             key_id: "k".into(),
             value: "00".into(),
+            extra: BTreeMap::new(),
         });
         assert_eq!(unsigned, signing_message(BRANCH_SIGNATURE_LABEL, &record));
         assert!(unsigned.starts_with(b"eh3d-branch-signature-v1\n"));

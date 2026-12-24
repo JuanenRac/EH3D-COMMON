@@ -30,6 +30,7 @@ const EOCD_SIGNATURE: u32 = 0x0605_4b50;
 const ZIP64_LOCATOR_SIGNATURE: u32 = 0x0706_4b50;
 const ZIP64_EOCD_SIGNATURE: u32 = 0x0606_4b50;
 const CENTRAL_SIGNATURE: u32 = 0x0201_4b50;
+const LOCAL_SIGNATURE: u32 = 0x0403_4b50;
 const EOCD_LEN: usize = 22;
 const FLAG_ENCRYPTED: u16 = 0x0001;
 const FLAG_DESCRIPTOR: u16 = 0x0008;
@@ -66,6 +67,28 @@ pub struct Container<R: Read + Seek> {
 
 fn damaged(detail: &str) -> ContainerError {
     ContainerError::Rejected(Violation::new(PkgCode::DamagedArchive, detail))
+}
+
+/// Whether the local header at `at`, which ends before `end`, holds the name `name`.
+fn local_name_is(
+    reader: &mut (impl Read + Seek),
+    at: u64,
+    end: u64,
+    name: &[u8],
+) -> Result<bool, ContainerError> {
+    let mut header = [0u8; 30];
+    reader.seek(SeekFrom::Start(at))?;
+    reader.read_exact(&mut header)?;
+    let length = usize::from(le16(&header, 26));
+    if le32(&header, 0) != LOCAL_SIGNATURE
+        || length != name.len()
+        || at.saturating_add(30 + length as u64) > end
+    {
+        return Ok(false);
+    }
+    let mut local = vec![0u8; length];
+    reader.read_exact(&mut local)?;
+    Ok(local == name)
 }
 
 fn le16(b: &[u8], at: usize) -> u16 {
@@ -246,11 +269,17 @@ impl<R: Read + Seek> Container<R> {
             )
             .into());
         }
+        if directory.size > MAX_DIRECTORY_BYTES {
+            return Err(Violation::new(
+                PkgCode::Limit,
+                format!("the central directory is larger than {MAX_DIRECTORY_BYTES} bytes"),
+            )
+            .into());
+        }
         // A record is at least 46 bytes; this also keeps the directory small enough to hold.
         let most_per_record = 46 + 3 * u64::from(u16::MAX);
         if directory.size < directory.count * 46
             || directory.size > directory.count.saturating_mul(most_per_record)
-            || directory.size > MAX_DIRECTORY_BYTES
         {
             return Err(damaged(
                 "the size of the central directory does not fit its entries",
@@ -419,6 +448,17 @@ impl<R: Read + Seek> Container<R> {
             }
             if local.saturating_add(30) > directory.offset {
                 return Err(damaged("an entry starts after the central directory"));
+            }
+            // Another reader may take the name from the local header: both have to say the same.
+            if spec.policy == Policy::Strict
+                && !local_name_is(&mut reader, local, directory.offset, name_bytes)?
+            {
+                return Err(Violation::new(
+                    PkgCode::DamagedArchive,
+                    "the local header names the entry differently from the central directory",
+                )
+                .at(name)
+                .into());
             }
             entries.push(EntryInfo {
                 name,

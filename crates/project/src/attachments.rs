@@ -444,6 +444,7 @@ fn check_url(url: &str) -> Result<(), String> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttachmentIndex {
     /// The schema number.
+    #[serde(default = "first_schema")]
     pub schema: u32,
     /// The attachments, by their identifier.
     #[serde(default)]
@@ -451,6 +452,10 @@ pub struct AttachmentIndex {
     /// What this crate does not know.
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
+}
+
+fn first_schema() -> u32 {
+    1
 }
 
 impl Default for AttachmentIndex {
