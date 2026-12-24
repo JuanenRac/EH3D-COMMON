@@ -258,19 +258,29 @@ jobs:
           import json
           import os
           import subprocess
+          import time
           from pathlib import Path
+
+          def run_git(command):
+              # a command that fails on the network is tried again, three times
+              for attempt in (1, 2, 3):
+                  if subprocess.run(command).returncode == 0:
+                      return
+                  time.sleep(5 * attempt)
+              raise SystemExit("failed three times: " + " ".join(command))
+
 
           owner, me = os.environ["GITHUB_REPOSITORY"].split("/")
           consumer = os.environ["CONSUMER"]
           pending, seen = [consumer], {me, consumer}
-          subprocess.run(["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{owner}/{consumer}.git", consumer], check=True)
+          run_git(["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{owner}/{consumer}.git", consumer])
           while pending:
               manifest = json.loads(Path(pending.pop(), "eh3d.project.json").read_text(encoding="utf-8"))
               for dep in manifest.get("depends_on") or []:
                   if dep in seen:
                       continue
                   seen.add(dep)
-                  subprocess.run(["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{owner}/{dep}.git", dep], check=True)
+                  run_git(["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{owner}/{dep}.git", dep])
                   pending.append(dep)
           PY
       - name: Rust toolchain
