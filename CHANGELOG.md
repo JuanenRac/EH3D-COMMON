@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A server found on the local network that announces HTTPS is now reached over HTTPS (tried against responders and servers made in the tests, not against a real server):** the mDNS resolver reads the text record and gives `https://host:port` when it says `scheme=https`; a server that does not say it is still given as `host:port`. `server_tls_pin` also takes the pairing code of the server (`eh3d-pin:...`, the public key of its certificate); the certificate is verified as before and never skipped.
+
 ### Changed
 
 - **The workflows are checked by zizmor, as advice:** `.github/workflows/zizmor.yml` calls the shared reusable workflow, pinned by its full commit; only a finding of high severity fails the run.

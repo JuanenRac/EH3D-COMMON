@@ -12,6 +12,9 @@
 //! packet is read for at most 128 records. Only what the network says is reported: a server needs a pointer record to the service **and** a service
 //! record with a port; the address is the one of an address record when there is one, else the name of the host that the service record gives.
 //!
+//! A server that says `scheme=https` in the text record of its service is given as `https://host:port` (it announces the port of its HTTPS proxy, never the
+//! plain one), so that the program reaches it over TLS with the certificate pinned; without it, as `host:port`, plain HTTP, as older servers announce.
+//!
 //! What it finds is a *candidate*: the program shows it to the person, who accepts it; nothing connects by itself and nothing is trusted because it
 //! answered on the network (any device of the network can answer).
 
@@ -33,9 +36,12 @@ const MAX_NAME: usize = 255;
 const MAX_JUMPS: usize = 16;
 const MAX_KEPT: usize = 32;
 const MAX_ADDRS: usize = 64;
+/// How long the search still waits for the text record of a server whose address is already known.
+const TXT_GRACE: Duration = Duration::from_millis(500);
 
 const T_A: u16 = 1;
 const T_PTR: u16 = 12;
+const T_TXT: u16 = 16;
 const T_SRV: u16 = 33;
 const T_AAAA: u16 = 28;
 const CLASS_IN: u16 = 1;
@@ -76,11 +82,24 @@ pub fn build_response(
     addr: Ipv4Addr,
     ttl: u32,
 ) -> Result<Vec<u8>, String> {
+    build_response_with_txt(service, instance, host, port, addr, ttl, &[])
+}
+
+/// As [`build_response`], with a text record of `key=value` lines (such as `scheme=https`) when `txt` is not empty.
+pub fn build_response_with_txt(
+    service: &str,
+    instance: &str,
+    host: &str,
+    port: u16,
+    addr: Ipv4Addr,
+    ttl: u32,
+    txt: &[&str],
+) -> Result<Vec<u8>, String> {
     let full = format!("{instance}.{service}");
     let mut p = vec![0u8; 12];
     p[2] = 0x84; // a response, authoritative
     p[7] = 1; // one answer
-    p[11] = 2; // two additional records
+    p[11] = if txt.is_empty() { 2 } else { 3 }; // the additional records
     let record = |p: &mut Vec<u8>, owner: &str, kind: u16, rdata: &[u8]| -> Result<(), String> {
         encode_name(owner, p)?;
         p.extend_from_slice(&kind.to_be_bytes());
@@ -98,6 +117,15 @@ pub fn build_response(
     encode_name(host, &mut srv)?;
     record(&mut p, &full, T_SRV, &srv)?;
     record(&mut p, host, T_A, &addr.octets())?;
+    if !txt.is_empty() {
+        let mut data = Vec::new();
+        for line in txt {
+            let len = u8::try_from(line.len()).map_err(|_| "a text line is too long")?;
+            data.push(len);
+            data.extend_from_slice(line.as_bytes());
+        }
+        record(&mut p, &full, T_TXT, &data)?;
+    }
     Ok(p)
 }
 
@@ -160,6 +188,23 @@ pub struct Found {
     pub port: u16,
     /// The addresses of the host that came with the answers.
     pub addrs: Vec<IpAddr>,
+    /// The text record of the service says `scheme=https`.
+    pub secure: bool,
+}
+
+/// Whether the strings of a text record say `scheme=https`; the key and the value are taken without regard to case.
+fn says_https(rdata: &[u8]) -> bool {
+    let mut rest = rdata;
+    while let Some((&len, after)) = rest.split_first() {
+        let Some((line, next)) = after.split_at_checked(usize::from(len)) else {
+            return false;
+        };
+        if line.eq_ignore_ascii_case(b"scheme=https") {
+            return true;
+        }
+        rest = next;
+    }
+    false
 }
 
 fn usable(addr: &IpAddr) -> bool {
@@ -173,8 +218,17 @@ fn usable(addr: &IpAddr) -> bool {
 }
 
 impl Found {
-    /// `host:port` as the settings take it: the first usable IPv4 address, else the first usable IPv6 one (in brackets), else the name of the host.
+    /// The address as the settings take it: the first usable IPv4 address, else the first usable IPv6 one (in brackets), else the name of the host,
+    /// with the port; with `https://` in front when the server says it is reached that way.
     pub fn address(&self) -> String {
+        if self.secure {
+            format!("https://{}", self.authority())
+        } else {
+            self.authority()
+        }
+    }
+
+    fn authority(&self) -> String {
         let v4 = self.addrs.iter().find(|a| a.is_ipv4() && usable(a));
         let v6 = self.addrs.iter().find(|a| a.is_ipv6() && usable(a));
         match (v4, v6) {
@@ -191,9 +245,24 @@ pub struct Collected {
     ptrs: Vec<String>,
     srvs: Vec<(String, String, u16)>,
     addrs: Vec<(String, IpAddr)>,
+    /// The services whose text record has come, and whether it says `scheme=https`.
+    txts: Vec<(String, bool)>,
 }
 
 impl Collected {
+    /// Whether the text record of this service has come.
+    fn has_txt(&self, full: &str) -> bool {
+        self.txts
+            .iter()
+            .any(|(owner, _)| owner.eq_ignore_ascii_case(full))
+    }
+
+    fn all_have_txt(&self, found: &[Found], service: &str) -> bool {
+        found
+            .iter()
+            .all(|f| self.has_txt(&format!("{}.{service}", f.instance)))
+    }
+
     /// Reads one packet. A packet that is not a response, is cut short or is hostile adds nothing (or only what was read before the damage).
     pub fn absorb(&mut self, p: &[u8], service: &str) {
         let Some(flags) = u16_at(p, 2) else {
@@ -269,6 +338,9 @@ impl Collected {
                     octets.copy_from_slice(rdata);
                     self.addrs.push((owner, IpAddr::V6(Ipv6Addr::from(octets))));
                 }
+                T_TXT if self.txts.len() < MAX_ADDRS => {
+                    self.txts.push((owner, says_https(rdata)));
+                }
                 _ => {}
             }
         }
@@ -301,6 +373,10 @@ impl Collected {
                 host: host.clone(),
                 port: *port,
                 addrs,
+                secure: self
+                    .txts
+                    .iter()
+                    .any(|(owner, https)| *https && owner.eq_ignore_ascii_case(full)),
             };
             if !out.iter().any(|f| f.address() == one.address()) {
                 out.push(one);
@@ -377,7 +453,11 @@ impl MdnsResolver {
         let mut last_sent: Option<Instant> = None;
         let mut packets = 0;
         let mut buf = vec![0u8; MAX_PACKET];
+        let mut addressed_at: Option<Instant> = None;
         while started.elapsed() < within {
+            if addressed_at.is_some_and(|t| t.elapsed() >= TXT_GRACE) {
+                break;
+            }
             if last_sent.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
                 let _ = socket.send_to(&query, self.target);
                 last_sent = Some(Instant::now());
@@ -398,7 +478,11 @@ impl MdnsResolver {
                     }
                     let found = collected.found(&self.service);
                     if !found.is_empty() && found.iter().all(|f| !f.addrs.is_empty()) {
-                        break;
+                        // the text record says how the server is reached: a little more is waited for it when it came apart
+                        if collected.all_have_txt(&found, &self.service) {
+                            break;
+                        }
+                        addressed_at.get_or_insert_with(Instant::now);
                     }
                 }
                 Err(e)
@@ -470,8 +554,15 @@ mod tests {
             host: "cm5.local".to_string(),
             port: 18200,
             addrs: vec![],
+            secure: false,
         };
         assert_eq!(found.address(), "cm5.local:18200");
+        let secure = Found {
+            port: 443,
+            secure: true,
+            ..found
+        };
+        assert_eq!(secure.address(), "https://cm5.local:443");
     }
 
     #[test]
@@ -481,6 +572,7 @@ mod tests {
             host: "h.local".to_string(),
             port: 1,
             addrs,
+            secure: false,
         };
         let any: IpAddr = Ipv4Addr::UNSPECIFIED.into();
         let link_local: IpAddr = "fe80::1".parse::<Ipv6Addr>().unwrap().into();
@@ -489,6 +581,61 @@ mod tests {
         assert_eq!(f(vec![any, link_local]).address(), "h.local:1");
         assert_eq!(f(vec![link_local, global]).address(), "[2001:db8::7]:1");
         assert_eq!(f(vec![global, lan]).address(), "10.0.0.2:1");
+    }
+
+    fn with_txt(port: u16, txt: &[&str]) -> Vec<u8> {
+        let addr = Ipv4Addr::new(192, 0, 2, 10);
+        build_response_with_txt(SERVICE, "x", "cm5.local", port, addr, 120, txt).unwrap()
+    }
+
+    #[test]
+    fn a_server_that_says_scheme_https_is_given_as_an_https_address() {
+        for line in ["scheme=https", "Scheme=HTTPS"] {
+            let p = with_txt(443, &["txtvers=1", line, "path=/api/v1"]);
+            let found = parse_response(&p, SERVICE);
+            assert!(found[0].secure, "{line}");
+            assert_eq!(found[0].address(), "https://192.0.2.10:443");
+        }
+    }
+
+    #[test]
+    fn an_older_server_is_still_given_as_host_and_port() {
+        for txt in [
+            &[][..],
+            &["path=/api/v1"],
+            &["scheme=http"],
+            &["scheme=httpsx", "xscheme=https", ""],
+        ] {
+            let found = parse_response(&with_txt(18200, txt), SERVICE);
+            assert!(!found[0].secure, "{txt:?}");
+            assert_eq!(found[0].address(), "192.0.2.10:18200");
+        }
+        // a line that claims more bytes than there are says nothing
+        assert!(!says_https(&[40, b's']));
+    }
+
+    #[test]
+    fn a_text_record_that_comes_apart_is_waited_for() {
+        let responder = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let target = responder.local_addr().unwrap();
+        let handle = std::thread::spawn(move || {
+            let mut buf = [0u8; 512];
+            responder
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let (_, from) = responder.recv_from(&mut buf).unwrap();
+            responder.send_to(&with_txt(443, &[]), from).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            responder
+                .send_to(&with_txt(443, &["scheme=https"]), from)
+                .unwrap();
+        });
+        let resolver = MdnsResolver::default()
+            .with_target(target)
+            .with_bind("127.0.0.1:0".parse().unwrap());
+        let list = resolver.find(Duration::from_secs(5));
+        handle.join().unwrap();
+        assert_eq!(list, vec!["https://192.0.2.10:443".to_string()]);
     }
 
     #[test]

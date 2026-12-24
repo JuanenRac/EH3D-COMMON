@@ -9,6 +9,9 @@
 //! the handshake) is checked by the library with its normal algorithms. The chain of authorities, the name and the dates are not checked, on purpose:
 //! the pinned certificate is the identity, and a server on the workshop network usually has a certificate it made itself.
 //!
+//! A pin may also be the pairing code of the phones (`eh3d-pin:...`): the SHA-256 of the public key of that certificate, which stays the same when
+//! the certificate is renewed with the same key. A code that names a host counts for that host only.
+//!
 //! `server_tls_pinning = off` (a bench only) takes any certificate: the traffic is still encrypted, but whoever answers at the address is believed. With
 //! the pinning on and no fingerprint written, no connection is made. A refusal says the fingerprint that was shown, so the person can compare it with
 //! what the server says and pin it; the client never pins it by itself.
@@ -28,6 +31,7 @@ use rustls::{
 };
 
 use crate::errors::TransportError;
+use crate::settings::PAIRING_PREFIX;
 use crate::transport::{
     check_headers, check_request_part, parse_response_full, request_head, FullReply, Reply,
     Request, Transport,
@@ -48,10 +52,68 @@ fn same(a: &str, b: &str) -> bool {
             == 0
 }
 
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let mut n = 0u32;
+        for i in 0..3 {
+            n = (n << 8) | u32::from(chunk.get(i).copied().unwrap_or(0));
+        }
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(char::from(ALPHABET[(n >> (18 - 6 * i)) as usize & 63]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// The SHA-256, in base64, of the public key (SubjectPublicKeyInfo) of a certificate (DER): what the pairing code holds. `None` when the
+/// certificate cannot be read.
+pub fn key_pin(der: &[u8]) -> Option<String> {
+    let certificate = CertificateDer::from(der);
+    let parsed = rustls::server::ParsedCertificate::try_from(&certificate).ok()?;
+    let digest = ring::digest::digest(
+        &ring::digest::SHA256,
+        parsed.subject_public_key_info().as_ref(),
+    );
+    Some(base64(digest.as_ref()))
+}
+
+/// Whether the certificate answers to one of the pins, for the server at `authority` (`host:port`).
+fn pinned(pins: &[String], authority: &str, der: &[u8]) -> bool {
+    let seen = fingerprint(der);
+    pins.iter()
+        .any(|pin| match pin.strip_prefix(PAIRING_PREFIX) {
+            None => same(pin, &seen),
+            Some(code) => {
+                let (named, wanted) = match code.rsplit_once(':') {
+                    Some((named, wanted)) => (Some(named), wanted),
+                    None => (None, code),
+                };
+                let for_this_server = named.is_none_or(|named| {
+                    named.eq_ignore_ascii_case(authority)
+                        || named
+                            .trim_start_matches('[')
+                            .trim_end_matches(']')
+                            .eq_ignore_ascii_case(host_of(authority))
+                });
+                for_this_server && key_pin(der).is_some_and(|key| same(&key, wanted))
+            }
+        })
+}
+
+/// The fingerprint of the certificate the server showed, and whether it was taken.
+type Shown = Arc<Mutex<Option<(String, bool)>>>;
+
 struct PinVerifier {
     pins: Vec<String>,
     pinning: bool,
-    shown: Arc<Mutex<Option<String>>>,
+    authority: String,
+    shown: Shown,
     algorithms: WebPkiSupportedAlgorithms,
 }
 
@@ -70,11 +132,11 @@ impl ServerCertVerifier for PinVerifier {
         _ocsp_response: &[u8],
         _now: UnixTime,
     ) -> Result<ServerCertVerified, TlsError> {
-        let seen = fingerprint(end_entity.as_ref());
+        let taken = !self.pinning || pinned(&self.pins, &self.authority, end_entity.as_ref());
         if let Ok(mut g) = self.shown.lock() {
-            *g = Some(seen.clone());
+            *g = Some((fingerprint(end_entity.as_ref()), taken));
         }
-        if !self.pinning || self.pins.iter().any(|p| same(p, &seen)) {
+        if taken {
             Ok(ServerCertVerified::assertion())
         } else {
             Err(TlsError::General(
@@ -114,8 +176,8 @@ pub struct TlsTransport {
 }
 
 impl TlsTransport {
-    /// HTTPS to `address` (`https://host[:port]`, port 443 when none is given), taking only a certificate whose fingerprint is in `pins` (64 lowercase
-    /// hexadecimal digits each, see [`crate::settings::normalize_pin`]).
+    /// HTTPS to `address` (`https://host[:port]`, port 443 when none is given), taking only a certificate that answers to one of `pins` (fingerprints
+    /// or pairing codes, see [`crate::settings::normalize_tls_pin`]).
     pub fn new(address: impl Into<String>, pins: Vec<String>) -> TlsTransport {
         TlsTransport {
             address: address.into(),
@@ -201,6 +263,7 @@ impl Transport for TlsTransport {
         let verifier = Arc::new(PinVerifier {
             pins: self.pins.clone(),
             pinning: self.pinning,
+            authority: authority.clone(),
             shown: shown.clone(),
             algorithms: provider.signature_verification_algorithms,
         });
@@ -230,7 +293,7 @@ impl Transport for TlsTransport {
             if let Err(e) = conn.complete_io(&mut socket) {
                 let seen = shown.lock().ok().and_then(|g| g.clone());
                 return Err(match seen {
-                    Some(seen) if self.pinning && !self.pins.iter().any(|p| same(p, &seen)) => {
+                    Some((seen, false)) => {
                         bad(format!(
                             "{authority}: the certificate of the server is not a pinned one (it shows the fingerprint {seen}); nothing was sent"
                         ))
@@ -312,7 +375,9 @@ mod tests {
                         Ok(n) => got.extend_from_slice(&buf[..n]),
                     }
                 }
-                *count.lock().unwrap() += 1;
+                if !got.is_empty() {
+                    *count.lock().unwrap() += 1;
+                }
                 let body = "{\"ok\":true}";
                 let reply = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -361,6 +426,76 @@ mod tests {
         assert!(matches!(e, TransportError::Connect(_)), "{text}");
         assert!(text.contains(&print), "{text}");
         assert_eq!(*served.lock().unwrap(), 0);
+    }
+
+    /// The pairing code of the key of the certificate that the server of the test shows.
+    fn code_of(port: u16) -> String {
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let shown = Arc::new(Mutex::new(None));
+        let verifier = Arc::new(PinVerifier {
+            pins: Vec::new(),
+            pinning: false,
+            authority: String::new(),
+            shown,
+            algorithms: provider.signature_verification_algorithms,
+        });
+        let config = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(verifier)
+            .with_no_client_auth();
+        let name = server_name("127.0.0.1").unwrap();
+        let mut conn = ClientConnection::new(Arc::new(config), name).unwrap();
+        let mut socket = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        while conn.is_handshaking() {
+            conn.complete_io(&mut socket).unwrap();
+        }
+        let leaf = conn.peer_certificates().unwrap()[0].clone();
+        format!("{PAIRING_PREFIX}{}", key_pin(leaf.as_ref()).unwrap())
+    }
+
+    #[test]
+    fn the_key_pin_is_the_sha_256_of_the_public_key_of_the_certificate() {
+        let made = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+        let spki = made.key_pair.public_key_der();
+        let wanted = base64(ring::digest::digest(&ring::digest::SHA256, &spki).as_ref());
+        assert_eq!(key_pin(made.cert.der().as_ref()), Some(wanted));
+        assert_eq!(key_pin(b"not a certificate"), None);
+        for (input, output) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(base64(input.as_bytes()), output);
+        }
+    }
+
+    #[test]
+    fn a_pairing_code_in_the_settings_takes_the_certificate_with_that_key_and_no_other() {
+        let (port, _print, served) = server(5);
+        let code = code_of(port);
+        let key = &code[PAIRING_PREFIX.len()..];
+        let mut s = crate::Settings::default();
+        s.set("server_address", &format!("https://127.0.0.1:{port}"))
+            .unwrap();
+        for good in [code.clone(), format!("EH3D-PIN:127.0.0.1:{key}")] {
+            s.set("server_tls_pin", &good).unwrap();
+            let reply = crate::transport_for(&s).send(&request()).unwrap();
+            assert_eq!(reply.status, 200, "{good}");
+        }
+        assert_eq!(*served.lock().unwrap(), 2);
+        let other_key = format!("{PAIRING_PREFIX}{}=", "A".repeat(43));
+        for bad in [other_key, format!("{PAIRING_PREFIX}other.lan:{key}")] {
+            s.set("server_tls_pin", &bad).unwrap();
+            let e = crate::transport_for(&s).send(&request()).unwrap_err();
+            assert!(e.to_string().contains("not a pinned one"), "{e}");
+        }
+        assert_eq!(*served.lock().unwrap(), 2);
+        for wrong in ["eh3d-pin:", "eh3d-pin:abc", "eh3d-pin::AAAA"] {
+            assert!(s.set("server_tls_pin", wrong).is_err(), "{wrong}");
+        }
     }
 
     #[test]
