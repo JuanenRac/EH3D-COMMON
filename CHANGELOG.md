@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The firmware base of the two touch screens has the fonts of the 148 settings of the server (checked on a computer; nothing was compiled for a module or seen on one):** `core/font_ranges.hpp` and the two fonts are taken again from the screens, and the check of the copies takes the two screens at the commits that carry them.
+- **The network of the two touch screens is now part of the shared firmware base (the files are the ones both screens already had; nothing was compiled for a module or seen on one):** the rules, the task, the Wi-Fi page, the radio component with and without the radio and their host test are kept once in `firmware_base/`, and the check of the copies compares them.
+
 ## [0.5.1] - Bounded file readers, and the node firmware proves the server certificate with the pinned key
 
 ### Security
