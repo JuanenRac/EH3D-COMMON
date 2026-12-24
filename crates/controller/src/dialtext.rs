@@ -37,7 +37,7 @@ pub fn alarm(code: u32, lang: &str) -> Option<&'static str> {
             "Le mouvement dépasse la course de la machine. La position est conservée ; l'alarme peut être effacée.",
             "Il movimento supera la corsa della macchina. La posizione è conservata; l'allarme si può cancellare.",
             "移動が機械の可動範囲を超えています。位置は保持されており、アラームは解除できます。",
-            "运动超出机床行程。位置已保留，可以清除报警。",
+            "运动超出机器行程。位置已保留，可以清除报警。",
             "O movimento ultrapassa o curso da máquina. A posição mantém-se; o alarme pode ser limpo.",
         ],
         3 => [
@@ -205,7 +205,7 @@ pub fn error(code: u32, lang: &str) -> Option<&'static str> {
             "Le jog dépasse la course de la machine et a été ignoré.",
             "Il jog supera la corsa della macchina ed è stato ignorato.",
             "ジョグが機械の可動範囲を超えるため無視されました。",
-            "点动超出机床行程，已忽略。",
+            "点动超出机器行程，已忽略。",
             "O jog ultrapassa o curso da máquina e foi ignorado.",
         ],
         20 => [
@@ -340,7 +340,7 @@ pub fn hal_error(code: u32, lang: &str) -> Option<&'static str> {
             "La vitesse de la broche est hors de la plage de la machine.",
             "La velocità del mandrino è fuori dall'intervallo della macchina.",
             "スピンドル回転数が機械の範囲外です。",
-            "主轴转速超出了机床的范围。",
+            "主轴转速超出了机器的范围。",
             "A velocidade do fuso está fora do intervalo da máquina.",
         ],
         45 => [
@@ -360,7 +360,7 @@ pub fn hal_error(code: u32, lang: &str) -> Option<&'static str> {
             "La machine doit faire sa prise d'origine avant de bouger.",
             "La macchina deve fare l'homing prima di muoversi.",
             "移動する前に機械の原点復帰が必要です。",
-            "机床移动前必须先回零。",
+            "机器移动前必须先回零。",
             "A máquina tem de fazer o homing antes de se mover.",
         ],
         50 => [
@@ -418,7 +418,7 @@ pub fn hal_alarm(code: u32, lang: &str) -> Option<&'static str> {
             "L'arrêt d'urgence a été enfoncé. Relâchez-le et déverrouillez la machine.",
             "È stato premuto l'arresto di emergenza. Rilasciarlo e sbloccare la macchina.",
             "非常停止が押されました。解除して機械のロックを外してください。",
-            "急停已被按下。请释放并解锁机床。",
+            "急停已被按下。请释放并解锁机器。",
             "A paragem de emergência foi premida. Solte-a e desbloqueie a máquina.",
         ],
         11 => [
@@ -428,7 +428,7 @@ pub fn hal_alarm(code: u32, lang: &str) -> Option<&'static str> {
             "La machine doit faire sa prise d'origine avant de bouger.",
             "La macchina deve fare l'homing prima di muoversi.",
             "移動する前に機械の原点復帰が必要です。",
-            "机床移动前必须先回零。",
+            "机器移动前必须先回零。",
             "A máquina tem de fazer o homing antes de se mover.",
         ],
         12 => [
@@ -448,7 +448,7 @@ pub fn hal_alarm(code: u32, lang: &str) -> Option<&'static str> {
             "La sonde est déjà déclenchée avant le cycle : la protection de la sonde a arrêté la machine.",
             "La sonda è già attivata prima del ciclo: la protezione della sonda ha fermato la macchina.",
             "サイクル前にプローブが既に作動しています。プローブ保護により機械を停止しました。",
-            "循环开始前探针已被触发：探针保护使机床停止。",
+            "循环开始前探针已被触发：探针保护使机器停止。",
             "A sonda já está acionada antes do ciclo: a proteção da sonda parou a máquina.",
         ],
         14 => [
@@ -604,7 +604,7 @@ pub fn klipper(code: u32, lang: &str) -> Option<&'static str> {
             "Klipper ist heruntergefahren oder hat die Verbindung zu einer Platine verloren: Die Maschine steht, bis sie entsperrt wird.",
             "Klipper est arrêté ou a perdu la liaison avec une carte : la machine est arrêtée jusqu'à son déverrouillage.",
             "Klipper è in arresto o ha perso il collegamento con una scheda: la macchina resta ferma fino allo sblocco.",
-            "Klipper が停止したか、ボードとの接続を失いました。ロック解除までマシンは停止します。",
+            "Klipper が停止したか、ボードとの接続を失いました。ロック解除まで機械は停止します。",
             "Klipper 已关闭或与某块板失去连接：在解锁之前机器保持停止。",
             "O Klipper está desligado ou perdeu a ligação a uma placa: a máquina fica parada até ser desbloqueada.",
         ],
@@ -614,7 +614,7 @@ pub fn klipper(code: u32, lang: &str) -> Option<&'static str> {
             "Eine Heizung oder ein Temperatursensor ist ausgefallen: Klipper hat die Maschine angehalten.",
             "Un chauffage ou un capteur de température est en défaut : Klipper a arrêté la machine.",
             "Un riscaldatore o un sensore di temperatura è guasto: Klipper ha fermato la macchina.",
-            "ヒーターまたは温度センサーが故障したため、Klipper がマシンを停止しました。",
+            "ヒーターまたは温度センサーが故障したため、Klipper が機械を停止しました。",
             "加热器或温度传感器出现故障：Klipper 已停止机器。",
             "Um aquecedor ou um sensor de temperatura falhou: o Klipper parou a máquina.",
         ],

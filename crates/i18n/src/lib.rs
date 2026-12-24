@@ -245,7 +245,7 @@ mod tests {
             ],
             [
                 "{0} files",
-                "{0} ficheros",
+                "{0} archivos",
                 "{0} Dateien",
                 "{0} fichiers",
                 "{0} file",

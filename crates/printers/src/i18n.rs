@@ -24,7 +24,7 @@ impl PrnCode {
         let texts = match self {
             PrnCode::Parse => [
                 "Data file not valid",
-                "Fichero de datos no válido",
+                "Archivo de datos no válido",
                 "Datendatei ungültig",
                 "Fichier de données non valide",
                 "File di dati non valido",
@@ -104,7 +104,7 @@ impl PrnCode {
             ],
             PrnCode::TooLarge => [
                 "Data file too large",
-                "Fichero de datos demasiado grande",
+                "Archivo de datos demasiado grande",
                 "Datendatei zu groß",
                 "Fichier de données trop volumineux",
                 "File di dati troppo grande",
@@ -572,7 +572,7 @@ impl Label {
             ],
             Label::SendFormats => [
                 "Files it takes",
-                "Ficheros que admite",
+                "Archivos que admite",
                 "Akzeptierte Dateien",
                 "Fichiers acceptés",
                 "File accettati",

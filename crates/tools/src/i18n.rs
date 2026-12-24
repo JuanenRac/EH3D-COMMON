@@ -15,7 +15,7 @@ pub fn words(code: ToolsCode) -> [&'static str; 8] {
     match code {
         ToolsCode::Parse => [
             "Data file not valid",
-            "Fichero de datos no válido",
+            "Archivo de datos no válido",
             "Datendatei ungültig",
             "Fichier de données non valide",
             "File di dati non valido",
@@ -65,7 +65,7 @@ pub fn words(code: ToolsCode) -> [&'static str; 8] {
         ],
         ToolsCode::TooLarge => [
             "File too large",
-            "Fichero demasiado grande",
+            "Archivo demasiado grande",
             "Datei zu groß",
             "Fichier trop volumineux",
             "File troppo grande",
@@ -75,7 +75,7 @@ pub fn words(code: ToolsCode) -> [&'static str; 8] {
         ],
         ToolsCode::Import => [
             "Line of the imported file refused",
-            "Línea del fichero importado rechazada",
+            "Línea del archivo importado rechazada",
             "Zeile der importierten Datei abgelehnt",
             "Ligne du fichier importé refusée",
             "Riga del file importato rifiutata",
@@ -117,7 +117,7 @@ mod tests {
     fn the_title_follows_the_language() {
         assert_eq!(
             ToolsCode::Parse.title_in(Lang::Es),
-            "Fichero de datos no válido"
+            "Archivo de datos no válido"
         );
         assert_eq!(
             ToolsCode::Parse.title_in(Lang::Pt),

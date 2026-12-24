@@ -78,7 +78,7 @@ impl Lang {
 const TITLES: [[&str; 8]; 9] = [
     [
         "Data file not valid",
-        "Fichero de datos no válido",
+        "Archivo de datos no válido",
         "Datendatei ungültig",
         "Fichier de données non valide",
         "File di dati non valido",
@@ -138,7 +138,7 @@ const TITLES: [[&str; 8]; 9] = [
     ],
     [
         "Data file not in the embedded list",
-        "Fichero de datos fuera de la lista incrustada",
+        "Archivo de datos fuera de la lista incrustada",
         "Datendatei nicht in der eingebetteten Liste",
         "Fichier de données absent de la liste intégrée",
         "File di dati non nell'elenco incorporato",
