@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.5.2] - The .eh3d 1.x reader, UUID v7 and HTTPS discovery in the shared client (tried against doubles only)
+
 - **The `.eh3d` reader accepts any minor of version 1:** a `format_version` 1.x and a branch format of the same major with a newer minor are opened, unknown members are kept, and writing a branch of a newer minor keeps its number. Another major is refused as before.
 - **New projects are identified by a UUID version 7** (`.eh3d` and `.eh3dproj`); the identifiers that exist stay as they are.
 
