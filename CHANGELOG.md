@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A server found on the local network that announces HTTPS is now reached over HTTPS (tried against responders and servers made in the tests, not against a real server):** the mDNS resolver reads the text record and gives `https://host:port` when it says `scheme=https`; a server that does not say it is still given as `host:port`. `server_tls_pin` also takes the pairing code of the server (`eh3d-pin:...`, the public key of its certificate); the certificate is verified as before and never skipped.
+
 ### Changed
 
 - **One word for one thing in the translations:** Spanish says "archivo" (it said "fichero" in places); Japanese says "スピンドル" for the spindle and "機械" for the machine; Chinese says "机器" for the machine. The term the suite already used most was taken; no native speaker reviewed it.

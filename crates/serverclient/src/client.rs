@@ -54,7 +54,8 @@ impl Clock for SystemClock {
 /// Looks for servers on the local network (mDNS). The crate has no resolver of its own: a program that wants discovery gives one, and the client uses it
 /// only when `server_mdns` is on.
 pub trait Discover: Send {
-    /// The `host:port` of every server that answered within the time.
+    /// The address of every server that answered within the time, as `server_address` takes it: `host:port`, or `https://host:port` for a server that
+    /// is reached over HTTPS.
     fn find(&self, within: Duration) -> Vec<String>;
 }
 

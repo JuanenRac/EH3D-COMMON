@@ -20,7 +20,8 @@
 //!   catalog of the server (`tools/gen_server_errors.py`).
 //! * [`Transport`]: how a request travels; [`TcpTransport`] is plain HTTP/1.1, `TlsTransport` (feature `tls`, on by default) is HTTPS with the
 //!   certificate of the server pinned by its fingerprint (`server_tls_pin`, `server_tls_pinning`), [`sim::SimServer`] is a server in memory for tests.
-//! * Discovery by mDNS is optional and OFF (`server_mdns = off`); a program gives a resolver through [`Discover`], and the feature `mdns` brings one of
+//! * Discovery by mDNS is optional and OFF (`server_mdns = off`); a server that announces `scheme=https` is found as an `https://` address. A program
+//!   gives a resolver through [`Discover`], and the feature `mdns` brings one of
 //!   this crate's own (`mdns::MdnsResolver`, UDP only, with fixed limits).
 //! * [`LinkMetrics`]: requests, tries, retries, latencies (median and tail) and losses of the link.
 //! * [`OfflineQueue`]: the `PUT` and `DELETE` requests that could not be sent wait (bounded) and go out in order when the server is back.
