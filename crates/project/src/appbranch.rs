@@ -25,8 +25,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read};
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use eh3d_container::{check_entry_name, sha256_hex, AtomicOptions, ContainerError};
+use eh3d_container::{check_entry_name, sha256_hex, AtomicOptions, ContainerError, ObjectId};
 use serde_json::{Map, Value};
 use thiserror::Error;
 
@@ -36,7 +37,7 @@ use crate::project::{
 };
 use crate::records::Dependency;
 use crate::revision::Revision;
-use crate::spec::BRANCH_FILE;
+use crate::spec::{parse_major_minor, BRANCH_FILE};
 
 /// The folder of a branch that holds what was taken from other branches.
 pub const TAKEN_DIR: &str = "taken/";
@@ -146,21 +147,24 @@ pub fn read_bounded(path: &Path, limit: u64) -> BranchResult<Vec<u8>> {
     Ok(bytes)
 }
 
-/// A random identifier in the shape of a UUID of version 4.
+/// The identifier of a new project: a UUID of version 7 (RFC 9562), the time followed by random
+/// bits. Projects made before keep the identifier they have; a reader takes it as plain text.
 pub fn new_project_id() -> BranchResult<String> {
-    let mut b = [0u8; 16];
+    let mut b = [0u8; 10];
     getrandom::fill(&mut b).map_err(|_| refused("the system gave no random bytes"))?;
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    let hex = crate::records::to_hex(&b);
-    Ok(format!(
-        "{}-{}-{}-{}-{}",
-        &hex[0..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..]
-    ))
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| u64::try_from(d.as_millis()).ok())
+        .ok_or_else(|| refused("the clock of the system gives no usable time"))?;
+    let [c0, c1, r0, r1, r2, r3, r4, r5, r6, r7] = b;
+    ObjectId::from_parts(
+        millis,
+        u16::from_be_bytes([c0, c1]),
+        u64::from_be_bytes([r0, r1, r2, r3, r4, r5, r6, r7]),
+    )
+    .map(|id| id.to_string())
+    .map_err(|_| refused("the clock of the system gives no usable time"))
 }
 
 /// Opens the project at `path`, every entry checked.
@@ -412,7 +416,8 @@ fn check_rel(branch: &str, rel: &str) -> BranchResult<()> {
 pub struct BranchKit<'a> {
     /// The branch the program owns.
     pub branch: &'a str,
-    /// The format of the branch, `major.minor`; a branch of another format is refused (024).
+    /// The format of the branch, `major.minor`; a branch of another major is refused (024). A
+    /// newer minor is read, and what the program does not know in it is kept.
     pub format: &'a str,
     /// The file of the branch that says which of its files is what.
     pub manifest: &'a str,
@@ -460,7 +465,8 @@ impl<'a> BranchKit<'a> {
                 self.branch
             ))
         })?;
-        if record.format != self.format {
+        let major = |text: &str| parse_major_minor(text).map(|v| v.0);
+        if major(&record.format).is_none() || major(&record.format) != major(self.format) {
             return Err(refused(format!(
                 "EH3D-PKG-024: the branch {} has the format {}, and this program handles {}",
                 self.branch, record.format, self.format

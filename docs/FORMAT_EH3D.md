@@ -55,7 +55,8 @@ The branch `autolevel/` holds the maps of heights of the levelling program as `a
 }
 ```
 
-* `format_version` is `major.minor.patch`. A reader refuses a newer major or the same major with a newer minor (`EH3D-PKG-013`); it ignores fields it does not know and keeps them when it writes again.
+* `format_version` is `major.minor.patch`. A reader refuses another major (`EH3D-PKG-013`) and reads any minor of the same major; it ignores fields it does not know and keeps them when it writes again.
+* `id` is text. A new project gets a UUID version 7; older identifiers stay as they are.
 * `container_version` is the version of the rules of the container (names, ZIP structure, integrity), as `major.minor`.
 * `branches` is the **index**: one line for every branch in the file, saying who wrote it and the content hash its record states. It lets a program show the file without opening the branches. The index must agree with the branches: a line without a branch or a branch without a line is `EH3D-PKG-015`, a content hash that differs is `EH3D-PKG-016`.
 * The clock is never read by the format: `created` and `modified` are written as the caller gives them, so the same content gives the same bytes.
@@ -91,7 +92,7 @@ Every branch has the record `<branch>/branch.json`, written by the container, ne
 * `app` is the program that owns and writes the branch; `format` is the format of **this branch** (`major.minor`, each program versions its own); `app_version` is the version of the program that wrote it.
 * `content_hash` is the SHA-256, in lowercase hexadecimal, of the canonical JSON array of `[name, size, sha256]` for every file of the branch except `branch.json`, with names relative to the branch and sorted by their bytes. Two branches with the same files have the same hash whatever their records say. A different hash from the one the record states is `EH3D-PKG-016`.
 * An unknown field in `project.json`, `branch.json` or any record is **kept** when a program writes the record again.
-* A reader that finds a branch `format` with a newer major (or minor, where the program refuses it) than it supports reports `EH3D-PKG-024` for that branch only; the rest of the file stays usable and the branch is kept as it is.
+* A reader that finds a branch `format` of another major than it supports reports `EH3D-PKG-024` for that branch only; the rest of the file stays usable and the branch is kept as it is. A newer minor of the same major is read, what is not known is kept, and writing the branch keeps the newer number.
 * All JSON is written in canonical form (sorted keys, no spaces, fixed number form) so that the bytes do not depend on the program.
 
 ## References between branches and derived data
@@ -364,7 +365,7 @@ The project container is `eh3d-container` with the strict policy: names in Unico
 | `EH3D-PKG-021` | A signature does not verify |
 | `EH3D-PKG-022` | A signature is required and missing, or the key is not known |
 | `EH3D-PKG-023` | A branch is encrypted and its key is not available |
-| `EH3D-PKG-024` | The format of a branch is newer than the program supports |
+| `EH3D-PKG-024` | The format of a branch is of another major than the program supports |
 | `EH3D-PKG-025` | Another program saved the file since it was read, so nothing was written over it |
 | `EH3D-PKG-026` | There is a signature already and replacing it was not agreed to |
 

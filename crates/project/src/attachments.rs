@@ -562,13 +562,13 @@ impl AttachmentIndex {
     }
 }
 
-/// The attachments of an open project; none when it has no branch of attachments. A branch of a newer format is refused (024).
+/// The attachments of an open project; none when it has no branch of attachments. A branch of another major format is refused (024).
 pub fn read_index(project: &mut Project) -> AttachResult<AttachmentIndex> {
     let Some(branch) = project.branch(ATTACHMENTS_BRANCH) else {
         return Ok(AttachmentIndex::default());
     };
     if let Some(record) = &branch.record {
-        if parse_major_minor(&record.format).is_none_or(|(major, minor)| major != 1 || minor > 0) {
+        if parse_major_minor(&record.format).is_none_or(|(major, _)| major != 1) {
             return Err(ContainerError::Rejected(
                 Violation::new(
                     PkgCode::BranchVersion,

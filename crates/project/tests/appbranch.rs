@@ -79,6 +79,17 @@ fn the_branch_is_saved_opened_and_what_is_not_touched_stays() {
     let newer = BranchKit::new("laser", "2.0", "laser.json", "0.2.0");
     let message = newer.open(&path).err().unwrap().to_string();
     assert!(message.contains("EH3D-PKG-024"), "{message}");
+    // a newer minor of the same major is read, and writing keeps its number
+    let later = BranchKit::new("laser", "1.3", "laser.json", "0.3.0");
+    later
+        .update(&path, &Identity::default(), |_, _| Ok(()))
+        .unwrap();
+    let older = BranchKit::new("laser", "1.0", "laser.json", "0.1.0");
+    let (saved, _) = older
+        .update(&path, &Identity::default(), |_, _| Ok(()))
+        .unwrap();
+    let record = saved.branch("laser").unwrap().record.as_ref().unwrap();
+    assert_eq!(record.format, "1.3");
 }
 
 #[test]
@@ -232,7 +243,8 @@ fn the_helpers_bound_what_they_read_and_make_identifiers() {
     let (a, b) = (new_project_id().unwrap(), new_project_id().unwrap());
     assert_ne!(a, b);
     assert_eq!(a.len(), 36);
-    assert_eq!(a.as_bytes()[14], b'4');
+    assert_eq!(a.as_bytes()[14], b'7');
+    assert!(a <= b || a[..13] == b[..13]);
 
     // a branch of someone else keeps its bytes
     let p = new_project(dir.path());

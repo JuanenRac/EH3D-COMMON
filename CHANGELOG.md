@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The `.eh3d` reader accepts any minor of version 1:** a `format_version` 1.x and a branch format of the same major with a newer minor are opened, unknown members are kept, and writing a branch of a newer minor keeps its number. Another major is refused as before.
+- **New projects are identified by a UUID version 7** (`.eh3d` and `.eh3dproj`); the identifiers that exist stay as they are.
+
 ### Fixed
 
 - **A server found on the local network that announces HTTPS is now reached over HTTPS (tried against responders and servers made in the tests, not against a real server):** the mDNS resolver reads the text record and gives `https://host:port` when it says `scheme=https`; a server that does not say it is still given as `host:port`. `server_tls_pin` also takes the pairing code of the server (`eh3d-pin:...`, the public key of its certificate); the certificate is verified as before and never skipped.

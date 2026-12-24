@@ -281,7 +281,8 @@ impl Finding {
 /// What a program asks of [`Project::diagnose`].
 #[derive(Default)]
 pub struct Checks<'a> {
-    /// The newest `(major, minor)` format of each branch this program can handle.
+    /// The `(major, minor)` format of each branch this program handles. Any minor of the same
+    /// major is handled: what it adds is kept, not understood.
     pub supported_formats: BTreeMap<String, (u64, u64)>,
     /// The branches that must carry a valid signature.
     pub require_signed: BTreeSet<String>,
@@ -798,7 +799,7 @@ impl Project {
                 ),
                 Some(found) => {
                     if let Some(supported) = checks.supported_formats.get(id) {
-                        if found.0 != supported.0 || found.1 > supported.1 {
+                        if found.0 != supported.0 {
                             add(
                                 PkgCode::BranchVersion,
                                 format!(
@@ -1341,7 +1342,7 @@ impl Project {
             schema: RECORD_SCHEMA,
             branch: id.clone(),
             app: writer.app.clone(),
-            format: update.format.clone(),
+            format: self.written_format(&id, &update.format),
             app_version: update.app_version.clone(),
             content_hash: hash,
             depends: update.depends.clone(),
@@ -1510,6 +1511,19 @@ impl Project {
         self.save_branch_in(&writer, update, options, true)
     }
 
+    /// The format to record for the branch `id` that a program of `format` writes. A branch of a
+    /// newer minor keeps its number: its files and members are kept too.
+    fn written_format(&self, id: &str, format: &str) -> String {
+        let current = self.branches.get(id).and_then(|b| b.record.as_ref());
+        if let (Some(record), Some(new)) = (current, parse_major_minor(format)) {
+            if parse_major_minor(&record.format).is_some_and(|old| old.0 == new.0 && old.1 > new.1)
+            {
+                return record.format.clone();
+            }
+        }
+        format.to_owned()
+    }
+
     /// Why `writer` may not write the branch `id`, if it may not: a sealed project or branch (020), a name that is not a branch
     /// (015), a branch of another program (017), a format or a program version that is not usable (015).
     pub(crate) fn check_may_write(
@@ -1623,7 +1637,7 @@ impl Project {
             schema: RECORD_SCHEMA,
             branch: id.clone(),
             app: writer.app.clone(),
-            format: update.format.clone(),
+            format: self.written_format(&id, &update.format),
             app_version: update.app_version.clone(),
             content_hash: hash,
             depends: old.map(|r| r.depends.clone()).unwrap_or_default(),

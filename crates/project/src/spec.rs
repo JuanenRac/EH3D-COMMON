@@ -27,7 +27,7 @@ pub const EXTENSION: &str = "eh3d";
 pub const FORMAT_VERSION: &str = "1.0.0";
 /// The major number of [`FORMAT_VERSION`]: a reader refuses any other.
 pub const FORMAT_MAJOR: u64 = 1;
-/// The minor number of [`FORMAT_VERSION`]: a reader refuses a newer one.
+/// The minor number of [`FORMAT_VERSION`]: a reader also reads a newer one of the same major.
 pub const FORMAT_MINOR: u64 = 0;
 /// The version of the rules of the container (names, ZIP structure, integrity), as `major.minor`.
 pub const CONTAINER_VERSION: &str = "1.0";
@@ -82,8 +82,8 @@ pub const KNOWN_BRANCHES: [&str; 16] = [
 ];
 
 /// The preset of the project container: the strict name and ZIP policy, canonical JSON, the
-/// data entries sorted and `project.json` and `integrity.json` last, a newer minor version
-/// refused. The folders are advisory here: the reader accepts any branch name that
+/// data entries sorted and `project.json` and `integrity.json` last, a newer minor version of the
+/// same major read (its unknown members are kept). The folders are advisory here: the reader accepts any branch name that
 /// [`valid_segment`] allows (the writer takes the roots of what it writes), and `x-` folders are
 /// extension folders.
 pub fn eh3d() -> ContainerSpec {
@@ -124,7 +124,7 @@ pub fn eh3d() -> ContainerSpec {
         entry_order: EntryOrder::SortedThenProjectThenIntegrity,
         major_version: FORMAT_MAJOR,
         known_minor: FORMAT_MINOR,
-        newer_minor: NewerMinor::Refuse,
+        newer_minor: NewerMinor::Accept,
         writer_profile: "eh3d-jcs-1".to_owned(),
         policy: Policy::Strict,
         budget: Budget::default(),
