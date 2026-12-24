@@ -461,11 +461,12 @@ fn a_newer_project_format_and_a_stray_file_are_refused_on_opening() {
     let path = dir.path().join("newer.eh3d");
     let mut record = project_json(json!([]));
     record["format_version"] = json!("1.1.0");
+    record["added_later"] = json!({"k": 1});
     raw_project(&path, &record, &[]);
-    assert_eq!(
-        code_of(Project::open(&path, &OpenOptions::default())),
-        PkgCode::NewerVersion
-    );
+    let newer = Project::open(&path, &OpenOptions::default()).unwrap();
+    assert_eq!(newer.record().format_version, "1.1.0");
+    assert!(newer.record().extra.contains_key("added_later"));
+    record.as_object_mut().unwrap().remove("added_later");
     record["format_version"] = json!("2.0.0");
     raw_project(&dir.path().join("major.eh3d"), &record, &[]);
     assert_eq!(

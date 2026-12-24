@@ -180,7 +180,7 @@ impl ProjectMetadata {
         let now = Utc::now();
         Self {
             format_version: FORMAT_VERSION,
-            id: Uuid::new_v4(),
+            id: Uuid::now_v7(),
             name: name.into(),
             created: now,
             modified: now,

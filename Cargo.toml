@@ -51,7 +51,7 @@ thiserror = "2"
 # eh3d-container: the integrity record, the name rule and canonical JSON that every container format shares.
 eh3d-container = { path = "crates/container" }
 # uuid / chrono: stable project identity and ISO 8601 timestamps.
-uuid = { version = "1", features = ["v4", "serde"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 # semver: the format version of a project file is a semantic version.
 semver = { version = "1", features = ["serde"] }
