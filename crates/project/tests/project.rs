@@ -754,6 +754,7 @@ fn an_encrypted_branch_cannot_be_read_without_its_key_but_is_kept_and_extracted(
         algorithm: "test-cipher".into(),
         key_id: "customer-1".into(),
         parameters: json!({"nonce": "00"}),
+        extra: Default::default(),
     });
     let mut p = save(p, "cnc", secret, "2000-05-01T00:00:00Z");
     assert!(p.branch("cnc").unwrap().is_encrypted());
@@ -775,10 +776,10 @@ fn an_encrypted_branch_cannot_be_read_without_its_key_but_is_kept_and_extracted(
 fn the_optional_records_are_checked_when_they_are_there() {
     let dir = tempdir().unwrap();
     let p = synthetic(dir.path());
-    // Metadata in a language the project does not have.
+    // Metadata whose title has no English text.
     let bad_meta = BranchUpdate::new("common", "1.0", "0.1.0").with_entry(
         "meta/meta.json",
-        &canon(&json!({"schema": 1, "title": {"en": "x", "nl": "y"}})),
+        &canon(&json!({"schema": 1, "title": {"es": "x", "nl": "y"}})),
     );
     let mut p = save(p, "any", bad_meta, "2000-06-01T00:00:00Z");
     let findings = p.diagnose(&Checks::default());
