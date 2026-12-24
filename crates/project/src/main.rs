@@ -34,7 +34,7 @@
 //!
 //! Exit codes: 0 sound, 2 verification not passed (an error finding, or a warning with
 //! `--strict`), 3 something needed an agreement that was not given (a dangerous or unknown
-//! attachment, a signature to replace), 1 anything else that failed, 64 wrong use. Nothing is
+//! attachment, a signature to replace), 1 anything else that failed, 2 wrong use too. Nothing is
 //! written except by `extract-branch`, `extract-attachment` and `keygen`, which never replace a
 //! file, by `encrypt-branch` and `decrypt-branch --in-place`, which rewrite the project given to them (the
 //! password of a branch is asked like that of a key file, never taken from the command line), by `protect-key`, which rewrites the key file given to it, and by `sign`, `attach`,
@@ -88,7 +88,7 @@ fn main() -> ExitCode {
         Ok(code) => ExitCode::from(code),
         Err(Failure::Usage) => {
             eprintln!("{USAGE}");
-            ExitCode::from(64)
+            ExitCode::from(2)
         }
         Err(Failure::Error(text)) => {
             eprintln!("error: {text}");

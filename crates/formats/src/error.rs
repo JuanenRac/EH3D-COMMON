@@ -108,11 +108,13 @@ pub enum Code {
     HpglScaling,
     /// 014: a drill file read by supposing something about how its coordinates are written.
     NcdFormatAssumed,
+    /// 015: a Gerber statement that changes the outline and is not followed (a flash of a block aperture, a moved or mirrored image, an arc without a centre).
+    GerberUnsupported,
 }
 
 impl Code {
     /// Every code, in the order of their numbers.
-    pub const ALL: [Code; 14] = [
+    pub const ALL: [Code; 15] = [
         Code::NcdBadLine,
         Code::NcdHoleBeforeTool,
         Code::DxfNotDxf,
@@ -127,9 +129,10 @@ impl Code {
         Code::HpglUnsupportedGeometry,
         Code::HpglScaling,
         Code::NcdFormatAssumed,
+        Code::GerberUnsupported,
     ];
 
-    /// The number of the code (1 to 14).
+    /// The number of the code (1 to 15).
     pub fn number(self) -> u16 {
         match self {
             Code::NcdBadLine => 1,
@@ -146,6 +149,7 @@ impl Code {
             Code::HpglUnsupportedGeometry => 12,
             Code::HpglScaling => 13,
             Code::NcdFormatAssumed => 14,
+            Code::GerberUnsupported => 15,
         }
     }
 
@@ -297,6 +301,16 @@ impl Code {
                 "坐标格式按假定读取，比例可能错误",
                 "座標の形式は推定のため、縮尺が誤っている可能性があります",
             ],
+            Code::GerberUnsupported => [
+                "a Gerber statement that changes the outline is not followed",
+                "no se sigue una instrucción Gerber que cambia el contorno",
+                "un'istruzione Gerber che cambia il contorno non è seguita",
+                "eine Gerber-Anweisung, die den Umriss ändert, wird nicht befolgt",
+                "une instruction Gerber qui change le contour n'est pas suivie",
+                "não é seguida uma instrução Gerber que muda o contorno",
+                "未执行一条会改变外形的 Gerber 语句",
+                "外形を変える Gerber の命令は実行されません",
+            ],
         };
         row[lang.index()]
     }
@@ -365,7 +379,8 @@ mod tests {
                 "EH3D-FORMATS-011",
                 "EH3D-FORMATS-012",
                 "EH3D-FORMATS-013",
-                "EH3D-FORMATS-014"
+                "EH3D-FORMATS-014",
+                "EH3D-FORMATS-015"
             ]
         );
     }

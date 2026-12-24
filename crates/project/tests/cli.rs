@@ -102,9 +102,9 @@ fn extract_branch_writes_the_files_and_never_replaces_one() {
 
 #[test]
 fn wrong_use_and_missing_files_have_their_own_exit_codes() {
-    assert_eq!(run(&[]).status.code(), Some(64));
-    assert_eq!(run(&["info"]).status.code(), Some(64));
-    assert_eq!(run(&["frobnicate", "x"]).status.code(), Some(64));
+    assert_eq!(run(&[]).status.code(), Some(2));
+    assert_eq!(run(&["info"]).status.code(), Some(2));
+    assert_eq!(run(&["frobnicate", "x"]).status.code(), Some(2));
     assert_eq!(run(&["--help"]).status.code(), Some(0));
     assert_eq!(run(&["info", "no-such-file.eh3d"]).status.code(), Some(1));
 }
@@ -137,8 +137,8 @@ fn keygen_sign_and_verify_from_the_command_line() {
     ] {
         assert_eq!(refused.status.code(), Some(1), "{refused:?}");
     }
-    assert_eq!(run(&["sign", &file, "--key", key]).status.code(), Some(64));
-    assert_eq!(run(&["sign", &file, "--project"]).status.code(), Some(64));
+    assert_eq!(run(&["sign", &file, "--key", key]).status.code(), Some(2));
+    assert_eq!(run(&["sign", &file, "--project"]).status.code(), Some(2));
     assert_eq!(std::fs::read(&file).unwrap(), before);
 
     let done = run(&["sign", &file, "--key", key, "--branch", "pcb", "--project"]);
@@ -284,7 +284,7 @@ fn attachments_are_added_listed_and_taken_out_from_the_command_line() {
         vec!["attachment-links", &file, &script_id, "add"],
     ] {
         let o = run(&wrong);
-        assert!(matches!(o.status.code(), Some(1 | 64)), "{wrong:?} {o:?}");
+        assert!(matches!(o.status.code(), Some(1 | 2)), "{wrong:?} {o:?}");
     }
 }
 
@@ -463,7 +463,7 @@ fn a_branch_is_encrypted_and_opened_from_the_command_line() {
 
     // wrong use: neither or both of --out and --in-place
     let neither = run(&["decrypt-branch", &file, "pcb"]);
-    assert_eq!(neither.status.code(), Some(64), "{neither:?}");
+    assert_eq!(neither.status.code(), Some(2), "{neither:?}");
     let both = run(&[
         "decrypt-branch",
         &file,
@@ -472,7 +472,7 @@ fn a_branch_is_encrypted_and_opened_from_the_command_line() {
         "--out",
         opened_arg,
     ]);
-    assert_eq!(both.status.code(), Some(64), "{both:?}");
+    assert_eq!(both.status.code(), Some(2), "{both:?}");
 
     // in place, the branch is in the clear again
     let back = run_with_line(

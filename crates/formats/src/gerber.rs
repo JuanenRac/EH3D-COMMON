@@ -6,6 +6,11 @@
 //! The board outline of a Gerber file (RS-274X), turned into the routing paths of a plot: the lines (`G01`) and the arcs (`G02` and
 //! `G03`, with the centre given as `I` and `J`) drawn with the pen down (`D01`) between the moves (`D02`). The apertures, the polarity
 //! and the flashes (`D03`) mean nothing for a route and are skipped. One path is made of the strokes that follow each other.
+//!
+//! What changes where the strokes are is followed: the units (`MO`, `G70`, `G71`), incremental coordinates (`FS..I`, `G91`), the single
+//! quadrant of `G74` and the step and repeat (`SR`). What is drawn inside a block aperture (`AB`) is its definition and not a stroke of
+//! the board. A flash of a block and an image that is moved, scaled, mirrored, rotated or swapped (`OF`, `SF`, `MI`, `IR`, `AS`) are not
+//! followed: the file is refused (`EH3D-FORMATS-015`), since the path would be somewhere else.
 
 use crate::error::{Code, FormatError};
 use crate::hpgl::{
@@ -55,6 +60,15 @@ fn coordinate(digits: &str, f: Format) -> Option<f64> {
         return None;
     }
     let width = f.integer + f.decimal;
+    // more digits than the format holds are no number of it
+    let written = if f.trailing_omitted {
+        d
+    } else {
+        d.trim_start_matches('0')
+    };
+    if written.len() > width {
+        return None;
+    }
     let padded;
     let d = if f.trailing_omitted && d.len() < width {
         padded = format!("{d:0<width$}");
@@ -89,6 +103,140 @@ fn codes(block: &str, letter: char) -> Vec<u32> {
         rest = after;
     }
     out
+}
+
+/// A statement of the file that is not followed and changes what the outline is.
+fn not_followed(detail: &str) -> FormatError {
+    FormatError {
+        code: Code::GerberUnsupported,
+        line: None,
+        column: None,
+        detail: detail.chars().take(40).collect(),
+    }
+}
+
+/// Whether an extended statement of the image (`OF`, `SF`, `MI`, `IR`, `AS`) leaves the image where it is.
+fn image_is_identity(stmt: &str) -> bool {
+    let rest = stmt.get(2..).unwrap_or("");
+    let all = |wanted: f64| {
+        rest.split(['A', 'B'])
+            .filter(|v| !v.is_empty())
+            .all(|v| v.parse::<f64>().is_ok_and(|v| v == wanted))
+    };
+    match stmt.get(..2) {
+        Some("OF" | "MI") => all(0.0),
+        Some("SF") => all(1.0),
+        Some("IR") => rest == "0",
+        Some("AS") => rest == "AXBY",
+        _ => true,
+    }
+}
+
+/// An open step and repeat: the runs from `first` on are copied `x` by `y` times, `step` millimetres apart.
+struct Repeat {
+    first: usize,
+    x: u32,
+    y: u32,
+    step: (f64, f64),
+}
+
+/// Reads `SRX3Y2I5.0J4.0`; `None` for the closing `SR`, which is one copy.
+fn step_repeat(stmt: &str, mm_per_unit: f64, first: usize) -> Result<Option<Repeat>, FormatError> {
+    let rest = &stmt[2..];
+    if rest.is_empty() {
+        return Ok(None);
+    }
+    let value = |letter: char| {
+        word(rest, letter)
+            .and_then(|w| w.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+    };
+    let count = |letter: char| {
+        value(letter)
+            .filter(|v| *v >= 1.0 && v.fract() == 0.0 && *v <= MAX_POINTS as f64)
+            .map(|v| v as u32)
+    };
+    match (count('X'), count('Y'), value('I'), value('J')) {
+        (Some(x), Some(y), Some(i), Some(j)) => Ok(Some(Repeat {
+            first,
+            x,
+            y,
+            step: (i * mm_per_unit, j * mm_per_unit),
+        })),
+        _ => Err(not_followed(stmt)),
+    }
+}
+
+/// Copies the runs of a step and repeat that ends.
+fn repeat_runs(
+    runs: &mut Vec<Vec<(f64, f64)>>,
+    repeat: Option<Repeat>,
+    total: &mut usize,
+) -> Result<(), FormatError> {
+    let Some(r) = repeat else { return Ok(()) };
+    let block: Vec<Vec<(f64, f64)>> = runs[r.first.min(runs.len())..].to_vec();
+    let points: usize = block.iter().map(Vec::len).sum();
+    if points == 0 {
+        return Ok(());
+    }
+    let copies = (r.x as usize).saturating_mul(r.y as usize);
+    *total = total.saturating_add(points.saturating_mul(copies - 1));
+    if *total > MAX_POINTS {
+        return Err(too_many_points());
+    }
+    for i in 0..r.x {
+        for j in 0..r.y {
+            if (i, j) == (0, 0) {
+                continue;
+            }
+            let (dx, dy) = (f64::from(i) * r.step.0, f64::from(j) * r.step.1);
+            runs.extend(
+                block
+                    .iter()
+                    .map(|run| run.iter().map(|(a, b)| (a + dx, b + dy)).collect()),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The centre and the sweep (radians, positive counterclockwise) of an arc. With several quadrants (`G75`) `I` and `J` are signed; with a
+/// single one (`G74`) they are distances, and the centre is the one that gives an arc of a quarter turn at most.
+fn arc(
+    from: (f64, f64),
+    to: (f64, f64),
+    (i, j): (f64, f64),
+    clockwise: bool,
+    single: bool,
+) -> Option<((f64, f64), f64)> {
+    let tau = std::f64::consts::TAU;
+    let sweep_round = |center: (f64, f64)| {
+        let a0 = (from.1 - center.1).atan2(from.0 - center.0);
+        let a1 = (to.1 - center.1).atan2(to.0 - center.0);
+        let sweep = (a1 - a0).rem_euclid(tau);
+        if clockwise && sweep != 0.0 {
+            sweep - tau
+        } else {
+            sweep
+        }
+    };
+    if !single {
+        let center = (from.0 + i, from.1 + j);
+        let mut sweep = sweep_round(center);
+        if sweep == 0.0 {
+            sweep = if clockwise { -tau } else { tau };
+        }
+        return Some((center, sweep));
+    }
+    let radius = |center: (f64, f64), p: (f64, f64)| (p.0 - center.0).hypot(p.1 - center.1);
+    let error = |c: (f64, f64)| (radius(c, from) - radius(c, to)).abs();
+    let (i, j) = (i.abs(), j.abs());
+    [(i, j), (-i, j), (i, -j), (-i, -j)]
+        .into_iter()
+        .map(|(i, j)| (from.0 + i, from.1 + j))
+        .map(|center| (center, sweep_round(center)))
+        .filter(|(_, sweep)| sweep.abs() <= tau / 4.0 + 1e-3)
+        .min_by(|a, b| error(a.0).total_cmp(&error(b.0)))
 }
 
 /// The outline of the board: every closed or open run of strokes as a path of the plot, in plotter units. `segments_per_circle` is how
@@ -134,16 +282,50 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
         None
     });
     let mut total = 0usize;
+    let (mut incremental, mut single) = (false, false);
+    // the block apertures: how many are open, the numbers defined and the aperture selected
+    let (mut open_blocks, mut blocks, mut aperture) =
+        (0usize, std::collections::BTreeSet::new(), 0u32);
+    let mut repeat: Option<Repeat> = None;
     for (is_param, stmt) in statements {
         let stmt = stmt.as_str();
         if stmt.is_empty() {
             continue;
         }
         if is_param {
+            if let Some(number) = stmt.strip_prefix("AB") {
+                match codes(number, 'D').first() {
+                    Some(&n) => {
+                        blocks.insert(n);
+                        open_blocks += 1;
+                    }
+                    None => open_blocks = open_blocks.saturating_sub(1),
+                }
+                continue;
+            }
+            if open_blocks > 0 {
+                continue;
+            }
+            if !image_is_identity(stmt) {
+                return Err(not_followed(stmt));
+            }
+            if stmt.starts_with("SR") {
+                if run.len() > 1 {
+                    runs.push(std::mem::take(&mut run));
+                } else {
+                    run.clear();
+                }
+                repeat_runs(&mut runs, repeat.take(), &mut total)?;
+                repeat = step_repeat(stmt, mm_per_unit, runs.len())?;
+                continue;
+            }
             if stmt.starts_with("FS") {
                 // FSLAX24Y24: the zeros that are left out, the absolute coordinates and the digits of X
                 let t = stmt.trim_start_matches("FS");
                 let trailing = t.starts_with('T');
+                if t.split('X').next().is_some_and(|mode| mode.contains('I')) {
+                    incremental = true;
+                }
                 let digits = t.split('X').nth(1).unwrap_or("");
                 let mut d = digits.chars().filter(|c| c.is_ascii_digit());
                 if let (Some(i), Some(f)) = (d.next(), d.next()) {
@@ -163,13 +345,24 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
         }
 
         let block = stmt.to_ascii_uppercase();
-        if block.starts_with("G04") || block.starts_with("M02") {
+        // what is drawn inside a block aperture is its definition, not a stroke of the board
+        if block.starts_with("G04") || block.starts_with("M02") || open_blocks > 0 {
             continue;
         }
         for g in codes(&block, 'G') {
-            if (1..=3).contains(&g) {
-                mode = g as u8;
+            match g {
+                1..=3 => mode = g as u8,
+                70 => mm_per_unit = 25.4,
+                71 => mm_per_unit = 1.0,
+                74 => single = true,
+                75 => single = false,
+                90 => incremental = false,
+                91 => incremental = true,
+                _ => {}
             }
+        }
+        if let Some(d) = codes(&block, 'D').into_iter().rfind(|d| *d >= 10) {
+            aperture = d;
         }
         let has_move = ["X", "Y", "I", "J"].iter().any(|a| block.contains(a));
         // D01/D02/D03 draw, move and flash; a block with coordinates and no D keeps the last one (the old files do not repeat it)
@@ -194,6 +387,9 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
         if !has_move && op.is_none() {
             continue;
         }
+        if op == Some("3") && blocks.contains(&aperture) {
+            return Err(not_followed(&format!("D{aperture} AB")));
+        }
         let read = |axis: char, now: f64| -> Result<f64, FormatError> {
             match word(&block, axis) {
                 Some(w) => coordinate(w, format)
@@ -207,7 +403,14 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
                 None => Ok(now),
             }
         };
-        let (nx, ny) = (read('X', x)?, read('Y', y)?);
+        let end = |axis: char, now: f64| -> Result<f64, FormatError> {
+            if incremental {
+                Ok(now + read(axis, 0.0)?)
+            } else {
+                read(axis, now)
+            }
+        };
+        let (nx, ny) = (end('X', x)?, end('Y', y)?);
         match op {
             Some("2") => {
                 if run.len() > 1 {
@@ -227,17 +430,13 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
                     total += 1;
                 } else {
                     let (i, j) = (read('I', 0.0)?, read('J', 0.0)?);
-                    // a signed centre, `G75`: the arc goes the way the mode says, a whole circle when it ends where it began
-                    let center = (x + i, y + j);
-                    let a0 = (y - center.1).atan2(x - center.0);
-                    let a1 = (ny - center.1).atan2(nx - center.0);
-                    let tau = std::f64::consts::TAU;
-                    let mut sweep = (a1 - a0).rem_euclid(tau);
-                    if mode == 2 {
-                        sweep = if sweep == 0.0 { -tau } else { sweep - tau };
-                    } else if sweep == 0.0 {
-                        sweep = tau;
-                    }
+                    let found = ((i, j) != (0.0, 0.0))
+                        .then(|| arc((x, y), (nx, ny), (i, j), mode == 2, single))
+                        .flatten();
+                    let Some((center, sweep)) = found else {
+                        // an arc without a centre would be drawn as something else
+                        return Err(not_followed(&format!("G0{mode} I J")));
+                    };
                     let mut pts = arc_points((x, y), center, sweep.to_degrees(), chord);
                     if let Some(last) = pts.last_mut() {
                         *last = (nx, ny);
@@ -254,9 +453,13 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
         x = nx;
         y = ny;
     }
+    if open_blocks > 0 {
+        return Err(not_followed("AB"));
+    }
     if run.len() > 1 {
         runs.push(run);
     }
+    repeat_runs(&mut runs, repeat, &mut total)?;
     if !saw_format {
         return Err(FormatError {
             code: Code::GerberNoFormat,
