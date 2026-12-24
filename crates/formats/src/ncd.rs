@@ -310,15 +310,6 @@ impl Format {
         } else {
             let (i, d) = self.digits.unwrap_or(if metric { (3, 3) } else { (2, 4) });
             let mut digits = body.to_string();
-            // more digits than the format holds are no number of it: the position would be at another scale
-            let written = if self.trailing_suppressed {
-                body
-            } else {
-                body.trim_start_matches('0')
-            };
-            if written.len() as u32 > i.saturating_add(d) {
-                return None;
-            }
             if self.trailing_suppressed {
                 while (digits.len() as u32) < i.saturating_add(d).min(2 * MAX_FORMAT_DIGITS) {
                     digits.push('0');

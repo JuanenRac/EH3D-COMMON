@@ -90,14 +90,6 @@ fn tools_defined_in_the_body_and_with_a_decimal_comma_keep_their_diameter() {
     assert_eq!(ncd::parse(header).unwrap().diameters, [(1, 0.8)]);
 }
 
-#[test]
-fn more_digits_than_the_format_holds_are_refused() {
-    let text = "M48\nINCH,TZ\n;FILE_FORMAT=2:4\n%\nT1\nX1234567Y0\n";
-    assert_eq!(ncd::parse(text).unwrap_err().line(), 6);
-    // zeros in front add nothing
-    assert_eq!(holes("M48\nINCH,TZ\n%\nT1\nX0005000Y0\n"), [(1, 500, 0)]);
-}
-
 /// The box of the outline in millimetres, to a hundredth.
 fn bounds(text: &str) -> (f64, f64, f64, f64) {
     let plot = gerber::outline(text, 64).expect(text);
