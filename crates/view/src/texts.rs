@@ -184,7 +184,7 @@ texts! {
     SelectTool => ["Select", "Seleccionar", "Seleziona", "Auswählen", "Sélectionner", "Selecionar", "选择", "選択"],
     CopySel => ["Copy", "Copiar", "Copia", "Kopieren", "Copier", "Copiar", "复制", "コピー"],
     PasteSel => ["Paste", "Pegar", "Incolla", "Einfügen", "Coller", "Colar", "粘贴", "貼り付け"],
-    DeleteSel => ["Delete", "Eliminar", "Elimina", "Löschen", "Supprimer", "Eliminar", "删除", "削除"],
+    DeleteSel => ["Delete", "Borrar", "Elimina", "Löschen", "Supprimer", "Apagar", "删除", "削除"],
     RemoveTool => ["Remove the tool from the job", "Quitar la herramienta del trabajo", "Rimuovi l'utensile dal lavoro", "Werkzeug aus dem Auftrag entfernen", "Retirer l'outil du travail", "Retirar a ferramenta do trabalho", "从作业中移除刀具", "ジョブから工具を外す"],
     PortsNone => ["No serial ports found", "No se encuentran puertos serie", "Nessuna porta seriale trovata", "Keine serielle Schnittstelle gefunden", "Aucun port série trouvé", "Nenhuma porta série encontrada", "未找到串口", "シリアルポートが見つかりません"],
     PortsRefresh => ["Look for ports again", "Buscar puertos de nuevo", "Cerca di nuovo le porte", "Schnittstellen neu suchen", "Chercher à nouveau les ports", "Procurar portas de novo", "重新查找端口", "ポートを再検索"],
