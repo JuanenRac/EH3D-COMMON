@@ -13,7 +13,8 @@ use std::collections::BTreeSet;
 use eh3d_container::{AtomicOptions, ContainerError, PkgCode};
 use eh3d_project::spec::{BRANCH_FILE, FORMAT_VERSION};
 use eh3d_project::{
-    BranchUpdate, Checks, EncryptionRecord, OpenOptions, Project, SaveOptions, Seal, Writer,
+    BranchUpdate, Checks, EncryptionRecord, NewProject, OpenOptions, Project, SaveOptions, Seal,
+    Writer,
 };
 use serde_json::json;
 use support::*;
@@ -122,6 +123,59 @@ fn opening_saving_the_same_and_opening_again_is_idempotent() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), first);
     assert_eq!(again.content_hash().unwrap(), hash);
+}
+
+#[test]
+fn a_local_header_with_another_name_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("p.eh3d");
+    let new = NewProject {
+        id: "i".into(),
+        name: "n".into(),
+        units: "millimetres".into(),
+        created: None,
+    };
+    Project::create(&path, new, &OpenOptions::default(), &Default::default()).unwrap();
+    let mut bytes = std::fs::read(&path).unwrap();
+    // the first place the name is written is its local header
+    let at = bytes
+        .windows(12)
+        .position(|w| w == b"project.json")
+        .unwrap();
+    bytes[at] = b'q';
+    std::fs::write(&path, bytes).unwrap();
+    assert_eq!(
+        code_of(Project::open(&path, &OpenOptions::default())),
+        PkgCode::DamagedArchive
+    );
+}
+
+#[test]
+fn an_identifier_is_counted_in_characters() {
+    let dir = tempfile::tempdir().unwrap();
+    let new = |id: String| NewProject {
+        id,
+        name: "n".into(),
+        units: "millimetres".into(),
+        created: None,
+    };
+    let fits = dir.path().join("fits.eh3d");
+    Project::create(
+        &fits,
+        new("\u{e9}".repeat(128)),
+        &OpenOptions::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    open(&fits);
+    let long = dir.path().join("long.eh3d");
+    let refused = Project::create(
+        &long,
+        new("a".repeat(129)),
+        &OpenOptions::default(),
+        &Default::default(),
+    );
+    assert_eq!(code_of(refused), PkgCode::BranchRecord);
 }
 
 #[test]
@@ -700,6 +754,7 @@ fn an_encrypted_branch_cannot_be_read_without_its_key_but_is_kept_and_extracted(
         algorithm: "test-cipher".into(),
         key_id: "customer-1".into(),
         parameters: json!({"nonce": "00"}),
+        extra: Default::default(),
     });
     let mut p = save(p, "cnc", secret, "2000-05-01T00:00:00Z");
     assert!(p.branch("cnc").unwrap().is_encrypted());
@@ -721,10 +776,10 @@ fn an_encrypted_branch_cannot_be_read_without_its_key_but_is_kept_and_extracted(
 fn the_optional_records_are_checked_when_they_are_there() {
     let dir = tempdir().unwrap();
     let p = synthetic(dir.path());
-    // Metadata in a language the project does not have.
+    // Metadata whose title has no English text.
     let bad_meta = BranchUpdate::new("common", "1.0", "0.1.0").with_entry(
         "meta/meta.json",
-        &canon(&json!({"schema": 1, "title": {"en": "x", "nl": "y"}})),
+        &canon(&json!({"schema": 1, "title": {"es": "x", "nl": "y"}})),
     );
     let mut p = save(p, "any", bad_meta, "2000-06-01T00:00:00Z");
     let findings = p.diagnose(&Checks::default());

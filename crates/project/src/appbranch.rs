@@ -231,6 +231,7 @@ pub fn counted(item: &str, count: usize, reason: Option<&str>) -> Counted {
         item: item.to_string(),
         count: count as u64,
         reason: reason.map(str::to_owned),
+        extra: BTreeMap::new(),
     }
 }
 
@@ -262,10 +263,12 @@ pub fn conversion_report(
             name: name.to_string(),
             sha256: sha256_hex(bytes),
             size: bytes.len() as u64,
+            extra: BTreeMap::new(),
         },
         converter: Converter {
             name: converter.to_string(),
             version: version.to_string(),
+            extra: BTreeMap::new(),
         },
         original: Some(format!("{ORIGIN_DIR}{name}")),
         read: conversion.read,
