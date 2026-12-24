@@ -79,7 +79,7 @@ impl Lang {
 const TITLES: [[&str; 8]; 15] = [
     [
         "Data file not valid",
-        "Fichero de datos no válido",
+        "Archivo de datos no válido",
         "Datendatei ungültig",
         "Fichier de données non valide",
         "File di dati non valido",
@@ -129,7 +129,7 @@ const TITLES: [[&str; 8]; 15] = [
     ],
     [
         "Source missing or not a file name",
-        "Falta la fuente o no es un nombre de fichero",
+        "Falta la fuente o no es un nombre de archivo",
         "Quelle fehlt oder ist kein Dateiname",
         "Source absente ou qui n'est pas un nom de fichier",
         "Fonte mancante o non è un nome di file",
@@ -139,7 +139,7 @@ const TITLES: [[&str; 8]; 15] = [
     ],
     [
         "Data file not in the embedded list",
-        "Fichero de datos fuera de la lista incorporada",
+        "Archivo de datos fuera de la lista incorporada",
         "Datendatei nicht in der eingebetteten Liste",
         "Fichier de données absent de la liste intégrée",
         "File di dati non presente nell'elenco incorporato",

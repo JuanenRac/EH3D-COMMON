@@ -4,7 +4,7 @@
   "svg": "en",
   "tagline": {
     "en": "Two levels: the folders, and the files that carry the logic.",
-    "es": "Dos niveles: las carpetas y los ficheros que llevan la lógica.",
+    "es": "Dos niveles: las carpetas y los archivos que llevan la lógica.",
     "de": "Zwei Ebenen: die Ordner und die Dateien, die die Logik tragen.",
     "fr": "Deux niveaux : les dossiers et les fichiers qui portent la logique.",
     "it": "Due livelli: le cartelle e i file che portano la logica.",
@@ -101,7 +101,7 @@
       "accent": "a",
       "tree": {
         "en": "shared crates: view, ZIP, machine files, controllers, head, quality, images, summary",
-        "es": "crates compartidos: vista, ZIP, ficheros de máquina, controladores, cabezal, calidad, imágenes, resumen",
+        "es": "crates compartidos: vista, ZIP, archivos de máquina, controladores, cabezal, calidad, imágenes, resumen",
         "de": "gemeinsame Crates: Ansicht, ZIP, Maschinendateien, Steuerungen, Kopf, Qualität, Bilder, Prüfung",
         "fr": "crates partagés : vue, ZIP, fichiers machine, contrôleurs, tête, qualité, images, résumé",
         "it": "crate condivisi: vista, ZIP, file macchina, controllori, testa, qualità, immagini, riepilogo",
@@ -113,7 +113,7 @@
         {
           "desc": {
             "en": "shared crates: view, ZIP, machine files, controllers, head, quality, images, summary",
-            "es": "crates compartidos: vista, ZIP, ficheros de máquina, controladores, cabezal, calidad, imágenes, resumen",
+            "es": "crates compartidos: vista, ZIP, archivos de máquina, controladores, cabezal, calidad, imágenes, resumen",
             "de": "gemeinsame Crates: Ansicht, ZIP, Maschinendateien, Steuerungen, Kopf, Qualität, Bilder, Prüfung",
             "fr": "crates partagés : vue, ZIP, fichiers machine, contrôleurs, tête, qualité, images, résumé",
             "it": "crate condivisi: vista, ZIP, file macchina, controllori, testa, qualità, immagini, riepilogo",
@@ -184,7 +184,7 @@
         {
           "desc": {
             "en": "which file goes to which node",
-            "es": "qué fichero va a qué nodo",
+            "es": "qué archivo va a qué nodo",
             "de": "welche Datei in welchen Knoten geht",
             "fr": "quel fichier va dans quel nœud",
             "it": "quale file va in quale nodo",

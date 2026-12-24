@@ -159,7 +159,7 @@ impl Code {
         let row: [&str; 8] = match self {
             Code::NcdBadLine => [
                 "a line of the drill file cannot be read",
-                "no se puede leer una línea del fichero de taladros",
+                "no se puede leer una línea del archivo de taladros",
                 "non si può leggere una riga del file di foratura",
                 "eine Zeile der Bohrdatei kann nicht gelesen werden",
                 "une ligne du fichier de perçage ne peut pas être lue",
@@ -179,7 +179,7 @@ impl Code {
             ],
             Code::DxfNotDxf => [
                 "not a DXF file: the group code is not a number",
-                "no es un fichero DXF: el código de grupo no es un número",
+                "no es un archivo DXF: el código de grupo no es un número",
                 "non è un file DXF: il codice di gruppo non è un numero",
                 "keine DXF-Datei: der Gruppencode ist keine Zahl",
                 "ce n'est pas un fichier DXF : le code de groupe n'est pas un nombre",
@@ -189,7 +189,7 @@ impl Code {
             ],
             Code::DxfEmpty => [
                 "the drawing file is empty",
-                "el fichero del dibujo está vacío",
+                "el archivo del dibujo está vacío",
                 "il file del disegno è vuoto",
                 "die Zeichnungsdatei ist leer",
                 "le fichier du dessin est vide",
@@ -229,7 +229,7 @@ impl Code {
             ],
             Code::GerberNoFormat => [
                 "the Gerber file has no format statement (FS)",
-                "el fichero Gerber no tiene la orden de formato (FS)",
+                "el archivo Gerber no tiene la orden de formato (FS)",
                 "il file Gerber non ha l'istruzione di formato (FS)",
                 "die Gerber-Datei hat keine Formatangabe (FS)",
                 "le fichier Gerber n'a pas d'instruction de format (FS)",
@@ -239,7 +239,7 @@ impl Code {
             ],
             Code::GerberNoOutline => [
                 "the Gerber file has no outline",
-                "el fichero Gerber no tiene contorno",
+                "el archivo Gerber no tiene contorno",
                 "il file Gerber non ha il contorno",
                 "die Gerber-Datei enthält keinen Umriss",
                 "le fichier Gerber n'a pas de contour",
@@ -259,7 +259,7 @@ impl Code {
             ],
             Code::FileTooLarge => [
                 "the file is bigger than the limit of the readers",
-                "el fichero supera el límite de los lectores",
+                "el archivo supera el límite de los lectores",
                 "il file supera il limite dei lettori",
                 "die Datei überschreitet die Grenze der Leser",
                 "le fichier dépasse la limite des lecteurs",
@@ -400,7 +400,7 @@ mod tests {
         );
         assert_eq!(
             e.localized(Language::Es),
-            "EH3D-FORMATS-001 línea 3 columna 2: no se puede leer una línea del fichero de taladros \"T1Cx\""
+            "EH3D-FORMATS-001 línea 3 columna 2: no se puede leer una línea del archivo de taladros \"T1Cx\""
         );
         let whole = FormatError {
             code: Code::DxfEmpty,
