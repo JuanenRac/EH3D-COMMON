@@ -533,7 +533,7 @@ fn looks_like_excellon(l: &str) -> bool {
             .next()
             .is_some_and(|d| d.is_ascii_digit() || d == '-' || d == '+' || d == '.'),
         Some(';') => true,
-        Some('M') => l == "M71" || l == "M72",
+        Some('M') => l == "M71" || l == "M72" || l.starts_with("METRIC"),
         _ => l.starts_with("METRIC") || l.starts_with("INCH"),
     }
 }
