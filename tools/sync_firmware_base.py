@@ -74,6 +74,10 @@ HMI_CANDIDATES = [
     "core/hmi_config.hpp", "core/gate.hpp", "core/keyboard.hpp", "core/status.hpp", "core/ui_text.hpp", "core/locales.hpp", "core/machine.hpp", "core/ops.hpp",
     # generated from the names of the eight languages (locales/names.tsv) by tools/make_locales.py and tools/make_fonts.py, with the literals of both screens: one set of fonts and ranges for the two
     "core/locales_gen.hpp", "core/font_ranges.hpp", "main/fonts/eh3d_font_16.c", "main/fonts/eh3d_font_24.c",
+    # the network of the screen (Wi-Fi through the radio module): its rules, its task, its page and the component with and without the radio
+    "core/screen_net.hpp", "core/screen_net_text.hpp", "main/screen_net.cpp", "main/screen_net.hpp", "main/ui_net.cpp", "main/ui_net.hpp", "tests/test_screen_net.cpp",
+    "net/include/eh3d_radio.hpp", "net/hosted/eh3d_radio/CMakeLists.txt", "net/hosted/eh3d_radio/idf_component.yml", "net/hosted/eh3d_radio/radio_hosted.cpp",
+    "net/off/eh3d_radio/CMakeLists.txt", "net/off/eh3d_radio/radio_off.cpp",
 ] + [f"locales/{n}.tsv" for n in "names".split()]
 CANDIDATES_OF = {"EH3D-NODE-BUNGARD-HMI": HMI_CANDIDATES, "EH3D-NODE-HMI-GUI": HMI_CANDIDATES}
 

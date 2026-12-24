@@ -1,0 +1,5 @@
+dependencies:
+  idf: ">=5.5.5"
+  # the versions the maker's demo of the module uses; the firmware of the ESP32-C6 has to match the major version of esp_hosted
+  espressif/esp_hosted: "==2.11.7"
+  espressif/esp_wifi_remote: "~1.2.0"

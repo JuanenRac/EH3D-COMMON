@@ -213,6 +213,18 @@
         "EH3D-NODE-HMI-GUI": "core/rack.hpp"
       }
     },
+    "core/screen_net.hpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "core/screen_net.hpp",
+        "EH3D-NODE-HMI-GUI": "core/screen_net.hpp"
+      }
+    },
+    "core/screen_net_text.hpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "core/screen_net_text.hpp",
+        "EH3D-NODE-HMI-GUI": "core/screen_net_text.hpp"
+      }
+    },
     "core/sdfiles.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD-HMI": "core/sdfiles.hpp",
@@ -483,6 +495,18 @@
         "EH3D-NODE-BUNGARD-AUX": "main/psram_mem.hpp"
       }
     },
+    "main/screen_net.cpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "main/screen_net.cpp",
+        "EH3D-NODE-HMI-GUI": "main/screen_net.cpp"
+      }
+    },
+    "main/screen_net.hpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "main/screen_net.hpp",
+        "EH3D-NODE-HMI-GUI": "main/screen_net.hpp"
+      }
+    },
     "main/server_link.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD-HMI": "main/server_link.cpp",
@@ -531,9 +555,57 @@
         "EH3D-NODE-HMI-GUI": "main/touch_gsl3680.cpp"
       }
     },
+    "main/ui_net.cpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "main/ui_net.cpp",
+        "EH3D-NODE-HMI-GUI": "main/ui_net.cpp"
+      }
+    },
+    "main/ui_net.hpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "main/ui_net.hpp",
+        "EH3D-NODE-HMI-GUI": "main/ui_net.hpp"
+      }
+    },
     "main/web_server.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/web_server.hpp"
+      }
+    },
+    "net/hosted/eh3d_radio/CMakeLists.txt": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "net/hosted/eh3d_radio/CMakeLists.txt",
+        "EH3D-NODE-HMI-GUI": "net/hosted/eh3d_radio/CMakeLists.txt"
+      }
+    },
+    "net/hosted/eh3d_radio/idf_component.yml": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "net/hosted/eh3d_radio/idf_component.yml",
+        "EH3D-NODE-HMI-GUI": "net/hosted/eh3d_radio/idf_component.yml"
+      }
+    },
+    "net/hosted/eh3d_radio/radio_hosted.cpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "net/hosted/eh3d_radio/radio_hosted.cpp",
+        "EH3D-NODE-HMI-GUI": "net/hosted/eh3d_radio/radio_hosted.cpp"
+      }
+    },
+    "net/include/eh3d_radio.hpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "net/include/eh3d_radio.hpp",
+        "EH3D-NODE-HMI-GUI": "net/include/eh3d_radio.hpp"
+      }
+    },
+    "net/off/eh3d_radio/CMakeLists.txt": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "net/off/eh3d_radio/CMakeLists.txt",
+        "EH3D-NODE-HMI-GUI": "net/off/eh3d_radio/CMakeLists.txt"
+      }
+    },
+    "net/off/eh3d_radio/radio_off.cpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "net/off/eh3d_radio/radio_off.cpp",
+        "EH3D-NODE-HMI-GUI": "net/off/eh3d_radio/radio_off.cpp"
       }
     },
     "tests/check_task_safety.py": {
@@ -587,6 +659,12 @@
       "targets": {
         "EH3D-NODE-BUNGARD-HMI": "tests/test_quality.cpp",
         "EH3D-NODE-HMI-GUI": "tests/test_quality.cpp"
+      }
+    },
+    "tests/test_screen_net.cpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "tests/test_screen_net.cpp",
+        "EH3D-NODE-HMI-GUI": "tests/test_screen_net.cpp"
       }
     },
     "tests/test_session.cpp": {
