@@ -24,8 +24,8 @@ use sha2::{Digest, Sha256};
 use crate::records::to_hex;
 use crate::spec::eh3d;
 
-/// A record larger than this is not read.
-const MAX_RECORD: u64 = 16 * 1024 * 1024;
+/// An integrity record larger than this is not read.
+const MAX_INTEGRITY: u64 = 64 * 1024 * 1024;
 /// The entry of the integrity record, which does not list itself.
 const RECORD: &str = "integrity.json";
 /// How many writes of this program are remembered.
@@ -67,7 +67,7 @@ impl Revision {
 
     pub(crate) fn with_spec(path: &Path, spec: &ContainerSpec) -> Result<Revision, ContainerError> {
         let mut container = Container::open_path(path, spec)?;
-        let bytes = container.read_limited(RECORD, MAX_RECORD)?;
+        let bytes = container.read_limited(RECORD, MAX_INTEGRITY)?;
         let differs = || {
             ContainerError::Rejected(Violation::new(
                 PkgCode::Integrity,

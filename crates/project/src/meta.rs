@@ -26,15 +26,14 @@ pub const ORIGIN_DIR: &str = "origin/";
 
 /// A text in the languages of the project: the key is the language code, the value the text.
 /// A text that is not empty must have an English version, which every program can fall back on.
+/// A key that is not one of the eight languages belongs to a newer version: it is kept and ignored.
 pub type LocalText = BTreeMap<String, String>;
 
 pub(crate) fn check_text(what: &str, text: &LocalText) -> Result<(), String> {
-    for (lang, value) in text {
-        if !LANGUAGES.contains(&lang.as_str()) {
-            return Err(format!(
-                "{what}: '{lang}' is not one of the eight languages"
-            ));
-        }
+    for (lang, value) in text
+        .iter()
+        .filter(|(lang, _)| LANGUAGES.contains(&lang.as_str()))
+    {
         if value.chars().any(|c| c.is_control() && c != '\n') {
             return Err(format!(
                 "{what}: the text in '{lang}' has a control character"
@@ -55,6 +54,9 @@ pub struct Author {
     /// How to reach them (an address or a link), if they want to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contact: Option<String>,
+    /// What this crate does not know.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 /// A link that goes with the project. It is data: nothing ever opens it by itself.
@@ -64,6 +66,9 @@ pub struct Link {
     pub title: LocalText,
     /// The address, which starts with `https://` or `http://`.
     pub url: String,
+    /// What this crate does not know.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 /// What `common/meta/meta.json` holds. Every field is optional; the dates are written by the
@@ -113,7 +118,7 @@ fn one() -> u32 {
 }
 
 impl Metadata {
-    /// Checks the metadata: the languages are the eight of the project, every text has an
+    /// Checks the metadata: every text has an
     /// English version, the licence is a plausible SPDX expression and the links are web
     /// addresses.
     pub fn validate(&self) -> Result<(), String> {
@@ -146,8 +151,8 @@ impl Metadata {
 }
 
 /// The kind of a document.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
 pub enum DocKind {
     /// Markdown text (`.md`).
     Markdown,
@@ -159,6 +164,34 @@ pub enum DocKind {
     Text,
     /// A machine-readable report (`.json`), for example a DRC or ERC result.
     Report,
+    /// A kind of a newer version, with its word. It is kept and not checked.
+    Other(String),
+}
+
+impl From<String> for DocKind {
+    fn from(word: String) -> DocKind {
+        match word.as_str() {
+            "markdown" => DocKind::Markdown,
+            "pdf" => DocKind::Pdf,
+            "image" => DocKind::Image,
+            "text" => DocKind::Text,
+            "report" => DocKind::Report,
+            _ => DocKind::Other(word),
+        }
+    }
+}
+
+impl From<DocKind> for String {
+    fn from(kind: DocKind) -> String {
+        match kind {
+            DocKind::Markdown => "markdown".to_owned(),
+            DocKind::Pdf => "pdf".to_owned(),
+            DocKind::Image => "image".to_owned(),
+            DocKind::Text => "text".to_owned(),
+            DocKind::Report => "report".to_owned(),
+            DocKind::Other(word) => word,
+        }
+    }
 }
 
 impl DocKind {
@@ -181,7 +214,7 @@ impl DocKind {
 pub struct Document {
     /// The name inside the documentation branch.
     pub path: String,
-    /// What kind of document it is; it must agree with the extension.
+    /// What kind of document it is; a kind this version knows must agree with the extension.
     pub kind: DocKind,
     /// The title in each language.
     pub title: LocalText,
@@ -212,9 +245,9 @@ pub struct DocIndex {
 
 impl DocIndex {
     /// Checks the index against the names of the files of its branch: every path is a safe name
-    /// of a file that is there, the kind agrees with the extension, a language is one of the
-    /// eight, a translation names a document of the index in another language, and a path is
-    /// listed once.
+    /// of a file that is there, a known kind agrees with the extension, a translation names
+    /// another document of the index that is not in the same language, and a path is listed
+    /// once. Kinds and languages of a newer version are accepted.
     pub fn validate<'a>(&self, files: impl IntoIterator<Item = &'a str>) -> Result<(), String> {
         let files: Vec<&str> = files.into_iter().collect();
         let mut seen: BTreeMap<&str, Option<&str>> = BTreeMap::new();
@@ -225,19 +258,13 @@ impl DocIndex {
             if !files.contains(&doc.path.as_str()) {
                 return Err(format!("'{}' is listed but is not in the branch", doc.path));
             }
-            if DocKind::of_name(&doc.path) != Some(doc.kind) {
+            if !matches!(doc.kind, DocKind::Other(_))
+                && DocKind::of_name(&doc.path).as_ref() != Some(&doc.kind)
+            {
                 return Err(format!(
                     "'{}': the kind does not match the extension",
                     doc.path
                 ));
-            }
-            if let Some(lang) = &doc.lang {
-                if !LANGUAGES.contains(&lang.as_str()) {
-                    return Err(format!(
-                        "'{}': '{lang}' is not one of the eight languages",
-                        doc.path
-                    ));
-                }
             }
             check_text(&doc.path, &doc.title)?;
             if seen.insert(&doc.path, doc.lang.as_deref()).is_some() {
@@ -277,6 +304,9 @@ pub struct SourceFile {
     pub sha256: String,
     /// Its size in bytes.
     pub size: u64,
+    /// What this crate does not know.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 /// The program that converted.
@@ -286,6 +316,9 @@ pub struct Converter {
     pub name: String,
     /// Its version.
     pub version: String,
+    /// What this crate does not know.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 /// A count of something the converter handled.
@@ -298,6 +331,9 @@ pub struct Counted {
     /// Why it was not read or what was lost, when that is the case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// What this crate does not know.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
 }
 
 /// What `<branch>/origin/report.json` holds: what an import read and did not read, so the file
@@ -380,7 +416,7 @@ mod tests {
         };
         assert_eq!(meta.validate(), Ok(()));
         meta.title.insert("nl".into(), "Doos".into());
-        assert!(meta.validate().is_err());
+        assert_eq!(meta.validate(), Ok(()), "a language of a newer version");
         meta.title = text(&[("es", "Caja")]);
         assert!(meta.validate().is_err());
         meta.title = LocalText::new();
@@ -390,6 +426,7 @@ mod tests {
         meta.links.push(Link {
             title: text(&[("en", "x")]),
             url: "ftp://x".into(),
+            extra: BTreeMap::new(),
         });
         assert!(meta.validate().is_err());
     }
@@ -424,7 +461,16 @@ mod tests {
             "a translation into its own language"
         );
         index.documents[1].lang = Some("xx".into());
-        assert!(index.validate(files).is_err());
+        assert_eq!(
+            index.validate(files),
+            Ok(()),
+            "a language of a newer version"
+        );
+        index.documents[2].kind = DocKind::from("model3d".to_owned());
+        assert_eq!(index.validate(files), Ok(()), "a kind of a newer version");
+        let written = serde_json::to_value(&index).unwrap();
+        assert_eq!(written["documents"][2]["kind"], "model3d");
+        index.documents[2].kind = DocKind::Image;
         index.documents[1].lang = Some("es".into());
         index.documents[1].translation_of = Some("missing.md".into());
         assert!(index.validate(files).is_err());
@@ -449,10 +495,12 @@ mod tests {
                 name: "b.brd".into(),
                 sha256: sha.clone(),
                 size: 5,
+                extra: BTreeMap::new(),
             },
             converter: Converter {
                 name: "t".into(),
                 version: "1".into(),
+                extra: BTreeMap::new(),
             },
             original: Some("origin/b.brd".into()),
             read: vec![],

@@ -7,6 +7,11 @@ All notable changes to this project are documented here.
 ### Changed
 
 - **A wrong use of `eh3d-project` ends with exit code 2 (it was 64),** as the convention of the command-line tools of the suite says.
+- **Kinds of documents and languages of a newer version are accepted:** a kind or a language key this version does not know no longer makes the metadata or an index of documents faulty; it is kept and ignored. `DocKind` has the new variant `Other` and is no longer `Copy`.
+- **Members added by a newer version 1 stay:** the seal, the signature, the encryption slot and the parts of the metadata and of a conversion report keep the members they do not know when they are written again, so a signature made over them stays valid. A seal held by a record is a `SealRecord`; `Seal` is still what a program passes to write one.
+- **The limits of the format are applied when a project is opened:** 16 MiB for `project.json`, `branch.json` and the optional records, 64 MiB for `integrity.json`, the audit log and the central directory (`EH3D-PKG-011`), nothing larger is written, an identifier of a project has 1 to 128 characters and a name is not empty.
+- **A local header that names an entry differently from the central directory is refused** (`EH3D-PKG-007`, strict rules).
+- **A signature of an algorithm this version does not know is reported as an unknown key**, also when its value is not hexadecimal.
 
 ### Fixed
 

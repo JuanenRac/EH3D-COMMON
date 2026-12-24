@@ -287,6 +287,7 @@ impl BranchUpdate {
         let mut salt = [0u8; 16];
         random(&mut salt)?;
         let record = EncryptionRecord {
+            extra: BTreeMap::new(),
             algorithm: ALGORITHM.to_owned(),
             key_id: key_id.to_owned(),
             parameters: json!({

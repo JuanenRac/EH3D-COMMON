@@ -13,7 +13,8 @@ use std::collections::BTreeSet;
 use eh3d_container::{AtomicOptions, ContainerError, PkgCode};
 use eh3d_project::spec::{BRANCH_FILE, FORMAT_VERSION};
 use eh3d_project::{
-    BranchUpdate, Checks, EncryptionRecord, OpenOptions, Project, SaveOptions, Seal, Writer,
+    BranchUpdate, Checks, EncryptionRecord, NewProject, OpenOptions, Project, SaveOptions, Seal,
+    Writer,
 };
 use serde_json::json;
 use support::*;
@@ -122,6 +123,59 @@ fn opening_saving_the_same_and_opening_again_is_idempotent() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), first);
     assert_eq!(again.content_hash().unwrap(), hash);
+}
+
+#[test]
+fn a_local_header_with_another_name_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("p.eh3d");
+    let new = NewProject {
+        id: "i".into(),
+        name: "n".into(),
+        units: "millimetres".into(),
+        created: None,
+    };
+    Project::create(&path, new, &OpenOptions::default(), &Default::default()).unwrap();
+    let mut bytes = std::fs::read(&path).unwrap();
+    // the first place the name is written is its local header
+    let at = bytes
+        .windows(12)
+        .position(|w| w == b"project.json")
+        .unwrap();
+    bytes[at] = b'q';
+    std::fs::write(&path, bytes).unwrap();
+    assert_eq!(
+        code_of(Project::open(&path, &OpenOptions::default())),
+        PkgCode::DamagedArchive
+    );
+}
+
+#[test]
+fn an_identifier_is_counted_in_characters() {
+    let dir = tempfile::tempdir().unwrap();
+    let new = |id: String| NewProject {
+        id,
+        name: "n".into(),
+        units: "millimetres".into(),
+        created: None,
+    };
+    let fits = dir.path().join("fits.eh3d");
+    Project::create(
+        &fits,
+        new("\u{e9}".repeat(128)),
+        &OpenOptions::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    open(&fits);
+    let long = dir.path().join("long.eh3d");
+    let refused = Project::create(
+        &long,
+        new("a".repeat(129)),
+        &OpenOptions::default(),
+        &Default::default(),
+    );
+    assert_eq!(code_of(refused), PkgCode::BranchRecord);
 }
 
 #[test]

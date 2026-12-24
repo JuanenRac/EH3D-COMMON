@@ -113,7 +113,12 @@ pub fn status_of(
         return SignatureStatus::Unchecked;
     };
     let Some(bytes) = crate::records::from_hex(&sig.value) else {
-        return SignatureStatus::Invalid;
+        // only the form of the known algorithm is known here
+        return if sig.algorithm == crate::ed25519::ALGORITHM {
+            SignatureStatus::Invalid
+        } else {
+            SignatureStatus::UnknownKey
+        };
     };
     match verifier.verify(&sig.algorithm, &sig.key_id, message, &bytes) {
         VerifyOutcome::Valid => SignatureStatus::Valid(sig.key_id.clone()),
@@ -130,5 +135,6 @@ pub fn sign_with(signer: &dyn Signer, message: &[u8]) -> SignatureRecord {
         algorithm: signer.algorithm().to_owned(),
         key_id: signer.key_id().to_owned(),
         value: crate::records::to_hex(&signer.sign(message)),
+        extra: std::collections::BTreeMap::new(),
     }
 }

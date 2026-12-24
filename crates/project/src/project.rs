@@ -53,6 +53,10 @@ pub type Result<T> = std::result::Result<T, ContainerError>;
 const MAX_RECORD: u64 = 16 * 1024 * 1024;
 /// The largest audit log that is read and extended.
 const MAX_AUDIT: u64 = 64 * 1024 * 1024;
+/// The largest `integrity.json` that is read.
+const MAX_INTEGRITY: u64 = 64 * 1024 * 1024;
+/// The longest identifier of a project, in characters.
+const MAX_ID_CHARS: usize = 128;
 /// The name of the audit log.
 pub const AUDIT_LOG: &str = "audit/log.jsonl";
 
@@ -406,10 +410,23 @@ impl Project {
                 ));
             }
         }
+        if record.id.is_empty()
+            || record.id.chars().count() > MAX_ID_CHARS
+            || record.name.is_empty()
+        {
+            return Err(refuse_at(
+                PkgCode::BranchRecord,
+                "a project needs an identifier of 1 to 128 characters and a name",
+                "project.json",
+            ));
+        }
+        for (name, size) in &sizes {
+            check_size(name, *size)?;
+        }
         let integrity = if options.verify_integrity {
             container.verify_integrity()?
         } else {
-            let bytes = container.read_limited("integrity.json", MAX_RECORD)?;
+            let bytes = container.read_limited("integrity.json", MAX_INTEGRITY)?;
             serde_json::from_slice::<Integrity>(&bytes).map_err(|_| {
                 refuse_at(
                     PkgCode::Integrity,
@@ -506,7 +523,10 @@ impl Project {
                 "the file already exists and is not replaced",
             )));
         }
-        if new.id.trim().is_empty() || new.name.trim().is_empty() || new.id.len() > 128 {
+        if new.id.trim().is_empty()
+            || new.name.trim().is_empty()
+            || new.id.chars().count() > MAX_ID_CHARS
+        {
             return Err(refuse_at(
                 PkgCode::BranchRecord,
                 "a project needs an identifier and a name",
@@ -1346,7 +1366,7 @@ impl Project {
             app_version: update.app_version.clone(),
             content_hash: hash,
             depends: update.depends.clone(),
-            seal: update.seal.clone(),
+            seal: update.seal.clone().map(Into::into),
             signature: None,
             encryption: update.encryption.clone(),
             extra: update.extra.clone(),
@@ -1735,7 +1755,7 @@ impl Project {
             return Err(refuse(PkgCode::Sealed, "the project is already sealed"));
         }
         let mut record = self.record.clone();
-        record.seal = Some(seal);
+        record.seal = Some(seal.into());
         record.signature = None;
         if options.modified.is_some() {
             record.modified = options.modified.clone();
@@ -2149,6 +2169,13 @@ fn assemble(
             roots.insert(root);
         }
     }
+    // nothing is written that the next opening would refuse
+    for (name, bytes) in &plan.extra {
+        check_size(name, bytes.len() as u64)?;
+    }
+    for stream in &plan.streams {
+        check_size(&stream.rel, stream.size)?;
+    }
     let mut writer_spec = spec.clone();
     writer_spec.allowed_roots = roots.into_iter().collect();
     let dir = path
@@ -2214,6 +2241,40 @@ fn assemble(
             .write_to_path_from_checked(path, atomic, old.container, unchanged)
             .map(Some),
         None => writer.write_to_path(path, atomic).map(|()| None),
+    }
+}
+
+/// The most bytes an entry that is read as a record may have, when `name` is one.
+fn record_limit(name: &str) -> Option<u64> {
+    if name == AUDIT_LOG {
+        return Some(MAX_AUDIT);
+    }
+    let record = match classify(name) {
+        Some(EntryClass::Project) => true,
+        Some(EntryClass::Branch { id, rel }) if !id.starts_with("x-") => {
+            rel == BRANCH_FILE
+                || rel == REPORT_FILE
+                || (rel == DOC_INDEX_FILE
+                    && id
+                        .strip_prefix(DOCS_ROOT)
+                        .is_some_and(|r| r.starts_with('/')))
+                || (id == COMMON_BRANCH && rel == META_FILE)
+                || (id == ATTACHMENTS_BRANCH && rel == INDEX_FILE)
+        }
+        _ => false,
+    };
+    record.then_some(MAX_RECORD)
+}
+
+/// Refuses (011) a record or an audit log that is larger than the format allows.
+fn check_size(name: &str, size: u64) -> Result<()> {
+    match record_limit(name) {
+        Some(limit) if size > limit => Err(refuse_at(
+            PkgCode::Limit,
+            format!("the entry has {size} bytes, the limit is {limit}"),
+            name,
+        )),
+        _ => Ok(()),
     }
 }
 

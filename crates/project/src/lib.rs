@@ -76,7 +76,7 @@ pub use project::{
 };
 pub use records::{
     branch_content_hash, BranchIndexEntry, BranchRecord, Dependency, EncryptionRecord,
-    ProjectRecord, Seal, SignatureRecord,
+    ProjectRecord, Seal, SealRecord, SignatureRecord,
 };
 pub use revision::Revision;
 pub use security::{SignatureReport, SignatureStatus, Signer, Verifier, VerifyOutcome};
