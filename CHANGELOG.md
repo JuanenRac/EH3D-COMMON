@@ -6,6 +6,16 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The workflows are checked by zizmor, as advice:** `.github/workflows/zizmor.yml` calls the shared reusable workflow, pinned by its full commit; only a finding of high severity fails the run.
+
+- **A clone of a sibling repository is tried again, three times, when the network fails**, so that a runner that is slow to reach GitHub does not turn the run red.
+
+- **A `release-checked` profile:** the release build with the checks of overflow on (`cargo test --profile release-checked`); the profile of the shipped release is unchanged.
+
+- **The shared checkers carry the e-mail of the author in their header** (`tools/status_lights.py` and `tools/universal_readme_check.py`); their body is unchanged.
+
+- **The check of the firmware base takes the six nodes at their current commits** (the check passes against them).
+
 - **The firmware base of the two touch screens has the fonts of the 148 settings of the server (checked on a computer; nothing was compiled for a module or seen on one):** `core/font_ranges.hpp` and the two fonts are taken again from the screens, and the check of the copies takes the two screens at the commits that carry them.
 - **The network of the two touch screens is now part of the shared firmware base (the files are the ones both screens already had; nothing was compiled for a module or seen on one):** the rules, the task, the Wi-Fi page, the radio component with and without the radio and their host test are kept once in `firmware_base/`, and the check of the copies compares them.
 

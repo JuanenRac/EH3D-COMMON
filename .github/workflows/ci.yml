@@ -54,14 +54,16 @@ jobs:
           python-version: "3.12"
       - name: Projects that keep a copy of the firmware base
         run: |
+          # a clone or a fetch that fails on the network is tried again, three times
+          git() { local n=1; until command git "$@"; do [ "$n" -ge 3 ] && return 1; sleep $((n * 5)); n=$((n + 1)); done; }
           # every project is taken at a full commit id (never at the head of a branch); to follow a project, change its id here
           for pair in \
-            EH3D-NODE-BUNGARD=35b700c33a0a1c177a43a34430ab7e0cda406bff \
-            EH3D-NODE-BUNGARD-AUX=cbef956b6cc3d62ebf984fd316527ea4ee61de02 \
-            EH3D-NODE-BUNGARD-HMI=e27c735ea8744cf75ad3e129776be1ceb14d8425 \
-            EH3D-NODE-HMI-GUI=bbde817b1e0b7fb00f0c86d03d77310e5dbaa6e1 \
-            EH3D-NODE-PNP-FEEDER=19a78e96b4b4798101598729f394d8fcf2a58324 \
-            EH3D-NODE-PNP-HEAD=d4eb1a6218098a643a04725f783bd1882c679c66; do
+            EH3D-NODE-BUNGARD=5471085083dfb7528a964cf1257b687f67d28640 \
+            EH3D-NODE-BUNGARD-AUX=cca7d21831e60afd60669e07553a33ba7a336282 \
+            EH3D-NODE-BUNGARD-HMI=22918c0394f7198430c60e514ecd8f5556820fa7 \
+            EH3D-NODE-HMI-GUI=4fbd8565fd297116150adb3dd44a3ffc4b6e7379 \
+            EH3D-NODE-PNP-FEEDER=513f22d0569e02c9f427324e4bf1e54d843f3a09 \
+            EH3D-NODE-PNP-HEAD=b8cd4cc3b194ce677f3887df3e301bdc267d1620; do
             project="${pair%%=*}"
             git init --quiet "../${project}"
             git -C "../${project}" fetch --quiet --depth 1 "https://github.com/JuanenRac/${project}.git" "${pair#*=}"
@@ -109,6 +111,8 @@ jobs:
       # the catalog of the server, the texts of Studio and the table of the phone app are the sources of the two generated tables
       - name: The repositories the tables come from
         run: |
+          # a clone or a fetch that fails on the network is tried again, three times
+          git() { local n=1; until command git "$@"; do [ "$n" -ge 3 ] && return 1; sleep $((n * 5)); n=$((n + 1)); done; }
           # every project is taken at a full commit id (never at the head of a branch); to follow a project, change its id here
           for pair in \
             EH3D-SERVER=9443ecc5a78096c6b50630f17ac013e8da9943e0 \
