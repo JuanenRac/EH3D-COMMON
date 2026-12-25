@@ -587,7 +587,7 @@ fn text<'a>(value: &'a Value, member: &str) -> &'a str {
 }
 
 /// The items of a list by their `id`, which appears once.
-fn unique<'a>(list: &'a [Value]) -> Result<BTreeMap<&'a str, &'a Value>, String> {
+fn unique(list: &[Value]) -> Result<BTreeMap<&str, &Value>, String> {
     let mut found = BTreeMap::new();
     for item in list {
         let id = text(item, "id");
