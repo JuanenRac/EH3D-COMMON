@@ -115,8 +115,8 @@ jobs:
           git() { local n=1; until command git "$@"; do [ "$n" -ge 3 ] && return 1; sleep $((n * 5)); n=$((n + 1)); done; }
           # every project is taken at a full commit id (never at the head of a branch); to follow a project, change its id here
           for pair in \
-            EH3D-SERVER=9443ecc5a78096c6b50630f17ac013e8da9943e0 \
-            EH3D-STUDIO=ac0b21df2398b97e0f29fbca12d6dc580477352a \
+            EH3D-SERVER=bccbdbcfb7cdc114f5c11b9e147042f6e5132781 \
+            EH3D-STUDIO=0b5aaf927a8aa44eab8d7ecb421f79b5abcf76c9 \
             EH3D-ANDROID-CONTROL=3034ec71d3cb360829a9cfa6791e142ef3d32db8; do
             project="${pair%%=*}"
             git init --quiet "${project}"
@@ -125,5 +125,10 @@ jobs:
           done
       - name: The table of the client library
         run: python -I EH3D-COMMON/tools/gen_server_errors.py --check
+      # the header of the firmware base is copied into the screen nodes, so it moves only together with them: until then it is checked against the catalog it was made from
       - name: The table of the firmware base
-        run: python -I EH3D-COMMON/tools/gen_server_errors.py --check-firmware
+        run: |
+          set -eu
+          git -C EH3D-SERVER fetch --quiet --depth 1 https://github.com/JuanenRac/EH3D-SERVER.git 9443ecc5a78096c6b50630f17ac013e8da9943e0
+          git -C EH3D-SERVER -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+          python -I EH3D-COMMON/tools/gen_server_errors.py --check-firmware

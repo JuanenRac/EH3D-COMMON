@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The table of errors of the client library has the newest refusals of the server:** backups, two-step sign-in, confirmation, locked movement, wrong password and the rest of the current catalog, with their texts in the eight languages; two texts that changed in the Studio are updated. The header of the firmware base is not changed yet, so the screen nodes show the code itself for the new refusals.
+
 ## [0.5.3] - One content checked and read in .eh3d files, and stricter file readers
 
 ### Security
