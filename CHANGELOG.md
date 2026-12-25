@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The nodes of the placement head and of the feeders take the firmware base (`firmware_base`):** EH3D-NODE-PNP-HEAD and EH3D-NODE-PNP-FEEDER are listed as users of 33 files (the settings, the network, the guard, the certificate, the log and the tool that packs the panel), so `check` compares their copies too.
+
 - **The order of the declared unit and the supposed one of a drill file is written down and tested:** what the file declares is looked at first, and only what it leaves out is supposed and told (`docs/FORMAT_ERRORS.md`); a test covers a file with its whole format, one with a unit and no digits and one with nothing. The guide of the use from another repository also says that this repository replaces `EH3D-CAM-COMMON`. A Gerber file with no unit is still refused (`EH3D-FORMATS-016`).
 
 ### Fixed
