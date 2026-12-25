@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **A Gerber file that declares no unit is refused (it was read in inches without a word):** a file with neither `MO` nor the old `G70` or `G71` gives the new code `EH3D-FORMATS-016`, in the eight languages. Excellon files are read as before.
 - **A wrong use of `eh3d-project` ends with exit code 2 (it was 64),** as the convention of the command-line tools of the suite says.
 - **Kinds of documents and languages of a newer version are accepted:** a kind or a language key this version does not know no longer makes the metadata or an index of documents faulty; it is kept and ignored. `DocKind` has the new variant `Other` and is no longer `Copy`.
 - **Members added by a newer version 1 stay:** the seal, the signature, the encryption slot and the parts of the metadata and of a conversion report keep the members they do not know when they are written again, so a signature made over them stays valid. A seal held by a record is a `SealRecord`; `Seal` is still what a program passes to write one.

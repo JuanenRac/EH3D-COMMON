@@ -110,11 +110,13 @@ pub enum Code {
     NcdFormatAssumed,
     /// 015: a Gerber statement that changes the outline and is not followed (a flash of a block aperture, a moved or mirrored image, an arc without a centre).
     GerberUnsupported,
+    /// 016: a Gerber file that declares no unit (neither `MO` nor `G70` or `G71`).
+    GerberNoUnits,
 }
 
 impl Code {
     /// Every code, in the order of their numbers.
-    pub const ALL: [Code; 15] = [
+    pub const ALL: [Code; 16] = [
         Code::NcdBadLine,
         Code::NcdHoleBeforeTool,
         Code::DxfNotDxf,
@@ -130,9 +132,10 @@ impl Code {
         Code::HpglScaling,
         Code::NcdFormatAssumed,
         Code::GerberUnsupported,
+        Code::GerberNoUnits,
     ];
 
-    /// The number of the code (1 to 15).
+    /// The number of the code (1 to 16).
     pub fn number(self) -> u16 {
         match self {
             Code::NcdBadLine => 1,
@@ -150,6 +153,7 @@ impl Code {
             Code::HpglScaling => 13,
             Code::NcdFormatAssumed => 14,
             Code::GerberUnsupported => 15,
+            Code::GerberNoUnits => 16,
         }
     }
 
@@ -311,6 +315,16 @@ impl Code {
                 "未执行一条会改变外形的 Gerber 语句",
                 "外形を変える Gerber の命令は実行されません",
             ],
+            Code::GerberNoUnits => [
+                "the Gerber file declares no unit (MO, G70 or G71)",
+                "el archivo Gerber no declara ninguna unidad (MO, G70 o G71)",
+                "il file Gerber non dichiara alcuna unità (MO, G70 o G71)",
+                "die Gerber-Datei gibt keine Einheit an (MO, G70 oder G71)",
+                "le fichier Gerber ne déclare aucune unité (MO, G70 ou G71)",
+                "o ficheiro Gerber não declara nenhuma unidade (MO, G70 ou G71)",
+                "Gerber 文件没有声明单位 (MO、G70 或 G71)",
+                "Gerber ファイルに単位の宣言 (MO、G70、G71) がありません",
+            ],
         };
         row[lang.index()]
     }
@@ -380,7 +394,8 @@ mod tests {
                 "EH3D-FORMATS-012",
                 "EH3D-FORMATS-013",
                 "EH3D-FORMATS-014",
-                "EH3D-FORMATS-015"
+                "EH3D-FORMATS-015",
+                "EH3D-FORMATS-016"
             ]
         );
     }
