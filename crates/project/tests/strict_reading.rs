@@ -21,6 +21,9 @@ use serde_json::{json, Value};
 use support::*;
 use tempfile::tempdir;
 
+/// A branch to write: its name and its files.
+type Branch<'a> = (&'a str, Vec<(&'a str, Vec<u8>)>);
+
 fn open(path: &Path) -> Project {
     Project::open(path, &OpenOptions::default()).unwrap()
 }
@@ -40,7 +43,7 @@ fn findings(path: &Path) -> Vec<(PkgCode, Option<String>)> {
 }
 
 /// A file with these branches, each with its record; `extra` adds members to the records.
-fn made(path: &Path, branches: &[(&str, Vec<(&str, Vec<u8>)>)], extra: Value) {
+fn made(path: &Path, branches: &[Branch<'_>], extra: Value) {
     let mut index = Vec::new();
     let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
     for (id, files) in branches {
