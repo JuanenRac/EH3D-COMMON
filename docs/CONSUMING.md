@@ -1,5 +1,7 @@
 # Using the crates of this repository from another repository
 
+This repository replaces the former `EH3D-CAM-COMMON`: the code and the data that were shared by the machine programs live here, and no repository of the suite takes anything from the old name.
+
 The crates of `crates/` are not published on a registry. A repository of the suite that needs one takes it from a **sibling folder**, as a path dependency, and the CI of that repository checks the sibling out next to it.
 
 ## The layout of the folders

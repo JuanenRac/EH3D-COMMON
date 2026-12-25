@@ -182,3 +182,19 @@ fn the_names_of_the_formats_go_and_come_back_and_the_help_is_in_eight_languages(
         }
     }
 }
+
+#[test]
+fn the_unit_is_declared_first_and_what_is_supposed_is_told_only_after_it() {
+    // a file that declares its whole format: declared, nothing supposed
+    let whole = file("METRIC,TZ,000.000", "X12700Y0");
+    assert!(parse(&whole).unwrap().units_declared);
+    assert!(diagnose(&whole).is_empty());
+    // a unit with no digits: the unit is declared, the digits are supposed
+    let unit_only = file("INCH", "X1000Y2000");
+    assert!(parse(&unit_only).unwrap().units_declared);
+    assert_eq!(diagnose(&unit_only).len(), 1);
+    // nothing declared: the unit is supposed too
+    let nothing = file("", "X1000Y2000");
+    assert!(!parse(&nothing).unwrap().units_declared);
+    assert_eq!(diagnose(&nothing).len(), 1);
+}
