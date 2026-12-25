@@ -18,7 +18,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use eh3d_container::{Container, ContainerError, ContainerSpec, Integrity, PkgCode, Violation};
+use eh3d_container::{
+    strictjson, Container, ContainerError, ContainerSpec, Integrity, PkgCode, Violation,
+};
 use sha2::{Digest, Sha256};
 
 use crate::records::to_hex;
@@ -74,7 +76,7 @@ impl Revision {
                 "the entries are not the ones the integrity record lists",
             ))
         };
-        let integrity: Integrity = serde_json::from_slice(&bytes).map_err(|_| differs())?;
+        let integrity: Integrity = strictjson::from_slice(&bytes).map_err(|_| differs())?;
         let listed =
             container
                 .entries()

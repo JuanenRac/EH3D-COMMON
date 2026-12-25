@@ -24,6 +24,10 @@
 //!   take from another branch, out-of-date notices), so that each program does not write it
 //!   again;
 //! * [`manufacturing`]: how the programs that make something from the job of the project read it and keep their result;
+//! * [`manufacture`]: the records of the six branches of manufacture, read and written; [`inventory`] makes the
+//!   list of third party components and [`secrets`] keeps private keys out of them;
+//! * [`export`]: the package for a factory, a new signed file made by a profile; [`results`] imports what the factory
+//!   returns, one lot at a time;
 //! * [`attachments`]: any file attached to the project (data sheets, manuals, other projects), linked to the
 //!   pieces of the design, inside it or only as an address with its hash, with the dangerous ones marked, and dangerous or unknown ones
 //!   taken out only when a person agrees;
@@ -50,13 +54,19 @@ pub mod appbranch;
 pub mod attachments;
 pub mod branchcrypt;
 pub mod ed25519;
+mod elf;
+mod fabrication;
+pub mod inventory;
 pub mod keylock;
+pub mod manufacture;
 pub mod manufacturing;
 pub mod meta;
 pub mod project;
 pub mod projectlist;
 pub mod records;
+pub mod results;
 pub mod revision;
+pub mod secrets;
 pub mod security;
 pub mod spec;
 pub mod suitetext;
@@ -70,6 +80,7 @@ pub use branchcrypt::BranchKey;
 pub use ed25519::{Ed25519Keyring, Ed25519Signer, KeyError, KeyPair, KeyProtection};
 pub use eh3d_filekind::{AttachmentKind, Danger};
 pub use keylock::{KdfParams, Password};
+pub use project::export;
 pub use project::{
     manufacturing_update, Branch, BranchUpdate, Checks, FileInfo, Finding, NewProject, OpenOptions,
     Project, SaveOptions, StaleRef, Writer, AUDIT_LOG,

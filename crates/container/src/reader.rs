@@ -25,6 +25,7 @@ use crate::error::{stream_error, ContainerError, Violation};
 use crate::integrity::{Integrity, ALGORITHM};
 use crate::policy::{check_name, collision_key, Policy};
 use crate::spec::{ContainerSpec, Method, INTEGRITY_ENTRY, PROJECT_ENTRY};
+use crate::strictjson;
 
 const EOCD_SIGNATURE: u32 = 0x0605_4b50;
 const ZIP64_LOCATOR_SIGNATURE: u32 = 0x0706_4b50;
@@ -119,26 +120,97 @@ fn damaged(detail: &str) -> ContainerError {
     ContainerError::Rejected(Violation::new(PkgCode::DamagedArchive, detail))
 }
 
-/// Whether the local header at `at`, which ends before `end`, holds the name `name`.
-fn local_name_is(
+/// What the central directory record of an entry states, to compare its local header with.
+struct Central<'a> {
+    name: &'a [u8],
+    flags: u16,
+    method: u16,
+    crc32: u32,
+    compressed: u64,
+    size: u64,
+}
+
+/// Checks that the local header at `at` says what the central directory says and returns where its local record ends
+/// (header, name, extra field, data and data descriptor), which has to be before `end`, the central directory.
+fn local_record(
     reader: &mut (impl Read + Seek),
     at: u64,
     end: u64,
-    name: &[u8],
-) -> Result<bool, ContainerError> {
+    central: &Central<'_>,
+    zip64: bool,
+) -> Result<u64, &'static str> {
+    const CUT: &str = "the local header cannot be read";
+    const OTHER_NAME: &str =
+        "the local header names the entry differently from the central directory";
+    const OTHER: &str = "the local header says something else than the central directory";
+    const PAST: &str = "the data of an entry runs into the central directory";
     let mut header = [0u8; 30];
-    reader.seek(SeekFrom::Start(at))?;
-    reader.read_exact(&mut header)?;
-    let length = usize::from(le16(&header, 26));
-    if le32(&header, 0) != LOCAL_SIGNATURE
-        || length != name.len()
-        || at.saturating_add(30 + length as u64) > end
-    {
-        return Ok(false);
+    reader.seek(SeekFrom::Start(at)).map_err(|_| CUT)?;
+    reader.read_exact(&mut header).map_err(|_| CUT)?;
+    let name_len = usize::from(le16(&header, 26));
+    let extra_len = usize::from(le16(&header, 28));
+    let data = at.saturating_add(30 + name_len as u64 + extra_len as u64);
+    if le32(&header, 0) != LOCAL_SIGNATURE || name_len != central.name.len() {
+        return Err(OTHER_NAME);
     }
-    let mut local = vec![0u8; length];
-    reader.read_exact(&mut local)?;
-    Ok(local == name)
+    let mut rest = vec![0u8; name_len + extra_len];
+    reader.read_exact(&mut rest).map_err(|_| CUT)?;
+    if &rest[..name_len] != central.name {
+        return Err(OTHER_NAME);
+    }
+    let crc32 = le32(&header, 14);
+    let mut compressed = u64::from(le32(&header, 18));
+    let mut size = u64::from(le32(&header, 22));
+    if zip64 && (size == u64::from(u32::MAX) || compressed == u64::from(u32::MAX)) {
+        let mut offset = 0;
+        if !zip64_extra(&rest[name_len..], &mut size, &mut compressed, &mut offset) {
+            return Err(OTHER);
+        }
+    }
+    let descriptor = central.flags & FLAG_DESCRIPTOR != 0;
+    let stated = (crc32, compressed, size);
+    let same = stated == (central.crc32, central.compressed, central.size);
+    if le16(&header, 6) != central.flags
+        || le16(&header, 8) != central.method
+        || !(same || (descriptor && stated == (0, 0, 0)))
+    {
+        return Err(OTHER);
+    }
+    let mut stop = data.saturating_add(central.compressed);
+    if descriptor {
+        // 32 bit values (64 bit ones where ZIP64 is allowed), with or without the signature of a descriptor
+        let mut found = [0u8; 24];
+        let have = end.saturating_sub(stop).min(24) as usize;
+        reader.seek(SeekFrom::Start(stop)).map_err(|_| CUT)?;
+        reader.read_exact(&mut found[..have]).map_err(|_| CUT)?;
+        let mut narrow = central.crc32.to_le_bytes().to_vec();
+        let mut wide = narrow.clone();
+        for value in [central.compressed, central.size] {
+            narrow.extend_from_slice(&(value as u32).to_le_bytes());
+            wide.extend_from_slice(&value.to_le_bytes());
+        }
+        let mut forms = vec![narrow];
+        if zip64 {
+            forms.push(wide);
+        }
+        let length = forms
+            .iter()
+            .find_map(|fields| {
+                let mut signed = b"PK\x07\x08".to_vec();
+                signed.extend_from_slice(fields);
+                if found[..have].starts_with(&signed) {
+                    Some(signed.len())
+                } else {
+                    found[..have].starts_with(fields).then_some(fields.len())
+                }
+            })
+            .ok_or("the data descriptor says something else than the central directory")?;
+        stop = stop.saturating_add(length as u64);
+    }
+    if stop > end {
+        return Err(PAST);
+    }
+    Ok(stop)
 }
 
 fn le16(b: &[u8], at: usize) -> u16 {
@@ -351,6 +423,8 @@ impl<R: Read + Seek> Container<R> {
         let mut entries = Vec::with_capacity(directory.count as usize);
         let mut seen: HashMap<String, String> = HashMap::new();
         let mut total: u64 = 0;
+        // where each local record starts and ends (strict policy)
+        let mut spans: Vec<(u64, u64)> = Vec::new();
         let mut at = 0usize;
         for _ in 0..directory.count {
             if at + 46 > bytes.len() || le32(&bytes, at) != CENTRAL_SIGNATURE {
@@ -359,6 +433,7 @@ impl<R: Read + Seek> Container<R> {
             let made_by = le16(&bytes, at + 4);
             let flags = le16(&bytes, at + 8);
             let method = le16(&bytes, at + 10);
+            let method_code = method;
             let crc32 = le32(&bytes, at + 16);
             let mut compressed = u64::from(le32(&bytes, at + 20));
             let mut size = u64::from(le32(&bytes, at + 24));
@@ -508,16 +583,28 @@ impl<R: Read + Seek> Container<R> {
             if local.saturating_add(30) > directory.offset {
                 return Err(damaged("an entry starts after the central directory"));
             }
-            // Another reader may take the name from the local header: both have to say the same.
-            if spec.policy == Policy::Strict
-                && !local_name_is(&mut reader, local, directory.offset, name_bytes)?
-            {
-                return Err(Violation::new(
-                    PkgCode::DamagedArchive,
-                    "the local header names the entry differently from the central directory",
-                )
-                .at(name)
-                .into());
+            // Another reader may take what the local header says: both have to say the same.
+            if spec.policy == Policy::Strict {
+                let central = Central {
+                    name: name_bytes,
+                    flags,
+                    method: method_code,
+                    crc32,
+                    compressed,
+                    size,
+                };
+                match local_record(
+                    &mut reader,
+                    local,
+                    directory.offset,
+                    &central,
+                    spec.allow_zip64,
+                ) {
+                    Ok(stop) => spans.push((local, stop)),
+                    Err(why) => {
+                        return Err(Violation::new(PkgCode::DamagedArchive, why).at(name).into())
+                    }
+                }
             }
             entries.push(EntryInfo {
                 name,
@@ -531,6 +618,11 @@ impl<R: Read + Seek> Container<R> {
             return Err(damaged(
                 "the central directory has bytes beyond its records",
             ));
+        }
+        // no two local records share a byte: one file holds one thing
+        spans.sort_unstable();
+        if spans.windows(2).any(|pair| pair[1].0 < pair[0].1) {
+            return Err(damaged("the records of two entries overlap"));
         }
         let index = entries
             .iter()
@@ -698,8 +790,11 @@ impl<R: Read + Seek> Container<R> {
         let wrong = |detail: &str, entry: &str| {
             ContainerError::Rejected(Violation::new(PkgCode::Integrity, detail).at(entry))
         };
-        let record: Integrity = serde_json::from_slice(&raw)
-            .map_err(|_| wrong("integrity.json is not a valid record", INTEGRITY_ENTRY))?;
+        let record: Integrity = match self.spec.policy {
+            Policy::Strict => strictjson::from_slice(&raw),
+            Policy::Legacy => serde_json::from_slice(&raw),
+        }
+        .map_err(|_| wrong("integrity.json is not a valid record", INTEGRITY_ENTRY))?;
         if record.algorithm != ALGORITHM {
             return Err(wrong(
                 "the record names an unknown algorithm",

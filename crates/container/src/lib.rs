@@ -14,6 +14,7 @@
 //! * [`integrity`]: the integrity record (SHA-256 and size of every entry), its verification and
 //!   the content hash that ignores variable audit data;
 //! * [`canonical`]: canonical JSON (RFC 8785) for every new JSON entry;
+//! * [`strictjson`]: the stricter reading of the JSON records (no member twice, at most 128 levels);
 //! * [`id`]: object identities (UUID version 7) with an injectable clock and random source, for
 //!   the formats that name their objects;
 //! * [`codes`] and [`error`]: the stable codes `EH3D-PKG-001` to `EH3D-PKG-014`, and the
@@ -41,6 +42,7 @@ pub mod integrity;
 pub mod policy;
 pub mod reader;
 pub mod spec;
+pub mod strictjson;
 pub mod writer;
 
 pub use atomic::{clean_orphan_temporaries, write_atomic, write_atomic_checked, AtomicOptions};

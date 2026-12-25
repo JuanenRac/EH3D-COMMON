@@ -11,7 +11,7 @@ repository.workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: reading a number back gives the same double, which canonical JSON relies on.
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1", features = ["float_roundtrip", "unbounded_depth"] }
 sha2 = "0.10"
 thiserror = "2"
 # the codes build common diagnostics
