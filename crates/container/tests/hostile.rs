@@ -184,3 +184,83 @@ fn a_replaced_file_keeps_who_may_read_it() {
     assert_eq!(mode & 0o777, 0o600);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The local entries of a package and its central directory, the latter pointing at entries that
+/// start at `base`.
+fn halves(package: &[u8], base: u32) -> (Vec<u8>, Vec<u8>, u16) {
+    let end = package.len() - 22;
+    let number = |at: usize| u32::from_le_bytes(package[at..at + 4].try_into().unwrap());
+    let short = |b: &[u8], at: usize| usize::from(u16::from_le_bytes([b[at], b[at + 1]]));
+    let (size, start) = (number(end + 12) as usize, number(end + 16) as usize);
+    let mut directory = package[start..start + size].to_vec();
+    let mut at = 0;
+    while at < size {
+        let local = u32::from_le_bytes(directory[at + 42..at + 46].try_into().unwrap()) + base;
+        directory[at + 42..at + 46].copy_from_slice(&local.to_le_bytes());
+        at += 46
+            + short(&directory, at + 28)
+            + short(&directory, at + 30)
+            + short(&directory, at + 32);
+    }
+    let count = short(package, end + 10) as u16;
+    (package[..start].to_vec(), directory, count)
+}
+
+fn end_record(count: u16, size: usize, start: usize, comment: usize) -> Vec<u8> {
+    let mut out = 0x0605_4b50u32.to_le_bytes().to_vec();
+    out.extend_from_slice(&[0; 4]);
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&(size as u32).to_le_bytes());
+    out.extend_from_slice(&(start as u32).to_le_bytes());
+    out.extend_from_slice(&(comment as u16).to_le_bytes());
+    out
+}
+
+fn with_one_file(content: &[u8]) -> Vec<u8> {
+    let dir = temp_dir("two");
+    let path = dir.join("p.bin");
+    let mut writer = ContainerWriter::new(&spec(), &dir);
+    writer.add("project.json", PROJECT).unwrap();
+    writer.add("design/a.txt", content).unwrap();
+    writer
+        .write_to_path(&path, &AtomicOptions::default())
+        .unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    bytes
+}
+
+#[test]
+fn a_comment_that_holds_a_second_directory_does_not_change_what_is_read() {
+    let (shown, hidden) = (with_one_file(b"shown"), with_one_file(b"other"));
+    let (first, directory, count) = halves(&shown, 0);
+    let (second, other, others) = halves(&hidden, first.len() as u32);
+    let start = first.len() + second.len();
+    // the second end record stops one byte short of the end, or says it goes past it
+    for length in [0usize, 500] {
+        let mut comment = other.clone();
+        let other_start = start + directory.len() + 22;
+        comment.extend(end_record(others, other.len(), other_start, length));
+        comment.push(b'x');
+        let mut bytes = [first.clone(), second.clone(), directory.clone()].concat();
+        bytes.extend(end_record(count, directory.len(), start, comment.len()));
+        bytes.extend(comment);
+        let mut container = Container::open(Cursor::new(bytes), &spec()).unwrap();
+        container.verify_integrity().unwrap();
+        assert_eq!(
+            container.read_limited("design/a.txt", 100).unwrap(),
+            b"shown",
+            "comment length {length}"
+        );
+    }
+}
+
+#[test]
+fn bytes_between_the_central_directory_and_the_end_record_are_refused() {
+    let mut bytes = package();
+    let end = bytes.len() - 22;
+    bytes.splice(end..end, [0u8; 8]);
+    let error = Container::open(Cursor::new(bytes), &spec()).err().unwrap();
+    assert_eq!(error.code(), Some(PkgCode::DamagedArchive));
+}

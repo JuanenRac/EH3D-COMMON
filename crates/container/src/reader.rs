@@ -61,8 +61,58 @@ pub struct Container<R: Read + Seek> {
     spec: ContainerSpec,
     entries: Vec<EntryInfo>,
     index: HashMap<String, usize>,
-    archive: ZipArchive<R>,
+    archive: ZipArchive<Clipped<R>>,
     spent: Duration,
+}
+
+/// The archive as the ZIP library is let to see it: it ends with the end record that was checked
+/// here, and that record says it has no comment. A comment may hold bytes that look like another
+/// end record and another central directory; a library that took those would read entries that
+/// none of the checks of [`Container::open`] saw.
+pub(crate) struct Clipped<R> {
+    inner: R,
+    /// The offset of the two bytes of the comment length in the end record.
+    comment_length: u64,
+    position: u64,
+}
+
+impl<R> Clipped<R> {
+    fn end(&self) -> u64 {
+        self.comment_length + 2
+    }
+}
+
+impl<R: Read> Read for Clipped<R> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let left = self.end().saturating_sub(self.position);
+        let want = out.len().min(usize::try_from(left).unwrap_or(usize::MAX));
+        if want == 0 {
+            return Ok(0);
+        }
+        let n = self.inner.read(&mut out[..want])?;
+        for (i, byte) in out[..n].iter_mut().enumerate() {
+            if self.position + i as u64 >= self.comment_length {
+                *byte = 0;
+            }
+        }
+        self.position += n as u64;
+        Ok(n)
+    }
+}
+
+impl<R: Read + Seek> Seek for Clipped<R> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let target = match to {
+            SeekFrom::Start(at) => Some(at),
+            SeekFrom::End(by) => self.end().checked_add_signed(by),
+            SeekFrom::Current(by) => self.position.checked_add_signed(by),
+        };
+        self.position = target.ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "a seek before the start")
+        })?;
+        self.inner.seek(SeekFrom::Start(self.position))?;
+        Ok(self.position)
+    }
 }
 
 fn damaged(detail: &str) -> ContainerError {
@@ -108,6 +158,8 @@ struct Directory {
     offset: u64,
     size: u64,
     count: u64,
+    /// Where the end record starts.
+    end_record: u64,
 }
 
 fn find_directory<R: Read + Seek>(
@@ -200,10 +252,17 @@ fn find_directory<R: Read + Seek>(
     {
         return Err(damaged("the central directory is outside the file"));
     }
+    // the directory ends where the end record says, with no byte to spare
+    if spec.policy == Policy::Strict && offset + size != directory_end {
+        return Err(damaged(
+            "there are bytes between the central directory and the end record",
+        ));
+    }
     Ok(Directory {
         offset,
         size,
         count,
+        end_record: eocd_pos,
     })
 }
 
@@ -478,8 +537,12 @@ impl<R: Read + Seek> Container<R> {
             .enumerate()
             .map(|(i, e)| (e.name.clone(), i))
             .collect();
-        reader.seek(SeekFrom::Start(0))?;
-        let archive = ZipArchive::new(reader)
+        let clipped = Clipped {
+            inner: reader,
+            comment_length: directory.end_record + EOCD_LEN as u64 - 2,
+            position: 0,
+        };
+        let archive = ZipArchive::new(clipped)
             .map_err(|e| damaged(&format!("the archive cannot be read: {e}")))?;
         if archive.len() != entries.len() {
             return Err(damaged("the entry count differs between the two readings"));
@@ -574,7 +637,7 @@ impl<R: Read + Seek> Container<R> {
     pub(crate) fn raw_entry(
         &mut self,
         name: &str,
-    ) -> Result<zip::read::ZipFile<'_, R>, ContainerError> {
+    ) -> Result<zip::read::ZipFile<'_, Clipped<R>>, ContainerError> {
         let &i = self.index.get(name).ok_or_else(|| {
             ContainerError::Rejected(
                 Violation::new(PkgCode::OutsideRoots, "there is no such entry").at(name),
@@ -733,7 +796,7 @@ impl<R: Read + Seek> Container<R> {
 
 /// A bounded reader of one entry; see [`Container::read_stream`].
 pub struct EntryReader<'a, R: Read> {
-    inner: zip::read::ZipFile<'a, R>,
+    inner: zip::read::ZipFile<'a, Clipped<R>>,
     info: EntryInfo,
     limit: u64,
     budget: crate::spec::Budget,

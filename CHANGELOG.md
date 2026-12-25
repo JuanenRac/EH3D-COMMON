@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An `.eh3d` file whose comment held a second central directory could be checked with one and read from the other:** every rule was applied to the entries of the directory the file ends with, but the content could come from another one hidden in the comment, so a file that passed `verify` showed other content than the one checked. The entries are now read through the same end record that is checked.
+- **Bytes between the central directory and the end record are refused** (`EH3D-PKG-007`), as the specification says.
+- **A document with an empty kind** in the index of a documentation branch is reported (`EH3D-PKG-015`).
+
 ### Changed
 
 - **A Gerber file that declares no unit is refused (it was read in inches without a word):** a file with neither `MO` nor the old `G70` or `G71` gives the new code `EH3D-FORMATS-016`, in the eight languages. Excellon files are read as before.
