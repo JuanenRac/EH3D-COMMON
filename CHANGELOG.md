@@ -4,11 +4,15 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **The checks and the reading of an `.eh3d` file always apply to the same content:** a specially made file could pass `verify` and give other content when it was read. Programs that open `.eh3d` files should be built against this version or a newer one.
+
 ### Fixed
 
-- **An `.eh3d` file whose comment held a second central directory could be checked with one and read from the other:** every rule was applied to the entries of the directory the file ends with, but the content could come from another one hidden in the comment, so a file that passed `verify` showed other content than the one checked. The entries are now read through the same end record that is checked.
 - **Bytes between the central directory and the end record are refused** (`EH3D-PKG-007`), as the specification says.
 - **A document with an empty kind** in the index of a documentation branch is reported (`EH3D-PKG-015`).
+- **The test figures of the eight READMEs** are the ones measured on this version again.
 
 ### Changed
 
