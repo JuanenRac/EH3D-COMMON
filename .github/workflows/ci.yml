@@ -60,8 +60,8 @@ jobs:
           for pair in \
             EH3D-NODE-BUNGARD=5471085083dfb7528a964cf1257b687f67d28640 \
             EH3D-NODE-BUNGARD-AUX=cca7d21831e60afd60669e07553a33ba7a336282 \
-            EH3D-NODE-BUNGARD-HMI=22918c0394f7198430c60e514ecd8f5556820fa7 \
-            EH3D-NODE-HMI-GUI=4fbd8565fd297116150adb3dd44a3ffc4b6e7379 \
+            EH3D-NODE-BUNGARD-HMI=acf6f1bc76fac0023ec07c76b8e7e2478f2a8417 \
+            EH3D-NODE-HMI-GUI=833d97a3ed85994b71e2ecf151bde6f0f3af9f68 \
             EH3D-NODE-PNP-FEEDER=513f22d0569e02c9f427324e4bf1e54d843f3a09 \
             EH3D-NODE-PNP-HEAD=b8cd4cc3b194ce677f3887df3e301bdc267d1620; do
             project="${pair%%=*}"
@@ -117,7 +117,7 @@ jobs:
           for pair in \
             EH3D-SERVER=bccbdbcfb7cdc114f5c11b9e147042f6e5132781 \
             EH3D-STUDIO=0b5aaf927a8aa44eab8d7ecb421f79b5abcf76c9 \
-            EH3D-ANDROID-CONTROL=3034ec71d3cb360829a9cfa6791e142ef3d32db8; do
+            EH3D-ANDROID-CONTROL=8d31ae26ea1948cf1ee242af999d3b64b50c1d86; do
             project="${pair%%=*}"
             git init --quiet "${project}"
             git -C "${project}" fetch --quiet --depth 1 "https://github.com/JuanenRac/${project}.git" "${pair#*=}"
@@ -125,10 +125,6 @@ jobs:
           done
       - name: The table of the client library
         run: python -I EH3D-COMMON/tools/gen_server_errors.py --check
-      # the header of the firmware base is copied into the screen nodes, so it moves only together with them: until then it is checked against the catalog it was made from
+      # the header of the firmware base is copied into the screen nodes: a change of it moves their pins above, together with it
       - name: The table of the firmware base
-        run: |
-          set -eu
-          git -C EH3D-SERVER fetch --quiet --depth 1 https://github.com/JuanenRac/EH3D-SERVER.git 9443ecc5a78096c6b50630f17ac013e8da9943e0
-          git -C EH3D-SERVER -c advice.detachedHead=false checkout --quiet FETCH_HEAD
-          python -I EH3D-COMMON/tools/gen_server_errors.py --check-firmware
+        run: python -I EH3D-COMMON/tools/gen_server_errors.py --check-firmware
