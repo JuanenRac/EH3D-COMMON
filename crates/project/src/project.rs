@@ -75,7 +75,7 @@ fn refuse(code: PkgCode, detail: impl Into<String>) -> ContainerError {
     ContainerError::Rejected(Violation::new(code, detail))
 }
 
-fn refuse_at(code: PkgCode, detail: impl Into<String>, entry: &str) -> ContainerError {
+pub(crate) fn refuse_at(code: PkgCode, detail: impl Into<String>, entry: &str) -> ContainerError {
     ContainerError::Rejected(Violation::new(code, detail).at(entry))
 }
 
@@ -1493,6 +1493,15 @@ impl Project {
                     "a secret key is never put into a project",
                     &entry_name(&id, rel),
                 ));
+            }
+            // bytes already encrypted say nothing; the decryption of a branch gives back what it held
+            if !allow_clear
+                && update.encryption.is_none()
+                && crate::manufacture::BRANCHES.contains(&id.as_str())
+            {
+                if let Some(why) = crate::secrets::private_key_reason(rel, bytes) {
+                    return Err(refuse_at(PkgCode::BranchRecord, why, &entry_name(&id, rel)));
+                }
             }
             if rel == BRANCH_FILE || rel.is_empty() {
                 return Err(refuse_at(

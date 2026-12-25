@@ -6,8 +6,8 @@
 //! The checks of the records of the branches of manufacture (`code`, `firmware`, `assembly`, `test`, `product`,
 //! `production`) and of a package for a factory (`common/release.json`).
 //!
-//! These are checks of reading only: nothing here writes such a record, runs a build, programs a chip or acts on
-//! any step a record holds. A record that does not fit is the finding `EH3D-PKG-015` of its branch.
+//! These are the checks only ([`crate::manufacture`] reads and writes the records): nothing here runs a build, programs
+//! a chip or acts on any step a record holds. A record that does not fit is the finding `EH3D-PKG-015` of its branch.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,7 +22,7 @@ use crate::security::{status_of, SignatureStatus, Verifier};
 /// The label of the message of the signature of a production lot.
 const LOT_SIGNATURE_LABEL: &str = "eh3d-lot-signature-v1";
 /// The signature file of a lot, inside its folder.
-const LOT_SIGNATURE_FILE: &str = "signature.json";
+pub(crate) const LOT_SIGNATURE_FILE: &str = "signature.json";
 /// The languages whose texts are looked at; a language of a later version is carried and not judged.
 const LANGUAGES: [&str; 8] = ["en", "es", "de", "fr", "it", "ja", "zh", "pt-PT"];
 
@@ -897,6 +897,18 @@ pub(crate) fn lot_signature(
     let Some(signature) = signature else {
         return Some(SignatureStatus::Invalid);
     };
+    Some(match lot_message(lot, held, project_id) {
+        Some(message) => status_of(Some(&signature), &message, verifier),
+        None => SignatureStatus::Invalid,
+    })
+}
+
+/// The message of the signature of a lot.
+pub(crate) fn lot_message(
+    lot: &str,
+    held: &BTreeMap<&str, &FileInfo>,
+    project_id: &str,
+) -> Option<Vec<u8>> {
     // the map is sorted by the bytes of the names
     let rows: Vec<Value> = held
         .iter()
@@ -914,10 +926,7 @@ pub(crate) fn lot_signature(
     covered.insert("lot".into(), lot.into());
     covered.insert("project_id".into(), project_id.into());
     // the message leaves the member `signature` of the record out
-    Some(match try_signing_message(LOT_SIGNATURE_LABEL, &covered) {
-        Some(message) => status_of(Some(&signature), &message, verifier),
-        None => SignatureStatus::Invalid,
-    })
+    try_signing_message(LOT_SIGNATURE_LABEL, &covered)
 }
 
 // ----- the images of a package ---------------------------------------------------------------

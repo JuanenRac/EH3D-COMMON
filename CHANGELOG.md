@@ -12,8 +12,12 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The six branches of manufacture can be written** (`eh3d_project::manufacture`): types that keep the members they do not know, reading, and writing that checks the record against the files first; lots of `production` keep the others, are replaced only on purpose and can be signed.
+- **A file that looks like a private key is never put into a branch of manufacture** (the text of a private key, a key store, a `.pem` or `.key` that is not a certificate or a public key).
+- **Inventory of third party components** (`inventory.cdx.json`, CycloneDX) from `Cargo.lock`, the `dependencies.lock` of ESP-IDF or `package-lock.json`, with a warning for each copyleft or unknown licence.
+- **Commands of `eh3d-project`:** `new`, `fabrication create|list|validate` and `inventory`.
 - **Passwords of encrypted branches in Unicode normal form C**, tried as typed first, so files made before still open.
-- **Checks of the records of the branches of manufacture** (`code`, `firmware`, `assembly`, `test`, `product`, `production`), of the signature of a production lot, of the software inventory and of a package for a factory (`common/release.json`, clean ELF images). Reading only: nothing writes these records or acts on them.
+- **Checks of the records of the branches of manufacture** (`code`, `firmware`, `assembly`, `test`, `product`, `production`), of the signature of a production lot, of the software inventory and of a package for a factory (`common/release.json`, clean ELF images). Nothing acts on what a record says.
 - **`eh3d_container::strictjson`**, the stricter reading of a JSON record.
 
 ### Changed

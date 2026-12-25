@@ -301,7 +301,7 @@ An invalid signature never stops the file from opening; `diagnose` reports it as
 
 ## Branches of manufacture and packages for a factory
 
-This crate only **checks** these records when they are there; it does not write them, and nothing they say is run, built or programmed. What does not fit is `EH3D-PKG-015` for the branch. An encrypted branch is not checked.
+This crate checks these records when they are there and writes those of the six branches (`common/release.json` is only checked); nothing they say is run, built or programmed. What does not fit is `EH3D-PKG-015` for the branch. An encrypted branch is not checked.
 
 | File | What is checked |
 |---|---|
@@ -314,6 +314,24 @@ This crate only **checks** these records when they are there; it does not write 
 | ELF images of `firmware` in a package (`common/release.json` there) | No symbol table and no debug section |
 
 The inventory, the lots and the ELF images are only looked at in a file whose entries were checked.
+
+### Writing them
+
+`eh3d_project::manufacture` has a type for each record; what a type does not know stays in its `extra`. `read` gives the record and the other files of a branch, `write` and `write_files` replace the branch whole after the same checks a reading makes, as the program named after the branch; `firmware` never gets a reference to `code`. `write_lots` adds lots to `production`, keeps the bytes of the others, replaces a lot that differs only when asked and signs a lot when a signer is given.
+
+No file of these branches may look like a private key: one that holds the text of one (`PRIVATE KEY-----`, `eh3d-ed25519-secret-v1`, `eh3d-ed25519-locked-v1`), a key store (`.p12`, `.pfx`, `.jks`, `.keystore`, `.ppk`) or a `.pem` or `.key` file that is not a certificate or a public key is refused by every write. A check of names and text cannot find every secret. A source file that only mentions one of those texts is refused too.
+
+`eh3d_project::inventory` makes `inventory.cdx.json` from a lock file. A lock file rarely states licences: they are read from the registry of Cargo, from `managed_components` or from `package-lock.json`, and one that is not found is unknown. A `Cargo.lock` does not tell what only serves tests or the build, so all of it is listed; packages without a source are not listed and are named.
+
+```text
+eh3d-project new product.eh3d --name "My product"
+eh3d-project inventory --out code/inventory.cdx.json --cargo Cargo.lock
+eh3d-project fabrication create product.eh3d code code/
+eh3d-project fabrication list product.eh3d
+eh3d-project fabrication validate product.eh3d
+```
+
+`create` takes a folder laid out as the branch (`code.json`, `src/<id>/...`; for `production`, `lots/<lot>/...`); under `src/` it leaves out version control, build outputs and dependency folders and says so, and it refuses links. `--replace` is needed to write over a branch or a lot that is there.
 
 ## Another program saved the file
 
@@ -398,6 +416,11 @@ The version of the file (`format_version`) is for the record layout described he
 ## The command line
 
 ```
+eh3d-project new FILE --name NAME [--units UNITS]
+eh3d-project fabrication create FILE BRANCH DIR [--replace]
+eh3d-project fabrication list FILE [--json]
+eh3d-project fabrication validate FILE
+eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json] [--cargo-home DIR]
 eh3d-project info FILE [--json]
 eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...
 eh3d-project extract-branch FILE BRANCH OUT_DIR
