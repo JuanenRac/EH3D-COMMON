@@ -252,3 +252,33 @@ fn a_signature_made_after_the_encryption_holds_and_one_made_before_is_gone() {
     ));
     assert!(p.branch("pcb").unwrap().is_encrypted());
 }
+
+/// The file was encrypted by the program that writes the vectors of the specification, not by this
+/// library: the same password opens it here.
+#[test]
+fn the_vector_of_the_specification_opens_with_its_password() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/encrypted-vector.eh3d");
+    let mut p = Project::open(&path, &OpenOptions::default()).unwrap();
+    let password = Password::new("public test password \u{f1}".into());
+    let key = p.branch_key("cad", &password).unwrap();
+    assert_eq!(
+        p.read_entry_decrypted(&key, "project.phoenixproj").unwrap(),
+        b"synthetic design\n"
+    );
+    assert_eq!(
+        p.read_entry_decrypted(&key, "board/notes.txt").unwrap(),
+        b""
+    );
+    let key = p.branch_key("docs/cad", &password).unwrap();
+    assert_eq!(
+        p.read_entry_decrypted(&key, "guide.en.md").unwrap(),
+        b"# A synthetic guide longer than one block of the cipher, ".repeat(3)
+    );
+    let wrong = p
+        .branch_key("cad", &Password::new("public test password n".into()))
+        .unwrap();
+    assert!(p
+        .read_entry_decrypted(&wrong, "project.phoenixproj")
+        .is_err());
+}

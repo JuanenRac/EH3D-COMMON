@@ -258,6 +258,9 @@ impl DocIndex {
             if !files.contains(&doc.path.as_str()) {
                 return Err(format!("'{}' is listed but is not in the branch", doc.path));
             }
+            if doc.kind == DocKind::Other(String::new()) {
+                return Err(format!("'{}': the kind is empty", doc.path));
+            }
             if !matches!(doc.kind, DocKind::Other(_))
                 && DocKind::of_name(&doc.path).as_ref() != Some(&doc.kind)
             {
