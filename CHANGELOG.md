@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.5.3] - One content checked and read in .eh3d files, and stricter file readers
+
 ### Security
 
 - **The checks and the reading of an `.eh3d` file always apply to the same content:** a specially made file could pass `verify` and give other content when it was read. Programs that open `.eh3d` files should be built against this version or a newer one.
