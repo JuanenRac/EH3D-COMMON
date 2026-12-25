@@ -7,7 +7,7 @@ All notable changes to this project are documented here.
 ### Fixed
 
 - **The table of errors of the client library has the newest refusals of the server:** backups, two-step sign-in, confirmation, locked movement, wrong password and the rest of the current catalog, with their texts in the eight languages; two texts that changed in the Studio are updated.
-- **The screen nodes have the sentences of the same refusals:** `firmware_base/core/server_errors_gen.hpp` has the 221 codes of the current catalog, and the two screen fonts and `core/font_ranges.hpp` hold the characters of the new texts. The CI checks the header against the same catalog as the table of the client library.
+- **The screen nodes have the sentences of the same refusals:** `firmware_base/core/server_errors_gen.hpp` has the 222 codes of the current catalog, with `node_versions_off`,, and the two screen fonts and `core/font_ranges.hpp` hold the characters of the new texts. The CI checks the header against the same catalog as the table of the client library.
 
 ## [0.5.3] - One content checked and read in .eh3d files, and stricter file readers
 

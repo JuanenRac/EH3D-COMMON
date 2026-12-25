@@ -1643,6 +1643,20 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
         ],
     },
     ErrorEntry {
+        code: "node_versions_off",
+        status: 501,
+        texts: [
+            "The versions of the nodes are not read on this server (node_versions_enabled).",
+            "En este servidor no se leen las versiones de los nodos (node_versions_enabled).",
+            "Su questo server non si leggono le versioni dei nodi (node_versions_enabled).",
+            "Auf diesem Server werden die Versionen der Knoten nicht gelesen (node_versions_enabled).",
+            "Les versions des nœuds ne sont pas lues sur ce serveur (node_versions_enabled).",
+            "Neste servidor não se leem as versões dos nós (node_versions_enabled).",
+            "此服务器不读取节点版本（node_versions_enabled）。",
+            "このサーバーではノードのバージョンを読み取りません（node_versions_enabled）。",
+        ],
+    },
+    ErrorEntry {
         code: "not_cancellable",
         status: 409,
         texts: [
