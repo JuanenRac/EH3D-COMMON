@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.5.4] - Manufacturing branches, the factory package and stricter reading of .eh3d
+
 ### Security
 
 - **Stricter reading of `.eh3d` files:** a local header that states another method, flags, CRC or size than the central directory, a data descriptor that disagrees, and entries that overlap are refused (`EH3D-PKG-007`); a JSON record with a member twice, half a surrogate pair, a number out of range or more than 128 levels is not valid. The same applies to every container read with the strict name and ZIP policy. No conforming writer produces such files.
