@@ -86,9 +86,9 @@ fn signed(dir: &Path) -> PathBuf {
     let options = SaveOptions::default();
     let p = synthetic(dir);
     let p = p.sign_branch("pcb", &key, &options).unwrap();
-    let p = p.sign_project(&key, &options).unwrap();
-    // signing a branch afterwards does not touch the project record
+    // the branches first and the project last: its signature covers their records
     let p = p.sign_branch("laser", &key, &options).unwrap();
+    let p = p.sign_project(&key, &options).unwrap();
     p.path().to_owned()
 }
 

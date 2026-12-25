@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **Stricter reading of `.eh3d` files:** a local header that states another method, flags, CRC or size than the central directory, a data descriptor that disagrees, and entries that overlap are refused (`EH3D-PKG-007`); a JSON record with a member twice, half a surrogate pair, a number out of range or more than 128 levels is not valid. The same applies to every container read with the strict name and ZIP policy. No conforming writer produces such files.
+- **Signatures cover more:** signing a branch writes the identifier of the project into its record, so a signed branch copied into another project is invalid; signing a project writes the SHA-256 of every `branch.json` into its index. Signing a branch after the project now removes the signature of the project: sign the branches first.
+- **The list of the projects of a folder** (`projectlist`) no longer reads and hashes every entry of every project, and does not follow a link.
+
+### Added
+
+- **Passwords of encrypted branches in Unicode normal form C**, tried as typed first, so files made before still open.
+- **Checks of the records of the branches of manufacture** (`code`, `firmware`, `assembly`, `test`, `product`, `production`), of the signature of a production lot, of the software inventory and of a package for a factory (`common/release.json`, clean ELF images). Reading only: nothing writes these records or acts on them.
+- **`eh3d_container::strictjson`**, the stricter reading of a JSON record.
+
 ### Changed
 
 - **The order of the declared unit and the supposed one of a drill file is written down and tested:** what the file declares is looked at first, and only what it leaves out is supposed and told (`docs/FORMAT_ERRORS.md`); a test covers a file with its whole format, one with a unit and no digits and one with nothing. The guide of the use from another repository also says that this repository replaces `EH3D-CAM-COMMON`. A Gerber file with no unit is still refused (`EH3D-FORMATS-016`).

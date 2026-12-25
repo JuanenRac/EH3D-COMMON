@@ -466,6 +466,7 @@ fn sign(args: &[String]) -> Result<u8, Failure> {
     }
     let signer = signer_of(Path::new(key), from_stdin)?;
     let options = SaveOptions::default();
+    let project_was_signed = project.record().signature.is_some();
     for branch in &branches {
         project = if replace {
             project.sign_branch_replacing(branch, &signer, &options)?
@@ -473,6 +474,9 @@ fn sign(args: &[String]) -> Result<u8, Failure> {
             project.sign_branch(branch, &signer, &options)?
         };
         println!("signed branch {branch} with {}", signer.key_id());
+    }
+    if project_was_signed && project.record().signature.is_none() && !whole {
+        println!("the signature of the project covered the record of a branch and was removed: sign the project again");
     }
     if whole {
         if replace {

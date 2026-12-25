@@ -53,19 +53,21 @@ fn forge_record(path: &Path, edit: impl Fn(&mut Value)) {
     writer.finish().unwrap();
 }
 
-/// Writes a wrong CRC in the list of entries of the archive for the entry `name`.
+/// Writes a wrong CRC for the entry `name`, in its local header and in the list of entries of the
+/// archive alike, so that only the content shows it.
 fn wrong_crc(path: &Path, name: &str) {
     let mut bytes = fs::read(path).unwrap();
     let mut changed = 0;
     for at in 0..bytes.len().saturating_sub(46 + name.len()) {
-        if bytes[at..at + 4] == *b"PK\x01\x02"
-            && bytes[at + 46..at + 46 + name.len()] == *name.as_bytes()
-        {
-            bytes[at + 16] ^= 0xff;
-            changed += 1;
+        for (signature, length, crc) in [(b"PK\x01\x02", 46, 16), (b"PK\x03\x04", 30, 14)] {
+            if bytes[at..at + 4] == *signature && bytes[at + length..].starts_with(name.as_bytes())
+            {
+                bytes[at + crc] ^= 0xff;
+                changed += 1;
+            }
         }
     }
-    assert_eq!(changed, 1, "{name}");
+    assert_eq!(changed, 2, "{name}");
     fs::write(path, bytes).unwrap();
 }
 

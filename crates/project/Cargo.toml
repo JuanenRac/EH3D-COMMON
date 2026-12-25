@@ -26,6 +26,8 @@ zeroize = "1"
 argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["zeroize"] }
 rpassword = "=7.5.5"
+# unicode-normalization: the password of a branch is used in normal form C.
+unicode-normalization = "0.1"
 eh3d-container = { version = ">=0.0.1", path = "../container" }
 eh3d-diagnostic = { version = ">=0.0.1", path = "../diagnostic" }
 # what a file is and whether it is dangerous, the one classification of the suite
@@ -35,6 +37,10 @@ serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
 # float_roundtrip: the same switch as the container, which writes canonical JSON.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[target.'cfg(unix)'.dependencies]
+# libc: the flags that open a file of a list without following a link.
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

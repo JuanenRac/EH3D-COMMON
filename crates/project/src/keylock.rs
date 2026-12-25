@@ -28,6 +28,7 @@ use std::fmt;
 
 use argon2::{Algorithm, Argon2, Block, Params, Version};
 use chacha20poly1305::{aead::AeadInOut, KeyInit, Tag, XChaCha20Poly1305, XNonce};
+use unicode_normalization::UnicodeNormalization;
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::records::{from_hex, to_hex};
@@ -66,6 +67,14 @@ impl Password {
     /// Whether two passwords are the same, for a program that asks for it twice.
     pub fn same_as(&self, other: &Password) -> bool {
         self.0.as_str() == other.0.as_str()
+    }
+
+    /// The same password in Unicode normal form C, when that is another text than the one typed.
+    pub(crate) fn composed(&self) -> Option<Password> {
+        // room for the whole text at once, so no shorter copy of it is left behind
+        let mut text = Zeroizing::new(String::with_capacity(3 * self.0.len()));
+        text.extend(self.0.nfc());
+        (text.as_str() != self.0.as_str()).then_some(Password(text))
     }
 
     fn bytes(&self) -> &[u8] {

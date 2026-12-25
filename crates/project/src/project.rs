@@ -21,14 +21,15 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use eh3d_container::{
-    check_entry_name, to_canonical_file_bytes, AtomicOptions, Container, ContainerError,
-    ContainerSpec, ContainerWriter, EntryReader, Integrity, PkgCode, Violation,
+    check_entry_name, strictjson, to_canonical_file_bytes, AtomicOptions, Container,
+    ContainerError, ContainerSpec, ContainerWriter, EntryReader, Integrity, PkgCode, Violation,
 };
 use eh3d_diagnostic::Diagnostic;
 use serde_json::Value;
 
 use crate::attachments::{AttachmentIndex, INDEX_FILE};
 use crate::branchcrypt::{BranchKey, MAX_ENTRY_BYTES, OVERHEAD};
+use crate::fabrication;
 use crate::keylock::Password;
 use crate::meta::{ConversionReport, DocIndex, Metadata, DOC_INDEX_FILE, META_FILE, REPORT_FILE};
 use crate::records::{
@@ -57,6 +58,16 @@ const MAX_AUDIT: u64 = 64 * 1024 * 1024;
 const MAX_INTEGRITY: u64 = 64 * 1024 * 1024;
 /// The longest identifier of a project, in characters.
 const MAX_ID_CHARS: usize = 128;
+/// The branches and files of manufacture that are looked at.
+const CODE_BRANCH: &str = "code";
+const FIRMWARE_BRANCH: &str = "firmware";
+const PRODUCTION_BRANCH: &str = "production";
+const RELEASE_FILE: &str = "release.json";
+const INVENTORY_FILE: &str = "inventory.cdx.json";
+/// The member of a signed `branch.json` that names the project.
+const PROJECT_ID_MEMBER: &str = "project_id";
+/// The member of the index of `project.json` with the hash of a `branch.json`.
+const RECORD_HASH_MEMBER: &str = "record_hash";
 /// The name of the audit log.
 pub const AUDIT_LOG: &str = "audit/log.jsonl";
 
@@ -323,7 +334,7 @@ fn parse_json<T: serde::de::DeserializeOwned>(
     bytes: &[u8],
     what: &str,
 ) -> std::result::Result<T, String> {
-    serde_json::from_slice(bytes).map_err(|e| format!("{what} is not a valid record: {e}"))
+    strictjson::from_slice(bytes).map_err(|e| format!("{what} is not a valid record: {e}"))
 }
 
 impl Project {
@@ -333,8 +344,13 @@ impl Project {
     /// listed by [`Project::diagnose`], so a program can still open the file, write its own
     /// branch and keep the rest.
     pub fn open(path: &Path, options: &OpenOptions) -> Result<Project> {
+        Project::open_file(File::open(path)?, path, options)
+    }
+
+    /// [`Project::open`] for a file that is open already, so what was looked at is what is read.
+    pub(crate) fn open_file(file: File, path: &Path, options: &OpenOptions) -> Result<Project> {
         let spec = options.spec.clone();
-        let mut container = Container::open_path(path, &spec)?;
+        let mut container = Container::open(file, &spec)?;
         for required in &spec.required_entries {
             if container.entry(required).is_none() {
                 let code = if required == "integrity.json" {
@@ -346,7 +362,7 @@ impl Project {
             }
         }
         let raw = container.read_limited("project.json", MAX_RECORD)?;
-        let value: Value = serde_json::from_slice(&raw).map_err(|_| {
+        let value: Value = strictjson::from_slice(&raw).map_err(|_| {
             refuse_at(
                 PkgCode::BranchRecord,
                 "project.json is not valid JSON",
@@ -427,7 +443,7 @@ impl Project {
             container.verify_integrity()?
         } else {
             let bytes = container.read_limited("integrity.json", MAX_INTEGRITY)?;
-            serde_json::from_slice::<Integrity>(&bytes).map_err(|_| {
+            strictjson::from_slice::<Integrity>(&bytes).map_err(|_| {
                 refuse_at(
                     PkgCode::Integrity,
                     "integrity.json is not a valid record",
@@ -773,6 +789,14 @@ impl Project {
                 continue;
             }
             let record_entry = entry_name(id, BRANCH_FILE);
+            // The other records, when they are there and can be read.
+            if !branch.is_encrypted() {
+                self.check_optional(&branch, &mut add);
+                self.check_manufacture(&branch, &mut add);
+                if id == PRODUCTION_BRANCH {
+                    self.check_lot_signatures(&branch, checks.verifier, &mut add);
+                }
+            }
             let Some(record) = &branch.record else {
                 let why = branch.record_problem.clone().unwrap_or_default();
                 add(PkgCode::BranchRecord, why, Some(id), Some(record_entry));
@@ -890,11 +914,6 @@ impl Project {
                 }
             }
 
-            // The optional records, when they are there and can be read.
-            if !branch.is_encrypted() {
-                self.check_optional(&branch, &mut add);
-            }
-
             let status = self.status_of_branch(&branch, checks.verifier);
             judge_signature(
                 &status,
@@ -967,6 +986,122 @@ impl Project {
                 add(PkgCode::BranchRecord, why, Some(id), Some(name));
             }
         }
+    }
+
+    /// The records of the branches of manufacture and of a package for a factory (see [`crate::fabrication`]).
+    fn check_manufacture(
+        &mut self,
+        branch: &Branch,
+        add: &mut impl FnMut(PkgCode, String, Option<&str>, Option<String>),
+    ) {
+        let id = branch.id.as_str();
+        let has = |rel: &str| branch.files.contains_key(rel);
+        let record_name = format!("{id}.json");
+        // what is large is read only in a file that was checked, never to draw a list
+        let verified = self.verified;
+        let package = verified
+            && self
+                .branches
+                .get(COMMON_BRANCH)
+                .is_some_and(|b| b.files.contains_key(RELEASE_FILE));
+        let elves = if id == FIRMWARE_BRANCH && package {
+            self.elf_files(branch)
+        } else {
+            BTreeSet::new()
+        };
+        let container = &mut self.container;
+        let limits = &self.spec.limits;
+        let mut read = |rel: &str| {
+            let name = entry_name(id, rel);
+            container
+                .read_limited(&name, limits.max_entry_bytes_for(&name))
+                .map_err(|e| e.to_string())
+        };
+        let mut judge = |outcome: std::result::Result<(), String>, rel: &str| {
+            if let Err(why) = outcome {
+                add(
+                    PkgCode::BranchRecord,
+                    why,
+                    Some(id),
+                    Some(entry_name(id, rel)),
+                );
+            }
+        };
+        if fabrication::RECORD_BRANCHES.contains(&id) && has(&record_name) {
+            let outcome = fabrication::check_record(id, &branch.files, &mut read);
+            judge(outcome, &record_name);
+        }
+        if id == FIRMWARE_BRANCH && has(&record_name) && package {
+            let outcome = fabrication::check_clean_images(&branch.files, &mut read, &elves);
+            judge(outcome, &record_name);
+        }
+        if verified && (id == CODE_BRANCH || id == FIRMWARE_BRANCH) && has(INVENTORY_FILE) {
+            let outcome = fabrication::check_inventory(INVENTORY_FILE, &mut read);
+            judge(outcome, INVENTORY_FILE);
+        }
+        if id == COMMON_BRANCH && has(RELEASE_FILE) {
+            let outcome = fabrication::check_release(
+                RELEASE_FILE,
+                &mut read,
+                &self.record.id,
+                &self.branches,
+            );
+            judge(outcome, RELEASE_FILE);
+        }
+        if verified && id == PRODUCTION_BRANCH {
+            for (lot, held) in fabrication::lots(&branch.files) {
+                let outcome = fabrication::check_lot(lot, &held, &mut read, &self.record.id);
+                judge(outcome, &format!("lots/{lot}/lot.json"));
+            }
+        }
+    }
+
+    /// A lot of production has its own signature, which stays valid when the lot is copied into another file.
+    fn check_lot_signatures(
+        &mut self,
+        branch: &Branch,
+        verifier: Option<&dyn Verifier>,
+        add: &mut impl FnMut(PkgCode, String, Option<&str>, Option<String>),
+    ) {
+        // the signature covers the hashes of the integrity record, which have to have been checked
+        if !self.verified {
+            return;
+        }
+        let id = branch.id.as_str();
+        let container = &mut self.container;
+        let mut read = |rel: &str| {
+            container
+                .read_limited(&entry_name(id, rel), MAX_RECORD)
+                .map_err(|e| e.to_string())
+        };
+        for (lot, held) in fabrication::lots(&branch.files) {
+            let status =
+                fabrication::lot_signature(lot, &held, &mut read, &self.record.id, verifier);
+            if status == Some(SignatureStatus::Invalid) {
+                add(
+                    PkgCode::SignatureInvalid,
+                    "the signature of a lot does not verify".into(),
+                    Some(id),
+                    Some(entry_name(id, &format!("lots/{lot}/signature.json"))),
+                );
+            }
+        }
+    }
+
+    /// The files of a branch that start as an ELF image does.
+    fn elf_files(&mut self, branch: &Branch) -> BTreeSet<String> {
+        let mut found = BTreeSet::new();
+        for rel in branch.files.keys().filter(|r| r.as_str() != BRANCH_FILE) {
+            let mut start = [0u8; 4];
+            let read = self
+                .container
+                .read_stream(&entry_name(&branch.id, rel))
+                .is_ok_and(|mut s| s.read_exact(&mut start).is_ok());
+            if read && &start == b"\x7fELF" {
+                found.insert(rel.clone());
+            }
+        }
+        found
     }
 
     fn read_record<T: serde::de::DeserializeOwned>(
@@ -1044,7 +1179,7 @@ impl Project {
         if !self.verified {
             return SignatureStatus::Unchecked;
         }
-        if !self.index_matches() {
+        if !self.index_matches() || !self.records_match() {
             return SignatureStatus::Invalid;
         }
         match try_signing_message(PROJECT_SIGNATURE_LABEL, &self.record) {
@@ -1076,6 +1211,12 @@ impl Project {
         if record.branch != branch.id || record.content_hash != branch.hash {
             return SignatureStatus::Invalid;
         }
+        // a signed branch that names its project belongs to that project only
+        match record.extra.get(PROJECT_ID_MEMBER) {
+            None | Some(Value::Null) => {}
+            Some(named) if named.as_str() == Some(self.record.id.as_str()) => {}
+            Some(_) => return SignatureStatus::Invalid,
+        }
         match try_signing_message(BRANCH_SIGNATURE_LABEL, record) {
             Some(message) => status_of(record.signature.as_ref(), &message, verifier),
             None => SignatureStatus::Invalid,
@@ -1099,6 +1240,29 @@ impl Project {
                 .values()
                 .filter(|b| !b.is_extension())
                 .all(|b| index.contains_key(b.id.as_str()))
+    }
+
+    /// True when every `record_hash` of the index is that of the `branch.json` in the file.
+    fn records_match(&self) -> bool {
+        self.record
+            .branches
+            .iter()
+            .all(|line| match line.extra.get(RECORD_HASH_MEMBER) {
+                None | Some(Value::Null) => true,
+                Some(stated) => self
+                    .branches
+                    .get(&line.id)
+                    .and_then(|b| b.files.get(BRANCH_FILE))
+                    .is_some_and(|f| stated.as_str() == Some(f.sha256.as_str())),
+            })
+    }
+
+    /// Writes into the record of a branch that is about to be signed the project it belongs to.
+    fn name_project(&self, record: &mut BranchRecord) {
+        record.extra.insert(
+            PROJECT_ID_MEMBER.to_owned(),
+            Value::from(self.record.id.clone()),
+        );
     }
 
     /// The record of a branch that may be signed: present, sound, and not sealed.
@@ -1159,10 +1323,12 @@ impl Project {
         }
     }
 
-    /// Signs the branch `id` as it is. Only its `branch.json` changes (and the audit log when a
-    /// time is given); the project record is not touched, so a signature of the project keeps
-    /// holding. Signing is not writing the branch: any program may do it for the person who
-    /// holds the key. A sealed branch or project is refused (020), and so is replacing another
+    /// Signs the branch `id` as it is. Its record names the project (`project_id`), so the signature
+    /// does not hold in another one. Only its `branch.json` changes (and the audit log when a time
+    /// is given), except when the index of the project states the hash of that record
+    /// (`record_hash`, set by [`Project::sign_project`]): then the hash is removed, and with it the
+    /// signature of the project, which covered it; sign the branches first and the project last.
+    /// Signing is not writing the branch: any program may do it for the person who holds the key. A sealed branch or project is refused (020), and so is replacing another
     /// signature (026). `options.modified` and `options.signer` are not used.
     pub fn sign_branch(
         self,
@@ -1193,6 +1359,7 @@ impl Project {
     ) -> Result<Project> {
         let mut record = self.signable_record(id)?;
         let old = record.signature.take();
+        self.name_project(&mut record);
         let new = signature_of(signer, BRANCH_SIGNATURE_LABEL, &record, id)?;
         if !replace {
             refuse_replacing(old.as_ref(), &new, id)?;
@@ -1202,6 +1369,11 @@ impl Project {
             .map_err(|e| ContainerError::Io(io::Error::other(e.to_string())))?;
         let mut plan = Plan::default();
         let name = entry_name(id, BRANCH_FILE);
+        let changed = self
+            .branches
+            .get(id)
+            .and_then(|b| b.files.get(BRANCH_FILE))
+            .is_none_or(|f| f.sha256 != eh3d_container::sha256_hex(&bytes));
         plan.skip.insert(name.clone());
         plan.extra.push((name, bytes));
         if let Some(at) = &options.audit_at {
@@ -1210,7 +1382,14 @@ impl Project {
             });
             self.append_audit(&mut plan, &line)?;
         }
-        let record = self.record.clone();
+        let mut record = self.record.clone();
+        if changed {
+            for line in record.branches.iter_mut().filter(|line| line.id == id) {
+                if line.extra.remove(RECORD_HASH_MEMBER).is_some() {
+                    record.signature = None;
+                }
+            }
+        }
         self.rewrite(plan, &record, &options.atomic)
     }
 
@@ -1694,6 +1873,7 @@ impl Project {
     ) -> Result<Project> {
         let id = record.branch.clone();
         if let Some(signer) = options.signer {
+            self.name_project(&mut record);
             record.signature = Some(signature_of(signer, BRANCH_SIGNATURE_LABEL, &record, &id)?);
         }
         let record_bytes = to_canonical_file_bytes(&record)
@@ -1737,6 +1917,8 @@ impl Project {
         let mut line = index_line(&id, &record);
         if let Some(old) = old_index.get(id.as_str()) {
             line.extra = old.extra.clone();
+            // the record of this branch is another one now
+            line.extra.remove(RECORD_HASH_MEMBER);
         }
         index.insert(id.clone(), line);
         let mut project_record = self.record.clone();
@@ -1797,6 +1979,22 @@ impl Project {
         }
         let mut record = self.record.clone();
         let old = record.signature.take();
+        // the signature covers the records of the branches through their hashes
+        for line in &mut record.branches {
+            match self
+                .branches
+                .get(&line.id)
+                .and_then(|b| b.files.get(BRANCH_FILE))
+            {
+                Some(file) => {
+                    line.extra
+                        .insert(RECORD_HASH_MEMBER.to_owned(), file.sha256.clone().into());
+                }
+                None => {
+                    line.extra.remove(RECORD_HASH_MEMBER);
+                }
+            }
+        }
         let new = signature_of(signer, PROJECT_SIGNATURE_LABEL, &record, "project.json")?;
         if !replace {
             refuse_replacing(old.as_ref(), &new, "project.json")?;
@@ -2260,6 +2458,14 @@ fn record_limit(name: &str) -> Option<u64> {
                         .is_some_and(|r| r.starts_with('/')))
                 || (id == COMMON_BRANCH && rel == META_FILE)
                 || (id == ATTACHMENTS_BRANCH && rel == INDEX_FILE)
+                || (id == COMMON_BRANCH && rel == RELEASE_FILE)
+                || (fabrication::RECORD_BRANCHES.contains(&id)
+                    && rel.strip_suffix(".json") == Some(id))
+                || (id == PRODUCTION_BRANCH
+                    && rel
+                        .strip_prefix("lots/")
+                        .and_then(|r| r.strip_suffix("/lot.json"))
+                        .is_some_and(|lot| !lot.contains('/')))
         }
         _ => false,
     };

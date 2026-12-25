@@ -50,6 +50,7 @@ pub mod appbranch;
 pub mod attachments;
 pub mod branchcrypt;
 pub mod ed25519;
+mod fabrication;
 pub mod keylock;
 pub mod manufacturing;
 pub mod meta;

@@ -22,7 +22,7 @@
 //! only the branch of the program changes and nothing in a project is run.
 
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -722,7 +722,50 @@ pub struct Listing {
 
 /// The branches of a project, with what is out of date.
 pub fn list(path: &Path) -> BranchResult<Listing> {
-    let mut project = open_project(path)?;
+    Ok(listing_of(open_project(path)?))
+}
+
+/// [`list`] for a list of many projects: the entries are not checked against `integrity.json`, so no
+/// list reads every byte of every file, and a link is not followed. The hashes of the rows are those
+/// the file states.
+pub(crate) fn list_unverified(path: &Path) -> BranchResult<Listing> {
+    let options = OpenOptions {
+        verify_integrity: false,
+        ..OpenOptions::default()
+    };
+    let file = open_no_link(path).map_err(|e| in_file(path, e))?;
+    let project = Project::open_file(file, path, &options).map_err(|e| in_file(path, e))?;
+    Ok(listing_of(project))
+}
+
+/// Opens a regular file for reading and nothing else: what is judged is the file that was opened, not
+/// what its name pointed to a moment before.
+fn open_no_link(path: &Path) -> io::Result<File> {
+    let mut how = std::fs::OpenOptions::new();
+    how.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_FLAG_OPEN_REPARSE_POINT: a link is opened as the link it is
+        how.custom_flags(0x0020_0000);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // a pipe that took the place of the file does not hold the list up
+        how.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = how.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a regular file, and a link is not followed",
+        ));
+    }
+    Ok(file)
+}
+
+fn listing_of(mut project: Project) -> Listing {
     let warnings = warnings(&mut project);
     let stale = project.stale_refs();
     let rows = project
@@ -757,12 +800,12 @@ pub fn list(path: &Path) -> BranchResult<Listing> {
             }
         })
         .collect();
-    Ok(Listing {
+    Listing {
         name: project.record().name.clone(),
         id: project.record().id.clone(),
         rows,
         warnings,
-    })
+    }
 }
 
 /// Writes the files of any branch into a folder, byte for byte (a file that is there is never
@@ -770,4 +813,26 @@ pub fn list(path: &Path) -> BranchResult<Listing> {
 pub fn extract(path: &Path, branch: &str, dir: &Path) -> BranchResult<usize> {
     let mut project = open_project(path)?;
     Ok(project.extract_branch(branch, dir)?)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_list_does_not_follow_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("real.eh3d");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(super::open_no_link(&file).is_ok());
+        assert!(super::open_no_link(dir.path()).is_err());
+        let link = dir.path().join("link.eh3d");
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(&file, &link);
+        // needs a right that not every Windows account has: without it there is no link to try
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(&file, &link);
+        if made.is_ok() {
+            assert!(super::open_no_link(&link).is_err());
+            assert!(super::list_unverified(&link).is_err());
+        }
+    }
 }
