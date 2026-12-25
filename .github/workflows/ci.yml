@@ -115,9 +115,9 @@ jobs:
           git() { local n=1; until command git "$@"; do [ "$n" -ge 3 ] && return 1; sleep $((n * 5)); n=$((n + 1)); done; }
           # every project is taken at a full commit id (never at the head of a branch); to follow a project, change its id here
           for pair in \
-            EH3D-SERVER=bccbdbcfb7cdc114f5c11b9e147042f6e5132781 \
-            EH3D-STUDIO=0b5aaf927a8aa44eab8d7ecb421f79b5abcf76c9 \
-            EH3D-ANDROID-CONTROL=8d31ae26ea1948cf1ee242af999d3b64b50c1d86; do
+            EH3D-SERVER=bc9c731bd3a89e0dd16a0b02d96f3957c019f5b3 \
+            EH3D-STUDIO=9c772b00f5b2e8f98d0c0244bbda54e8a4d7a755 \
+            EH3D-ANDROID-CONTROL=09f08bee831a1f28fadc20a3aaedf8a09bfa6629; do
             project="${pair%%=*}"
             git init --quiet "${project}"
             git -C "${project}" fetch --quiet --depth 1 "https://github.com/JuanenRac/${project}.git" "${pair#*=}"
