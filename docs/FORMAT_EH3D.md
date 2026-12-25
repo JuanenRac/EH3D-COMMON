@@ -301,7 +301,7 @@ An invalid signature never stops the file from opening; `diagnose` reports it as
 
 ## Branches of manufacture and packages for a factory
 
-This crate checks these records when they are there and writes those of the six branches (`common/release.json` is only checked); nothing they say is run, built or programmed. What does not fit is `EH3D-PKG-015` for the branch. An encrypted branch is not checked.
+This crate checks these records when they are there and writes those of the six branches (`common/release.json` is written by `export`); nothing they say is run, built or programmed. What does not fit is `EH3D-PKG-015` for the branch. An encrypted branch is not checked.
 
 | File | What is checked |
 |---|---|
@@ -332,6 +332,19 @@ eh3d-project fabrication validate product.eh3d
 ```
 
 `create` takes a folder laid out as the branch (`code.json`, `src/<id>/...`; for `production`, `lots/<lot>/...`); under `src/` it leaves out version control, build outputs and dependency folders and says so, and it refuses links. `--replace` is needed to write over a branch or a lot that is there.
+
+### Export for manufacture
+
+`export` writes a **new** file for a factory, a supplier or a developer and leaves the source as it is; it never writes over a file. It takes one of five profiles: `pcb-fab`, `assembly`, `ems`, `developer` or `return`. `profiles NAME` prints one as JSON (`{"profile": ..., "branches": [...]}`) to edit and hand back with `--profile-file`. `--include` and `--exclude` change the branches of one export. The sources (`code`, `cad` and the `origin/` folders) leave only with `--mark`, except in `developer`.
+
+The package is signed as a whole with the key of `--key`, and `common/release.json` states the profile and every branch of the source with its hash, so what was left out is on record. References to branches that stay are removed, and symbols, debug sections and source paths are removed from ELF images (size and SHA-256 in `firmware.json` follow). Export refuses a source that does not verify, private keys, firmware images without their inventory, an image whose loaded data hold source paths, and personal data in `production`; it warns about copyleft and unknown licences. Without `--yes` it only lists what would leave.
+
+`import-results` takes a `return` package back: it is verified, only the files of a lot are accepted, names of persons, e-mail addresses and telephone numbers are refused, the notes are shown, and the lots are copied byte for byte. A lot that is there with other bytes is replaced only with `--replace`. A return of another project is refused. No check can find a name written inside a free text, so read the notes.
+
+```text
+eh3d-project export product.eh3d factory.eh3d --profile ems --key owner.key --yes
+eh3d-project import-results product.eh3d return.eh3d --pubkey factory.pub --yes
+```
 
 ## Another program saved the file
 
@@ -421,6 +434,9 @@ eh3d-project fabrication create FILE BRANCH DIR [--replace]
 eh3d-project fabrication list FILE [--json]
 eh3d-project fabrication validate FILE
 eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json] [--cargo-home DIR]
+eh3d-project profiles [NAME]
+eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include B]... [--exclude B]... [--mark code|cad|origin]... [--revision T] [--created T] [--key KEYFILE [--password-stdin]] [--sign-branches] [--yes]
+eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]
 eh3d-project info FILE [--json]
 eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...
 eh3d-project extract-branch FILE BRANCH OUT_DIR

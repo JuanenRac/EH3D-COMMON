@@ -46,6 +46,8 @@ use crate::spec::{
     RECORD_SCHEMA,
 };
 
+pub mod export;
+
 /// Everything here fails with the error of the container: a refusal with a stable code, or a
 /// failure of the file system.
 pub type Result<T> = std::result::Result<T, ContainerError>;
@@ -1086,6 +1088,32 @@ impl Project {
                 );
             }
         }
+    }
+
+    /// The state of the signature of each lot of `production` that has one.
+    pub fn lot_signatures(
+        &mut self,
+        verifier: Option<&dyn Verifier>,
+    ) -> BTreeMap<String, SignatureStatus> {
+        let mut found = BTreeMap::new();
+        let Some(branch) = self.branches.get(PRODUCTION_BRANCH) else {
+            return found;
+        };
+        let id = branch.id.as_str();
+        let container = &mut self.container;
+        let mut read = |rel: &str| {
+            container
+                .read_limited(&entry_name(id, rel), MAX_RECORD)
+                .map_err(|e| e.to_string())
+        };
+        for (lot, held) in fabrication::lots(&branch.files) {
+            if let Some(status) =
+                fabrication::lot_signature(lot, &held, &mut read, &self.record.id, verifier)
+            {
+                found.insert(lot.to_owned(), status);
+            }
+        }
+        found
     }
 
     /// The files of a branch that start as an ELF image does.
