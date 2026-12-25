@@ -32,6 +32,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use chacha20poly1305::{aead::AeadInOut, KeyInit, Tag, XChaCha20Poly1305, XNonce};
 use eh3d_container::{ContainerError, PkgCode, Violation};
@@ -66,6 +67,10 @@ fn refused(code: PkgCode, why: &str, at: &str) -> ContainerError {
 /// itself.
 pub struct BranchKey {
     key: Zeroizing<[u8; 32]>,
+    /// The key of the password in normal form C, when the password was typed in another form.
+    composed: Option<Zeroizing<[u8; 32]>>,
+    /// Set once the second key is the one that opened a file: what is sealed afterwards is sealed with it.
+    opened_composed: AtomicBool,
     branch: String,
     key_id: String,
 }
@@ -87,8 +92,13 @@ impl BranchKey {
         &self.key_id
     }
 
+    /// The cipher that seals: that of the key that opened the files of the branch.
     fn cipher(&self) -> XChaCha20Poly1305 {
-        XChaCha20Poly1305::new((&*self.key).into())
+        let composed = self
+            .composed
+            .as_ref()
+            .filter(|_| self.opened_composed.load(Ordering::Relaxed));
+        XChaCha20Poly1305::new((&**composed.unwrap_or(&self.key)).into())
     }
 
     fn aad(&self, rel: &str) -> Vec<u8> {
@@ -144,16 +154,22 @@ impl BranchKey {
         let nonce: [u8; NONCE] = stored[1..1 + NONCE].try_into().map_err(|_| fail())?;
         let tag_at = stored.len() - TAG;
         let tag: [u8; TAG] = stored[tag_at..].try_into().map_err(|_| fail())?;
-        let mut plain = Zeroizing::new(stored[1 + NONCE..tag_at].to_vec());
-        self.cipher()
-            .decrypt_inout_detached(
+        // as typed first, then in normal form C
+        let keys = std::iter::once(&self.key).chain(self.composed.as_ref());
+        for (at, key) in keys.enumerate() {
+            let mut plain = Zeroizing::new(stored[1 + NONCE..tag_at].to_vec());
+            let opened = XChaCha20Poly1305::new((&**key).into()).decrypt_inout_detached(
                 <&XNonce>::from(&nonce),
                 &self.aad(rel),
                 plain.as_mut_slice().into(),
                 <&Tag>::from(&tag),
-            )
-            .map_err(|_| fail())?;
-        Ok(std::mem::take(&mut *plain))
+            );
+            if opened.is_ok() {
+                self.opened_composed.store(at == 1, Ordering::Relaxed);
+                return Ok(std::mem::take(&mut *plain));
+            }
+        }
+        Err(fail())
     }
 }
 
@@ -208,22 +224,29 @@ fn read_parameters(
     Ok((params, salt))
 }
 
-/// Derives the key of the branch `branch` whose record is `record`, from the password.
+/// Derives the key of the branch `branch` whose record is `record`, from the password. A password that is not in Unicode
+/// normal form C gives a second key, of that form, which is tried when the first one does not open a file.
 pub fn key_for(
     branch: &str,
     record: &EncryptionRecord,
     password: &Password,
 ) -> Result<BranchKey, ContainerError> {
     let (params, salt) = read_parameters(record, branch)?;
-    let key = derive_key(password, &salt, params).map_err(|_| {
-        refused(
-            PkgCode::EncryptedBranch,
-            "the key of the branch could not be derived",
-            branch,
-        )
-    })?;
+    let derive = |password: &Password| {
+        derive_key(password, &salt, params).map_err(|_| {
+            refused(
+                PkgCode::EncryptedBranch,
+                "the key of the branch could not be derived",
+                branch,
+            )
+        })
+    };
+    let key = derive(password)?;
+    let composed = password.composed().map(|p| derive(&p)).transpose()?;
     Ok(BranchKey {
         key,
+        composed,
+        opened_composed: AtomicBool::new(false),
         branch: branch.to_owned(),
         key_id: record.key_id.clone(),
     })
@@ -277,6 +300,9 @@ impl BranchUpdate {
                 &at,
             ));
         }
+        // the key is derived from the password in normal form C, however it was typed
+        let composed = password.composed();
+        let password = composed.as_ref().unwrap_or(password);
         if !password.is_long_enough() {
             return Err(refused(
                 PkgCode::BranchRecord,
@@ -372,6 +398,59 @@ mod tests {
             "{err}"
         );
         assert_eq!(format!("{key:?}"), "BranchKey(..)");
+    }
+
+    /// The record and one stored file as a program that did not normalise made them.
+    fn typed_as_is(text: &str) -> (EncryptionRecord, Vec<u8>) {
+        let mut record = update()
+            .encrypted_with(&words(1), "owner", cheap(), &mut counting())
+            .unwrap()
+            .encryption
+            .unwrap();
+        record.parameters["salt"] = json!("11".repeat(16));
+        let key = derive_key(&Password::new(text.into()), &[0x11; 16], cheap()).unwrap();
+        let raw = BranchKey {
+            key,
+            composed: None,
+            opened_composed: AtomicBool::new(false),
+            branch: "cad".into(),
+            key_id: "owner".into(),
+        };
+        (record, raw.seal("a.txt", b"synthetic", [3; NONCE]).unwrap())
+    }
+
+    #[test]
+    fn a_password_is_tried_as_typed_and_then_composed() {
+        let composed = "made up words \u{f1}";
+        let decomposed = "made up words n\u{303}";
+        let typed = |text: &str| Password::new(text.into());
+        // a writer composes: both ways of typing open what it wrote
+        for written in [composed, decomposed] {
+            let sealed = update()
+                .encrypted_with(&typed(written), "owner", cheap(), &mut counting())
+                .unwrap();
+            let record = sealed.encryption.unwrap();
+            for again in [composed, decomposed] {
+                let key = key_for("cad", &record, &typed(again)).unwrap();
+                assert!(key.open("model.txt", &sealed.entries["model.txt"]).is_ok());
+            }
+        }
+        // a branch written without composing still opens when it is typed the same way
+        let (record, stored) = typed_as_is(decomposed);
+        let key = key_for("cad", &record, &typed(decomposed)).unwrap();
+        assert!(key.open("a.txt", &stored).is_ok());
+        assert!(key.open("a.txt", &stored).is_ok());
+        assert!(key_for("cad", &record, &typed(composed))
+            .unwrap()
+            .open("a.txt", &stored)
+            .is_err());
+        // and the key that is kept is the one that opens
+        let (record, stored) = typed_as_is(composed);
+        let key = key_for("cad", &record, &typed(decomposed)).unwrap();
+        assert!(key.open("a.txt", &stored).is_ok());
+        let sealed = key.seal("b.txt", b"more", [4; NONCE]).unwrap();
+        let only = key_for("cad", &record, &typed(composed)).unwrap();
+        assert!(only.open("b.txt", &sealed).is_ok());
     }
 
     #[test]

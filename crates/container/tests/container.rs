@@ -75,6 +75,13 @@ fn raw_zip(entries: &[Raw]) -> Vec<u8> {
         out.extend_from_slice(&0u16.to_le_bytes());
         out.extend_from_slice(&e.name);
         out.extend_from_slice(&e.data);
+        if e.flags & 0x0008 != 0 {
+            // the data descriptor, with its signature
+            out.extend_from_slice(b"PK\x07\x08");
+            out.extend_from_slice(&crc.to_le_bytes());
+            out.extend_from_slice(&(e.data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(e.data.len() as u32).to_le_bytes());
+        }
 
         central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
         central.extend_from_slice(&e.made_by.to_le_bytes());
@@ -341,7 +348,36 @@ fn rule_008_refuses_other_flags_but_allows_the_descriptor_bit() {
     }
     let mut descriptor = Raw::file("design/a", b"x");
     descriptor.flags = 0x0008;
-    assert!(open(raw_zip(&[descriptor]), &spec).is_ok());
+    let good = raw_zip(&[descriptor]);
+    assert!(open(good.clone(), &spec).is_ok());
+    // the descriptor follows the header (30), the name (8) and the data (1) and states what the
+    // central directory states
+    let mut wrong = good;
+    wrong[39 + 4] ^= 1;
+    assert_eq!(code_of(open(wrong, &spec)), PkgCode::DamagedArchive);
+}
+
+#[test]
+fn the_local_header_says_what_the_central_directory_says_and_entries_do_not_overlap() {
+    let spec = spec();
+    let two = || raw_zip(&[Raw::file("design/a", b"x"), Raw::file("design/b", b"y")]);
+    assert!(open(two(), &spec).is_ok());
+    // flags, method, CRC, compressed size and size of the first local header
+    for at in [6, 8, 14, 18, 22] {
+        let mut changed = two();
+        changed[at] ^= 0x04;
+        assert_eq!(
+            code_of(open(changed, &spec)),
+            PkgCode::DamagedArchive,
+            "byte {at}"
+        );
+    }
+    // the second central record points at the first local record
+    let mut shared = raw_zip(&[Raw::file("design/a", b"x"), Raw::file("design/a", b"x")]);
+    let second = shared.len() - 22 - (46 + 8);
+    shared[second + 42..second + 46].fill(0);
+    shared[second + 46 + 7] = b'b';
+    assert!(open(shared, &spec).is_err());
 }
 
 #[test]

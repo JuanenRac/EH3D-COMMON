@@ -6,6 +6,16 @@
 //! `eh3d-project`: look into a `.eh3d` project from a terminal.
 //!
 //! ```text
+//! eh3d-project new FILE --name NAME [--units UNITS]
+//! eh3d-project fabrication create FILE BRANCH DIR [--replace]
+//! eh3d-project fabrication list FILE [--json]
+//! eh3d-project fabrication validate FILE
+//! eh3d-project profiles [NAME]
+//! eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include BRANCH]... [--exclude BRANCH]...
+//!                     [--mark code|cad|origin]... [--revision TEXT] [--created TIME]
+//!                     [--key KEYFILE [--password-stdin]] [--sign-branches] [--yes]
+//! eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]
+//! eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json]
 //! eh3d-project info FILE [--json]
 //! eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]]
 //!                          [--require-project-signature] [--pubkey KEY.pub]...
@@ -40,7 +50,8 @@
 //! password of a branch is asked like that of a key file, never taken from the command line), by `protect-key`, which rewrites the key file given to it, and by `sign`, `attach`,
 //! `attach-link`, `attachment-links` and `detach`, which rewrite the project given to them.
 //! Nothing is opened, run or downloaded. The secret key is read from the path given; it and the
-//! password are never printed.
+//! password are never printed. `export` writes a new file and never changes the one it reads; it and
+//! `import-results` only list what would be done, and end with code 3, until `--yes` is given.
 
 use std::collections::BTreeSet;
 use std::io::{BufRead, IsTerminal, Read};
@@ -59,7 +70,10 @@ use eh3d_project::{
 };
 use zeroize::Zeroizing;
 
-const USAGE: &str = "usage:\n  eh3d-project info FILE [--json]\n  eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...\n  eh3d-project extract-branch FILE BRANCH OUT_DIR\n  eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj\n  eh3d-project keygen KEYFILE [--password-stdin | --no-password]\n  eh3d-project protect-key KEYFILE [--password-stdin]\n  eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project] [--password-stdin] [--replace-signature]\n  eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]\n  eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]\n  eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]\n  eh3d-project attach-link FILE URL (--sha256 HEX [--size BYTES] | --of PATH) [--name NAME] [--title TEXT] [LINKS]\n  eh3d-project attachments FILE [--json] [LINKS]\n  eh3d-project extract-attachment FILE ID OUT_DIR [--confirm-dangerous] [--max-mb N]\n  eh3d-project attachment-links FILE ID (add|remove) LINKS\n  eh3d-project detach FILE ID\nLINKS: --ref R5, --value 10k, --part NUMBER, --maker-part MAKER NUMBER (each as often as needed)";
+mod cli_export;
+mod cli_manufacture;
+
+const USAGE: &str = "usage:\n  eh3d-project new FILE --name NAME [--units UNITS]\n  eh3d-project fabrication create FILE BRANCH DIR [--replace]\n  eh3d-project fabrication list FILE [--json]\n  eh3d-project fabrication validate FILE\n  eh3d-project profiles [NAME]\n  eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include BRANCH]... [--exclude BRANCH]... [--mark code|cad|origin]... [--revision TEXT] [--created TIME] [--key KEYFILE [--password-stdin]] [--sign-branches] [--yes]\n  eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]\n  eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json] [--cargo-home DIR]\n  eh3d-project info FILE [--json]\n  eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...\n  eh3d-project extract-branch FILE BRANCH OUT_DIR\n  eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj\n  eh3d-project keygen KEYFILE [--password-stdin | --no-password]\n  eh3d-project protect-key KEYFILE [--password-stdin]\n  eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project] [--password-stdin] [--replace-signature]\n  eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]\n  eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]\n  eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]\n  eh3d-project attach-link FILE URL (--sha256 HEX [--size BYTES] | --of PATH) [--name NAME] [--title TEXT] [LINKS]\n  eh3d-project attachments FILE [--json] [LINKS]\n  eh3d-project extract-attachment FILE ID OUT_DIR [--confirm-dangerous] [--max-mb N]\n  eh3d-project attachment-links FILE ID (add|remove) LINKS\n  eh3d-project detach FILE ID\nLINKS: --ref R5, --value 10k, --part NUMBER, --maker-part MAKER NUMBER (each as often as needed)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -68,6 +82,12 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let outcome = match args.first().map(String::as_str) {
+        Some("new") => cli_manufacture::new_project(&args[1..]),
+        Some("fabrication") => cli_manufacture::fabrication(&args[1..]),
+        Some("inventory") => cli_manufacture::write_inventory(&args[1..]),
+        Some("profiles") => cli_export::profiles(&args[1..]),
+        Some("export") => cli_export::export(&args[1..]),
+        Some("import-results") => cli_export::import_results(&args[1..]),
         Some("info") => info(&args[1..]),
         Some("verify") => verify(&args[1..]),
         Some("extract-branch") => extract(&args[1..]),
@@ -98,6 +118,10 @@ fn main() -> ExitCode {
             eprintln!("error: {text}; add --confirm-dangerous if you trust it");
             ExitCode::from(3)
         }
+        Err(Failure::NeedsAgreement(text)) => {
+            eprintln!("{text}");
+            ExitCode::from(3)
+        }
         Err(Failure::NeedsReplacing(text)) => {
             eprintln!("error: {text}; add --replace-signature to replace it");
             ExitCode::from(3)
@@ -110,6 +134,7 @@ enum Failure {
     Error(String),
     NeedsConfirmation(String),
     NeedsReplacing(String),
+    NeedsAgreement(String),
 }
 
 impl From<AttachError> for Failure {
@@ -466,6 +491,7 @@ fn sign(args: &[String]) -> Result<u8, Failure> {
     }
     let signer = signer_of(Path::new(key), from_stdin)?;
     let options = SaveOptions::default();
+    let project_was_signed = project.record().signature.is_some();
     for branch in &branches {
         project = if replace {
             project.sign_branch_replacing(branch, &signer, &options)?
@@ -473,6 +499,9 @@ fn sign(args: &[String]) -> Result<u8, Failure> {
             project.sign_branch(branch, &signer, &options)?
         };
         println!("signed branch {branch} with {}", signer.key_id());
+    }
+    if project_was_signed && project.record().signature.is_none() && !whole {
+        println!("the signature of the project covered the record of a branch and was removed: sign the project again");
     }
     if whole {
         if replace {

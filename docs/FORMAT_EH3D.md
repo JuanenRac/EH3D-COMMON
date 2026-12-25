@@ -231,7 +231,7 @@ A project without any of this is valid. Integrity is always there; everything el
 |---|---|---|
 | Integrity | SHA-256 of every entry (`integrity.json`), content hash of every branch, content hash of the whole file (the audit log left out). Detects damage and accidental change. It is **not authenticity**: whoever can change the entries can rewrite the record. | Done |
 | Signature | A signature of a branch (in its record) or of the project (in `project.json`) over the canonical JSON of the record without its `signature`, with a fixed label (`eh3d-branch-signature-v1`, `eh3d-project-signature-v1`). The record carries the algorithm, the identifier of the key and the value in hexadecimal; **the keys are never in the file** (a private key is not read or kept by the crate, public keys are given by the program through the `Verifier` trait). The record of a branch states its content hash, so a signed branch is covered file by file. Wrong signature `EH3D-PKG-021`; required and missing, or the key unknown `EH3D-PKG-022`. | Done, with Ed25519 (see Signatures below) |
-| Encryption | A branch can be stored encrypted; its record says the algorithm, the key identifier and the parameters, and only its `branch.json` stays readable. The other branches stay readable. Reading an encrypted branch without its key is `EH3D-PKG-023`; the branch is kept byte for byte and can be extracted as it is. Every file is sealed on its own (`01 | nonce 24 | ciphertext | tag 16`, XChaCha20-Poly1305 under a key that Argon2id makes from the password, with the branch and the path of the file as associated data); the names and sizes of the files and the record stay visible. A clear save over an encrypted branch is refused (`EH3D-PKG-023`) and so is a branch that is encrypted already. | Done (`branchcrypt.rs`, record 0005); no independent review |
+| Encryption | A branch can be stored encrypted; its record says the algorithm, the key identifier and the parameters, and only its `branch.json` stays readable. The other branches stay readable. Reading an encrypted branch without its key is `EH3D-PKG-023`; the branch is kept byte for byte and can be extracted as it is. Every file is sealed on its own (`01 | nonce 24 | ciphertext | tag 16`, XChaCha20-Poly1305 under a key that Argon2id makes from the password, with the branch and the path of the file as associated data); the names and sizes of the files and the record stay visible. A clear save over an encrypted branch is refused (`EH3D-PKG-023`) and so is a branch that is encrypted already. The password is given to Argon2id in Unicode normal form C; when reading, it is tried as typed first and, if that does not open the file and its composed form differs, composed, so a branch written before still opens when the password is typed the same way. | Done (`branchcrypt.rs`, record 0005); no independent review |
 | Seal | A branch or the whole project can be sealed read-only (who, when, why). A write to a sealed branch or project is refused (`EH3D-PKG-020`). A seal is a rule of the programs; with a signature over the record it is also provable. | Done |
 | Audit log | `audit/log.jsonl`: one canonical JSON line for each save (action, program, program version, time given by the caller, branch). It is outside the content hash, so it does not change the content of the project. A program decides whether to write it. | Done |
 
@@ -245,6 +245,8 @@ The algorithm of the suite is **Ed25519** (RFC 8032), written in the record as `
 "signature": { "algorithm": "ed25519", "key_id": "ed25519:<32 hex digits>", "value": "<128 hex digits>" }
 ```
 
+* **A branch signature names the project.** Before signing, `branch.json` gets the member `project_id`. A signed branch whose `project_id` is another one than the `id` of the project is invalid; a branch without the member is judged by the rest.
+* **A project signature covers the records of the branches.** Before signing, every item of the index gets `record_hash`, the SHA-256 of the bytes of its `branch.json`. A signed project with a `record_hash` that does not match is invalid. Both members are optional, and a program that reads an older version of the format carries them without judging them.
 * **The message** is the label of the kind (`eh3d-branch-signature-v1` or `eh3d-project-signature-v1`), a line feed, and the canonical JSON of the record without its `signature`. A record with a number that has no canonical form (an integer that no double equals) is never signed and a signature on it is never accepted.
 * **The key identifier** is `ed25519:` and the first 32 hex digits of the SHA-256 of the 32 byte public key.
 * **Checking is strict:** a weak public key (of small order) is not trusted and a signature must be in its one valid encoding.
@@ -278,10 +280,10 @@ Signing never puts another signature over one that is there unless a person agre
 
 | Signature | Covers | Does not cover |
 |---|---|---|
-| Branch (`<branch>/branch.json`) | The whole record: name of the branch, program, formats, versions, references, seal, unknown fields, and through the content hash every file of the branch | The other branches |
-| Project (`project.json`) | The record of the project: identifier, name, units, times, seal, and the index with the content hash of every branch | The rest of each `branch.json` (references, seals, branch signatures), the extension folders `x-*` and the audit log |
+| Branch (`<branch>/branch.json`) | The whole record: name of the branch, program, formats, versions, references, seal, `project_id`, unknown fields, and through the content hash every file of the branch | The other branches |
+| Project (`project.json`) | The record of the project: identifier, name, units, times, seal, and the index with the content hash of every branch and, through `record_hash`, every byte of its `branch.json` | The extension folders `x-*` and the audit log (and, in a signature made without `record_hash`, the rest of each `branch.json`) |
 
-A program that needs a whole delivery proved signs the branches **and** the project. Signing a branch (`Project::sign_branch`) rewrites only its `branch.json`, so a project signature made before keeps holding; saving a branch drops the project signature and, unless a signer is given, the signature of that branch. A sealed branch or project is not signed again.
+A program that needs a whole delivery proved signs the branches **and** the project. Sign the branches first and the project last: signing a branch (`Project::sign_branch`) rewrites its `branch.json`, and when the index states a `record_hash` for it, the hash and the signature of the project that covered it are removed (signing again what is already signed writes the same bytes and removes nothing). Saving a branch drops the project signature and, unless a signer is given, the signature of that branch. A sealed branch or project is not signed again.
 
 ### States
 
@@ -296,6 +298,53 @@ A program that needs a whole delivery proved signs the branches **and** the proj
 | signed, not checked | No key was given, or the file was opened without the integrity check |
 
 An invalid signature never stops the file from opening; `diagnose` reports it as `EH3D-PKG-021`, and a required signature that is not valid as `EH3D-PKG-022`. Someone who can change a file can also remove a signature, so a program that depends on signatures **requires** them (`--require-signed`, `--require-project-signature`) and keeps its own list of trusted public keys.
+
+## Branches of manufacture and packages for a factory
+
+This crate checks these records when they are there and writes those of the six branches (`common/release.json` is written by `export`); nothing they say is run, built or programmed. What does not fit is `EH3D-PKG-015` for the branch. An encrypted branch is not checked.
+
+| File | What is checked |
+|---|---|
+| `code/code.json` | Version 1, projects with a unique `id`, a name and how they are built (informative) |
+| `firmware/firmware.json` | Targets and images with a unique `id`; each image is the file it names, with that size and SHA-256; a raw image has an address; `write` and `verify` steps name an image; a `fuse` step has a name and a value; a `provision` step has a name and **no** value |
+| `assembly/assembly.json`, `test/test.json`, `product/product.json` | Version 1, unique identifiers, texts in several languages with English, references to parts, instruments, variants and files that are there, a minimum not above its maximum, web addresses |
+| `code/inventory.cdx.json`, `firmware/inventory.cdx.json` | A CycloneDX 1.x list of components |
+| `production/lots/<lot>/` | `lot.json` (the lot of the folder and this project), `units.jsonl` (serial numbers once; operator and station are codes, never names), `issues.jsonl` (a note of at most 1000 characters), and `signature.json` when there is one (label `eh3d-lot-signature-v1` over the names, sizes and hashes of the files of the lot; wrong is `EH3D-PKG-021`) |
+| `common/release.json` | The package names this project and only branches that are in it; editable sources (`code`, `cad`, the originals under `origin/`) are there only when marked, except in the `developer` profile |
+| ELF images of `firmware` in a package (`common/release.json` there) | No symbol table and no debug section |
+
+The inventory, the lots and the ELF images are only looked at in a file whose entries were checked.
+
+### Writing them
+
+`eh3d_project::manufacture` has a type for each record; what a type does not know stays in its `extra`. `read` gives the record and the other files of a branch, `write` and `write_files` replace the branch whole after the same checks a reading makes, as the program named after the branch; `firmware` never gets a reference to `code`. `write_lots` adds lots to `production`, keeps the bytes of the others, replaces a lot that differs only when asked and signs a lot when a signer is given.
+
+No file of these branches may look like a private key: one that holds the text of one (`PRIVATE KEY-----`, `eh3d-ed25519-secret-v1`, `eh3d-ed25519-locked-v1`), a key store (`.p12`, `.pfx`, `.jks`, `.keystore`, `.ppk`) or a `.pem` or `.key` file that is not a certificate or a public key is refused by every write. A check of names and text cannot find every secret. A source file that only mentions one of those texts is refused too.
+
+`eh3d_project::inventory` makes `inventory.cdx.json` from a lock file. A lock file rarely states licences: they are read from the registry of Cargo, from `managed_components` or from `package-lock.json`, and one that is not found is unknown. A `Cargo.lock` does not tell what only serves tests or the build, so all of it is listed; packages without a source are not listed and are named.
+
+```text
+eh3d-project new product.eh3d --name "My product"
+eh3d-project inventory --out code/inventory.cdx.json --cargo Cargo.lock
+eh3d-project fabrication create product.eh3d code code/
+eh3d-project fabrication list product.eh3d
+eh3d-project fabrication validate product.eh3d
+```
+
+`create` takes a folder laid out as the branch (`code.json`, `src/<id>/...`; for `production`, `lots/<lot>/...`); under `src/` it leaves out version control, build outputs and dependency folders and says so, and it refuses links. `--replace` is needed to write over a branch or a lot that is there.
+
+### Export for manufacture
+
+`export` writes a **new** file for a factory, a supplier or a developer and leaves the source as it is; it never writes over a file. It takes one of five profiles: `pcb-fab`, `assembly`, `ems`, `developer` or `return`. `profiles NAME` prints one as JSON (`{"profile": ..., "branches": [...]}`) to edit and hand back with `--profile-file`. `--include` and `--exclude` change the branches of one export. The sources (`code`, `cad` and the `origin/` folders) leave only with `--mark`, except in `developer`.
+
+The package is signed as a whole with the key of `--key`, and `common/release.json` states the profile and every branch of the source with its hash, so what was left out is on record. References to branches that stay are removed, and symbols, debug sections and source paths are removed from ELF images (size and SHA-256 in `firmware.json` follow). Export refuses a source that does not verify, private keys, firmware images without their inventory, an image whose loaded data hold source paths, and personal data in `production`; it warns about copyleft and unknown licences. Without `--yes` it only lists what would leave.
+
+`import-results` takes a `return` package back: it is verified, only the files of a lot are accepted, names of persons, e-mail addresses and telephone numbers are refused, the notes are shown, and the lots are copied byte for byte. A lot that is there with other bytes is replaced only with `--replace`. A return of another project is refused. No check can find a name written inside a free text, so read the notes.
+
+```text
+eh3d-project export product.eh3d factory.eh3d --profile ems --key owner.key --yes
+eh3d-project import-results product.eh3d return.eh3d --pubkey factory.pub --yes
+```
 
 ## Another program saved the file
 
@@ -336,6 +385,8 @@ let listing = appbranch::list(path)?;
 appbranch::extract(path, "pcb", dir)?;
 ```
 
+`appbranch::list` checks every entry of the file. The list of a folder (`projectlist`) does not, so it never reads every byte of every project (its hashes are those each file states, and opening a project checks them), and it does not follow a link.
+
 To adopt it, a program keeps its formats (what a drawing or a program of a machine is, what the report counts, its own messages) and drops its copies of the working branch, the open or create step, the bounded read, the identifier, the take, the warnings and the list. The keys of the record of the branch stay the ones the program already writes, so the files made before still open. Errors are `appbranch::BranchError`, whose text is the message for the person, and the notes after a write are `appbranch::Notice`.
 
 ## The job and the window
@@ -348,7 +399,7 @@ Two more modules hold what was repeated between programs.
 
 ## Limits and the strict container
 
-The project container is `eh3d-container` with the strict policy: names in Unicode normal form C, no part ending in a dot or a space, no Windows device names, no duplicate once case and form are ignored, no links, devices or directory entries, no ZIP64, no encryption of ZIP entries, deflate only, flags limited, and no data after the archive. Limits of the preset: at most 50,000 entries, 4 GiB minus one byte in all, 256 MiB for one entry (1 GiB under `cad/`, `3dp/`, `cnc/`, `pnp/`, `laser/` and `manufacturing/`); a record (`project.json`, `branch.json`, an index, the metadata, a conversion report) is read up to 16 MiB; `integrity.json`, the audit log and the central directory up to 64 MiB each. The local header of an entry has the same name as its record in the central directory. The reader reads the central directory first, refuses before it decompresses, and stops at a time and memory budget. The limits are plain data that a program may read from its configuration file.
+The project container is `eh3d-container` with the strict policy: names in Unicode normal form C, no part ending in a dot or a space, no Windows device names, no duplicate once case and form are ignored, no links, devices or directory entries, no ZIP64, no encryption of ZIP entries, deflate only, flags limited, and no data after the archive. Limits of the preset: at most 50,000 entries, 4 GiB minus one byte in all, 256 MiB for one entry (1 GiB under `cad/`, `3dp/`, `cnc/`, `pnp/`, `laser/` and `manufacturing/`); a record (`project.json`, `branch.json`, an index, the metadata, a conversion report) is read up to 16 MiB; `integrity.json`, the audit log and the central directory up to 64 MiB each. The local header of an entry has the same name, method, flags, CRC and sizes as its record in the central directory (with a data descriptor, the CRC and the sizes of the local header are all zero or all the same, and the descriptor states those of the record); the local records of two entries do not share a byte and none reaches the central directory (`EH3D-PKG-007`). A JSON record that names a member twice in one object, holds half a surrogate pair or a number out of range, or nests deeper than 128 levels, is not a valid record (`EH3D-PKG-015`, `010` for `integrity.json`, `021` for the signature of a lot). The reader reads the central directory first, refuses before it decompresses, and stops at a time and memory budget. The limits are plain data that a program may read from its configuration file.
 
 ## Diagnostic codes
 
@@ -378,6 +429,14 @@ The version of the file (`format_version`) is for the record layout described he
 ## The command line
 
 ```
+eh3d-project new FILE --name NAME [--units UNITS]
+eh3d-project fabrication create FILE BRANCH DIR [--replace]
+eh3d-project fabrication list FILE [--json]
+eh3d-project fabrication validate FILE
+eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json] [--cargo-home DIR]
+eh3d-project profiles [NAME]
+eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include B]... [--exclude B]... [--mark code|cad|origin]... [--revision T] [--created T] [--key KEYFILE [--password-stdin]] [--sign-branches] [--yes]
+eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]
 eh3d-project info FILE [--json]
 eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...
 eh3d-project extract-branch FILE BRANCH OUT_DIR

@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **Stricter reading of `.eh3d` files:** a local header that states another method, flags, CRC or size than the central directory, a data descriptor that disagrees, and entries that overlap are refused (`EH3D-PKG-007`); a JSON record with a member twice, half a surrogate pair, a number out of range or more than 128 levels is not valid. The same applies to every container read with the strict name and ZIP policy. No conforming writer produces such files.
+- **Signatures cover more:** signing a branch writes the identifier of the project into its record, so a signed branch copied into another project is invalid; signing a project writes the SHA-256 of every `branch.json` into its index. Signing a branch after the project now removes the signature of the project: sign the branches first.
+- **The list of the projects of a folder** (`projectlist`) no longer reads and hashes every entry of every project, and does not follow a link.
+
+### Added
+
+- **Export for manufacture** (`eh3d-project export`, `eh3d_project::export`): a new file made by one of five editable profiles (`pcb-fab`, `assembly`, `ems`, `developer`, `return`), signed as a whole (a signing key is required), with `common/release.json` naming every branch of the source and its hash. The source file is not changed, an existing file is never replaced and the list of what leaves is shown before writing. The sources (`code`, `cad`, the `origin/` folders) leave only when marked, except in `developer`; references to branches that stay are removed; symbols, debug sections and source paths are removed from ELF images; private keys, firmware images without their inventory and personal data in `production` are refused, and copyleft or unknown licences are warned about.
+- **The results of a lot come back** (`eh3d-project import-results`, `eh3d_project::results`): a return is verified and its lots are copied byte for byte into the project of the owner; a member that names a person, an e-mail address or a telephone number in a note is refused, the notes are shown, and a lot that is there with other bytes is replaced only on purpose.
+- **The six branches of manufacture can be written** (`eh3d_project::manufacture`): types that keep the members they do not know, reading, and writing that checks the record against the files first; lots of `production` keep the others, are replaced only on purpose and can be signed.
+- **A file that looks like a private key is never put into a branch of manufacture** (the text of a private key, a key store, a `.pem` or `.key` that is not a certificate or a public key).
+- **Inventory of third party components** (`inventory.cdx.json`, CycloneDX) from `Cargo.lock`, the `dependencies.lock` of ESP-IDF or `package-lock.json`, with a warning for each copyleft or unknown licence.
+- **Commands of `eh3d-project`:** `new`, `fabrication create|list|validate` and `inventory`.
+- **Passwords of encrypted branches in Unicode normal form C**, tried as typed first, so files made before still open.
+- **Checks of the records of the branches of manufacture** (`code`, `firmware`, `assembly`, `test`, `product`, `production`), of the signature of a production lot, of the software inventory and of a package for a factory (`common/release.json`, clean ELF images). Nothing acts on what a record says.
+- **`eh3d_container::strictjson`**, the stricter reading of a JSON record.
+
 ### Changed
 
 - **The nodes of the placement head and of the feeders take the firmware base (`firmware_base`):** EH3D-NODE-PNP-HEAD and EH3D-NODE-PNP-FEEDER are listed as users of 33 files (the settings, the network, the guard, the certificate, the log and the tool that packs the panel), so `check` compares their copies too.

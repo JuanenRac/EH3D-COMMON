@@ -5,9 +5,11 @@
 // =============================================================================
 //! The list of the projects of a folder and of their branches, as the server and the clients show it.
 //!
-//! This is the contract that the server answers and the clients draw; the reading is the one of
-//! [`appbranch::list`], so nothing here opens a branch that is encrypted and no content of any file leaves
-//! a project. The notes of a branch travel as **codes** (`sealed`, `encrypted`, `signed`, `out_of_date`,
+//! This is the contract that the server answers and the clients draw; the reading is that of
+//! [`appbranch::list`] without the check of every entry against `integrity.json` (a list does not read
+//! every byte of every project: the hashes are those each file states, and opening one checks them), and no
+//! link is followed. Nothing here opens a branch that is encrypted and no content of any file leaves a
+//! project. The notes of a branch travel as **codes** (`sealed`, `encrypted`, `signed`, `out_of_date`,
 //! `unknown`), so each client says them in its own eight languages and a new note needs no new text in the
 //! server. A project that cannot be read is a row with its error code, never a failure of the whole list.
 //! Names come from files: they are text for a person to read, never markup and never a path.
@@ -203,7 +205,7 @@ pub fn project_entry(path: &Path) -> ProjectEntry {
         .file_name()
         .map(|n| short(&n.to_string_lossy()))
         .unwrap_or_default();
-    match appbranch::list(path) {
+    match appbranch::list_unverified(path) {
         Ok(listing) => ProjectEntry {
             file,
             listing: Some(listing_view(&listing)),
