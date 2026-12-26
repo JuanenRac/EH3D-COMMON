@@ -45,13 +45,13 @@ python -I tools/sync_firmware_base.py status    # which file goes where
 
 ## State
 
-Two nodes use the base, EH3D-NODE-BUNGARD and EH3D-NODE-BUNGARD-AUX: 47 of its 49 files for the ESP32 nodes are in both and two belong to EH3D-NODE-BUNGARD only (`web_server.hpp` and `check_sdkconfig.py`). Nothing in the base has run on a board yet.
+Two nodes use the base, EH3D-NODE-BUNGARD and EH3D-NODE-BUNGARD-AUX: 47 of its 49 files for the ESP32 nodes are in both and two belong to EH3D-NODE-BUNGARD only (`web_server.hpp` and `check_sdkconfig.py`). EH3D-NODE-PNP-HEAD and EH3D-NODE-PNP-FEEDER take 33 of them (the settings, the network, the guard, the certificate, the log and the tool that packs the panel); their web server, their improv handler and their settings of their own are theirs. Nothing in the base has run on a board yet.
 
 ## The ESP32-P4 layer
 
 The base also carries what a node needs to build for the ESP32-P4 besides the ESP32-S3 (`P4_CANDIDATES` in the tool): the network with a cable and no radio (`EH3D_NET_CABLE`, `EH3D_NET_WIFI`), the random numbers with no radio (`entropy.cpp`), the chip named by the board (`improv_serial.cpp`, `api_shared.cpp`), the board mark `p4-eth` (`board_mark.hpp`), the internal Ethernet MAC with the IP101GRI PHY (`board_ethernet_p4.cpp`, `board_p4_pins.hpp`), the chip files of the build (`check_sdkconfig.py`) and the rules of the erase button (`factory_button.hpp`, tested by `test_factory_button.cpp`). The bootloader of the P4 has about 3 % free: nothing is added to it.
 
-These files are given only to the projects that have taken the layer (`P4_PROJECTS`, today EH3D-NODE-BUNGARD): a project takes it by having its own `core/board.hpp` (the pin table of its chip, `kChip`, `kHasWifi`, `pin_warning`, `kHasEthernet`), which the shared sources include in place of `core/board_s3.hpp`; then it is added to the list. Until then it keeps the copies it has and `check` does not ask it for the new ones. The tests of the base build with a stand-in of that header (`firmware_base/tests/stub/board.hpp`).
+These files are given only to the projects that have taken the layer (`P4_PROJECTS`, today EH3D-NODE-BUNGARD): a project takes it by having its own `core/board.hpp` (the pin table of its chip, `kChip`, `kHasWifi`, `pin_warning`, `kHasEthernet`), which the shared sources include in place of `core/board_s3.hpp`; then it is added to the list. Until then it keeps the copies it has and `check` does not ask it for the new ones. EH3D-NODE-PNP-HEAD and EH3D-NODE-PNP-FEEDER have their own `core/board.hpp` and take only the sources that include it (`BOARD_FILES` in the tool), none of the files that only a P4 board needs. The tests of the base build with a stand-in of that header (`firmware_base/tests/stub/board.hpp`).
 
 The pin of the erase button (the BOOT button, GPIO 0, on the ESP32-S3 boards) is a setting of the build, `CONFIG_EH3D_FACTORY_RESET_GPIO`, and is none (-1) on the P4, whose BOOT button is a pin of the Ethernet bus. Which pin replaces it is the owner's decision; nothing here chooses one.
 

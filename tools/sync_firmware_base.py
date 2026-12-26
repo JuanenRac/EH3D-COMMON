@@ -91,7 +91,12 @@ P4_CANDIDATES = [
     "tools/check_sdkconfig.py", "tests/test_factory_button.cpp",
 ]
 P4_PROJECTS = ["EH3D-NODE-BUNGARD"]
-RESTRICTED = {rel: P4_PROJECTS for rel in P4_CANDIDATES}
+# The nodes of the placement head and of the feeders have their own core/board.hpp (an ESP32-S3 board): they take the sources that include it, and no file that
+# only a P4 board needs.
+BOARD_PROJECTS = ["EH3D-NODE-PNP-FEEDER", "EH3D-NODE-PNP-HEAD"]
+BOARD_FILES = ["main/network.cpp", "main/entropy.cpp", "main/api_shared.cpp", "main/node_guard.cpp",
+               "core/board_mark.hpp", "core/config_common.hpp", "core/node_settings.hpp"]
+RESTRICTED = {rel: P4_PROJECTS + (BOARD_PROJECTS if rel in BOARD_FILES else []) for rel in P4_CANDIDATES}
 CANDIDATES.extend(rel for rel in P4_CANDIDATES if rel not in CANDIDATES)
 
 

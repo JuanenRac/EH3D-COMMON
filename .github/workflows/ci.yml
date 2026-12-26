@@ -62,8 +62,8 @@ jobs:
             EH3D-NODE-BUNGARD-AUX=cca7d21831e60afd60669e07553a33ba7a336282 \
             EH3D-NODE-BUNGARD-HMI=176225b15fc037343b4e8d13826ef27bd387b4dd \
             EH3D-NODE-HMI-GUI=f586c878a374b4185f948385effb39207c123763 \
-            EH3D-NODE-PNP-FEEDER=513f22d0569e02c9f427324e4bf1e54d843f3a09 \
-            EH3D-NODE-PNP-HEAD=b8cd4cc3b194ce677f3887df3e301bdc267d1620; do
+            EH3D-NODE-PNP-FEEDER=411a3c92632435010e6bc04036d711a3967e5bc0 \
+            EH3D-NODE-PNP-HEAD=0547e8ec1d723cdae8e3070c3958a0ee9e267220; do
             project="${pair%%=*}"
             git init --quiet "../${project}"
             git -C "../${project}" fetch --quiet --depth 1 "https://github.com/JuanenRac/${project}.git" "${pair#*=}"

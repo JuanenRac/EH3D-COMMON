@@ -3,7 +3,9 @@
     "core/admin_sources.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "core/admin_sources.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "core/admin_sources.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "core/admin_sources.hpp",
+        "EH3D-NODE-PNP-FEEDER": "core/admin_sources.hpp",
+        "EH3D-NODE-PNP-HEAD": "core/admin_sources.hpp"
       }
     },
     "core/auth.hpp": {
@@ -24,7 +26,9 @@
     },
     "core/board_mark.hpp": {
       "targets": {
-        "EH3D-NODE-BUNGARD": "core/board_mark.hpp"
+        "EH3D-NODE-BUNGARD": "core/board_mark.hpp",
+        "EH3D-NODE-PNP-FEEDER": "core/board_mark.hpp",
+        "EH3D-NODE-PNP-HEAD": "core/board_mark.hpp"
       }
     },
     "core/board_p4_pins.hpp": {
@@ -35,7 +39,9 @@
     "core/board_s3.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "core/board_s3.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "core/board_s3.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "core/board_s3.hpp",
+        "EH3D-NODE-PNP-FEEDER": "core/board_s3.hpp",
+        "EH3D-NODE-PNP-HEAD": "core/board_s3.hpp"
       }
     },
     "core/civil_time.hpp": {
@@ -48,7 +54,9 @@
     },
     "core/config_common.hpp": {
       "targets": {
-        "EH3D-NODE-BUNGARD": "core/config_common.hpp"
+        "EH3D-NODE-BUNGARD": "core/config_common.hpp",
+        "EH3D-NODE-PNP-FEEDER": "core/config_common.hpp",
+        "EH3D-NODE-PNP-HEAD": "core/config_common.hpp"
       }
     },
     "core/factory_button.hpp": {
@@ -83,7 +91,9 @@
     "core/improv.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "core/improv.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "core/improv.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "core/improv.hpp",
+        "EH3D-NODE-PNP-FEEDER": "core/improv.hpp",
+        "EH3D-NODE-PNP-HEAD": "core/improv.hpp"
       }
     },
     "core/job_bar.hpp": {
@@ -161,13 +171,17 @@
     "core/netplan.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "core/netplan.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "core/netplan.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "core/netplan.hpp",
+        "EH3D-NODE-PNP-FEEDER": "core/netplan.hpp",
+        "EH3D-NODE-PNP-HEAD": "core/netplan.hpp"
       }
     },
     "core/node_guard.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "core/node_guard.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "core/node_guard.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "core/node_guard.hpp",
+        "EH3D-NODE-PNP-FEEDER": "core/node_guard.hpp",
+        "EH3D-NODE-PNP-HEAD": "core/node_guard.hpp"
       }
     },
     "core/node_id.hpp": {
@@ -180,7 +194,9 @@
     },
     "core/node_settings.hpp": {
       "targets": {
-        "EH3D-NODE-BUNGARD": "core/node_settings.hpp"
+        "EH3D-NODE-BUNGARD": "core/node_settings.hpp",
+        "EH3D-NODE-PNP-FEEDER": "core/node_settings.hpp",
+        "EH3D-NODE-PNP-HEAD": "core/node_settings.hpp"
       }
     },
     "core/notices.hpp": {
@@ -318,7 +334,9 @@
     "core/web_policy.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "core/web_policy.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "core/web_policy.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "core/web_policy.hpp",
+        "EH3D-NODE-PNP-FEEDER": "core/web_policy.hpp",
+        "EH3D-NODE-PNP-HEAD": "core/web_policy.hpp"
       }
     },
     "core/workflow.hpp": {
@@ -335,13 +353,17 @@
     },
     "main/api_shared.cpp": {
       "targets": {
-        "EH3D-NODE-BUNGARD": "main/api_shared.cpp"
+        "EH3D-NODE-BUNGARD": "main/api_shared.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/api_shared.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/api_shared.cpp"
       }
     },
     "main/api_shared.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/api_shared.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/api_shared.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/api_shared.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/api_shared.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/api_shared.hpp"
       }
     },
     "main/board.hpp": {
@@ -353,13 +375,17 @@
     "main/board_ethernet.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/board_ethernet.cpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/board_ethernet.cpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/board_ethernet.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/board_ethernet.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/board_ethernet.cpp"
       }
     },
     "main/board_ethernet.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/board_ethernet.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/board_ethernet.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/board_ethernet.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/board_ethernet.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/board_ethernet.hpp"
       }
     },
     "main/board_ethernet_p4.cpp": {
@@ -376,24 +402,32 @@
     "main/clock_sync.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/clock_sync.cpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/clock_sync.cpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/clock_sync.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/clock_sync.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/clock_sync.cpp"
       }
     },
     "main/clock_sync.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/clock_sync.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/clock_sync.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/clock_sync.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/clock_sync.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/clock_sync.hpp"
       }
     },
     "main/entropy.cpp": {
       "targets": {
-        "EH3D-NODE-BUNGARD": "main/entropy.cpp"
+        "EH3D-NODE-BUNGARD": "main/entropy.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/entropy.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/entropy.cpp"
       }
     },
     "main/entropy.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/entropy.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/entropy.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/entropy.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/entropy.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/entropy.hpp"
       }
     },
     "main/fonts/eh3d_font_16.c": {
@@ -422,19 +456,25 @@
     "main/improv_serial.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/improv_serial.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/improv_serial.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/improv_serial.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/improv_serial.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/improv_serial.hpp"
       }
     },
     "main/log_buffer.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/log_buffer.cpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/log_buffer.cpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/log_buffer.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/log_buffer.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/log_buffer.cpp"
       }
     },
     "main/log_buffer.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/log_buffer.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/log_buffer.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/log_buffer.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/log_buffer.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/log_buffer.hpp"
       }
     },
     "main/module_p4.c": {
@@ -451,48 +491,64 @@
     },
     "main/network.cpp": {
       "targets": {
-        "EH3D-NODE-BUNGARD": "main/network.cpp"
+        "EH3D-NODE-BUNGARD": "main/network.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/network.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/network.cpp"
       }
     },
     "main/network.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/network.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/network.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/network.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/network.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/network.hpp"
       }
     },
     "main/node_guard.cpp": {
       "targets": {
-        "EH3D-NODE-BUNGARD": "main/node_guard.cpp"
+        "EH3D-NODE-BUNGARD": "main/node_guard.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/node_guard.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/node_guard.cpp"
       }
     },
     "main/node_guard.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/node_guard.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/node_guard.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/node_guard.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/node_guard.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/node_guard.hpp"
       }
     },
     "main/node_store.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/node_store.cpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/node_store.cpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/node_store.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/node_store.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/node_store.cpp"
       }
     },
     "main/node_store.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/node_store.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/node_store.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/node_store.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/node_store.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/node_store.hpp"
       }
     },
     "main/psram_mem.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/psram_mem.cpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/psram_mem.cpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/psram_mem.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/psram_mem.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/psram_mem.cpp"
       }
     },
     "main/psram_mem.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/psram_mem.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/psram_mem.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/psram_mem.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/psram_mem.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/psram_mem.hpp"
       }
     },
     "main/screen_net.cpp": {
@@ -522,25 +578,33 @@
     "main/task_health.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/task_health.cpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/task_health.cpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/task_health.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/task_health.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/task_health.cpp"
       }
     },
     "main/task_health.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/task_health.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/task_health.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/task_health.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/task_health.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/task_health.hpp"
       }
     },
     "main/tls_cert.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/tls_cert.cpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/tls_cert.cpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/tls_cert.cpp",
+        "EH3D-NODE-PNP-FEEDER": "main/tls_cert.cpp",
+        "EH3D-NODE-PNP-HEAD": "main/tls_cert.cpp"
       }
     },
     "main/tls_cert.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/tls_cert.hpp",
-        "EH3D-NODE-BUNGARD-AUX": "main/tls_cert.hpp"
+        "EH3D-NODE-BUNGARD-AUX": "main/tls_cert.hpp",
+        "EH3D-NODE-PNP-FEEDER": "main/tls_cert.hpp",
+        "EH3D-NODE-PNP-HEAD": "main/tls_cert.hpp"
       }
     },
     "main/tls_pin.hpp": {
@@ -711,7 +775,9 @@
     "tools/pack_panel.py": {
       "targets": {
         "EH3D-NODE-BUNGARD": "tools/pack_panel.py",
-        "EH3D-NODE-BUNGARD-AUX": "tools/pack_panel.py"
+        "EH3D-NODE-BUNGARD-AUX": "tools/pack_panel.py",
+        "EH3D-NODE-PNP-FEEDER": "tools/pack_panel.py",
+        "EH3D-NODE-PNP-HEAD": "tools/pack_panel.py"
       }
     },
     "tools/test_gen_server_errors.py": {
