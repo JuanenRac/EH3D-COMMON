@@ -7,6 +7,7 @@
 //! `return` and nothing of the design, imported into the project of the owner.
 //!
 //! [`inspect`] verifies the file and changes nothing; [`import`] copies the folders of the lots byte for byte.
+//! [`Incoming::verified`] says whether a given key stands behind the results: a program asks before importing others.
 //! `production` holds no personal data: an operator and a station are codes, and a member that names a person, an
 //! e-mail address or a telephone number in a note is refused. No check can prove that a free text names nobody, so
 //! the notes are handed to the caller to be shown to the person.
@@ -138,6 +139,9 @@ pub struct Incoming {
     pub notes: Vec<(String, String)>,
     /// The state of the signature of each lot that has one.
     pub signatures: BTreeMap<String, SignatureStatus>,
+    /// The signature of the file, or else the signature of every lot, verifies against a given key. A program imports
+    /// results without it only when a person asks for that.
+    pub verified: bool,
     /// The lots that the project holds with other bytes.
     pub conflicts: Vec<String>,
     /// The lots that the project holds already, byte for byte.
@@ -233,8 +237,14 @@ pub fn inspect(
                 .filter_map(|i| Some((lot.clone(), i.note.clone()?))),
         );
     }
-    let report = results.lot_signatures(verifier);
-    incoming.signatures = report;
+    incoming.signatures = results.lot_signatures(verifier);
+    let valid = |s: &SignatureStatus| matches!(s, SignatureStatus::Valid(_));
+    incoming.verified = valid(&results.project_signature(verifier))
+        || (!incoming.lots.is_empty()
+            && incoming
+                .lots
+                .keys()
+                .all(|lot| incoming.signatures.get(lot).is_some_and(valid)));
 
     let old = manufacture::read_files(owner, PRODUCTION)?.unwrap_or_default();
     for (lot, files) in &incoming.lots {

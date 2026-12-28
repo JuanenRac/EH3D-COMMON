@@ -317,7 +317,8 @@ pub fn plan(project: &mut Project, options: &ExportOptions) -> Result<Package> {
             for rel in held.keys() {
                 let bytes = project.read_entry(id, rel)?;
                 if let Some(why) = secrets::private_key_reason(rel, &bytes) {
-                    return Err(invalid(why, &entry_name(id, rel)));
+                    let entry = entry_name(id, rel);
+                    return Err(invalid(format!("{entry}: {why}"), &entry));
                 }
                 if id == FIRMWARE && bytes.starts_with(b"\x7fELF") {
                     let clean =

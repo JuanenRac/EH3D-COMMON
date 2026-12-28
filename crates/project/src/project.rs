@@ -1528,7 +1528,12 @@ impl Project {
                 && crate::manufacture::BRANCHES.contains(&id.as_str())
             {
                 if let Some(why) = crate::secrets::private_key_reason(rel, bytes) {
-                    return Err(refuse_at(PkgCode::BranchRecord, why, &entry_name(&id, rel)));
+                    let entry = entry_name(&id, rel);
+                    return Err(refuse_at(
+                        PkgCode::BranchRecord,
+                        format!("{entry}: {why}"),
+                        &entry,
+                    ));
                 }
             }
             if rel == BRANCH_FILE || rel.is_empty() {
