@@ -10,7 +10,7 @@
 // a Wi-Fi board starts, finds no network of the kind it was made for and can leave the node out of reach. Every image therefore carries a text `EH3D-BOARD-MARK:<board>` (main/node_guard.cpp), and
 // after the image is written (esp_ota_end) the node reads it back from the flash, a few KB at a time, with the scanner below and compares the board it names with its own.
 //   * the mark names another board: the image is refused (the same answer as an image of another project);
-//   * the image has no mark (made before the mark existed): accepted, unless `kRequireMark` says otherwise, so that a node can still be brought forward from an old image;
+//   * the image has no mark (made before the mark was kept in the image): refused (`kRequireMark`). Such an image can only be put on a node by cable;
 //   * more than one mark with different boards: refused - an image that does not know which board it is for is not installed.
 // The scanner works on pieces of any size (a mark that falls across two reads is found) and does not allocate.
 #pragma once
@@ -32,8 +32,8 @@ namespace eh3d::boardmark {
 constexpr char kPrefix[] = "EH3D-BOARD-MARK:";
 constexpr std::size_t kPrefixLength = sizeof kPrefix - 1;
 constexpr std::size_t kMaxBoardLength = 24;
-// false: an image with no mark is accepted (an image made before the mark was added). Changing it to true refuses every image without one.
-constexpr bool kRequireMark = false;
+// true: an image with no mark is refused. The build must keep the mark in every image (main/node_guard.cpp): the build workflow checks it.
+constexpr bool kRequireMark = true;
 
 class Scanner {
  public:
