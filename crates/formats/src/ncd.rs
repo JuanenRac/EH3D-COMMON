@@ -775,6 +775,15 @@ fn parse_unchecked(
             tool = Some(t);
             continue;
         }
+        if let Some((from, to)) = line.split_once("G85") {
+            // a slot written with its two ends on one line (`X..Y..G85X..Y..`): it is named as the other slots are, and the head ends at its second end
+            let used = chosen.and_then(|c| fmt.completed(c)).unwrap_or(fmt);
+            for end in [from, to.strip_suffix("G05").unwrap_or(to)] {
+                move_to(end.trim(), &used, incremental, &mut x, &mut y).ok_or_else(bad)?;
+            }
+            note_ignored(&mut out, n + 1, raw);
+            continue;
+        }
         let t = tool.ok_or(ParseError::HoleBeforeTool { line: n + 1 })?;
         let used = match chosen {
             None => fmt,
@@ -1014,6 +1023,49 @@ M30
         )
         .unwrap();
         assert_eq!(h.holes.len(), 1);
+    }
+
+    #[test]
+    fn a_slot_with_both_ends_on_its_line_is_named_and_not_refused() {
+        let f = parse(
+            "M48
+INCH
+T1C0.0315
+%
+T1
+X1000Y1000
+X2000Y2000G85X3000Y2000
+X4000
+M30
+",
+        )
+        .unwrap();
+        assert_eq!(f.ignored.len(), 1);
+        assert_eq!(
+            (f.ignored[0].line, f.ignored[0].text.as_str()),
+            (7, "X2000Y2000G85X3000Y2000")
+        );
+        // the slot is no hole, and the hole after it keeps the Y where the slot ended
+        assert_eq!(
+            f.holes
+                .iter()
+                .map(|h| (h.x_mil, h.y_mil))
+                .collect::<Vec<_>>(),
+            [(1000, 1000), (4000, 2000)]
+        );
+        // increments: the second end counts from the first one
+        let g = parse("M48\nINCH\n%\nG91\nT1\nX1000Y1000G85X500Y0\nX100Y0\nM30\n").unwrap();
+        assert_eq!((g.holes[0].x_mil, g.holes[0].y_mil), (1600, 1000));
+        // a slot line that cannot be read is still an error
+        for bad in [
+            "X1000G85",
+            "X1000G85foo",
+            "fooG85X1000",
+            "X1000G85X2000G85X3000",
+        ] {
+            let e = parse(&format!("M48\nINCH\n%\nT1\n{bad}\nM30\n")).unwrap_err();
+            assert_eq!(e.code(), Code::NcdBadLine, "{bad}");
+        }
     }
 
     #[test]
