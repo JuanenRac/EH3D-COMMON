@@ -56,8 +56,15 @@ std::atomic<bool> g_gate_closed{false};
 std::atomic<bool> g_writing_firmware{false};
 std::atomic<std::uint32_t> g_subsystems_up{0};
 
-// The mark of the board this image is for: it is in the image, where the next node that is asked to install it reads it (image_board_ok).
-const char kBoardMark[] __attribute__((used)) = EH3D_BOARD_MARK_TEXT;
+// The mark of the board this image is for: it must be IN the image, where the node that is asked to install it reads it (image_board_ok), and an image without it is refused: a mark that got lost
+// would make an image that no node installs. `used` alone does not keep it, because the linker drops a section that nothing references. So start(), which every node runs, reads it through a pointer
+// that is volatile: the compiler has to load it, the pointer stays in the image and it keeps the text.
+constexpr char kBoardMark[] = EH3D_BOARD_MARK_TEXT;
+const char* volatile g_board_mark = kBoardMark;
+
+// The mark and the board of this build must name the same board: a node would refuse every image built for it.
+constexpr bool same_text(const char* a, const char* b) { return *a == *b && (*a == '\0' || same_text(a + 1, b + 1)); }
+static_assert(same_text(kBoardMark + boardmark::kPrefixLength, board::kId), "the board mark of this build names another board than core/board*.hpp");
 
 // The heartbeats: the count of each task that calls beat(), kept apart from the guard's lock of expected tasks so that a beat never waits for it.
 std::mutex g_beat_lock;
@@ -202,7 +209,7 @@ bool image_board_ok(const esp_partition_t* partition, std::size_t length) {
   if (!read_ok) return false;
   const boardmark::Verdict result = boardmark::verdict(scan, board::kId);
   if (result == boardmark::Verdict::kWrongBoard) ESP_LOGE(kTag, "the image is for the board \"%s\" and this node is a \"%s\": refused", scan.conflict() ? "(two different marks)" : scan.board().c_str(), board::kId);
-  else if (result == boardmark::Verdict::kNoMark) ESP_LOGW(kTag, "the image carries no board mark (made before the mark existed)%s", boardmark::kRequireMark ? ": refused" : ": accepted");
+  else if (result == boardmark::Verdict::kNoMark) ESP_LOGW(kTag, "the image carries no board mark (made before the mark was kept in the image)%s", boardmark::kRequireMark ? ": refused; only the cable can put it on this node" : ": accepted");
   return boardmark::accept(result);
 }
 
@@ -212,6 +219,8 @@ BootInfo boot_info() {
 }
 
 void start() {
+  const char* mark = g_board_mark;   // a volatile read: it is what keeps the mark in the image
+  ESP_LOGI(kTag, "%s", mark);
   boot_info();
   report_core_dump();
   std::set_new_handler(out_of_memory);

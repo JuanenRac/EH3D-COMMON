@@ -694,8 +694,8 @@ static void test_board_mark() {
   { Scanner s = scan(pad); CHECK(verdict(s, "s3-eth") == Verdict::kNoMark); }
   { Scanner s = scan(eth + std::string("EH3D-BOARD-MARK:s3-wifi\0", 24)); CHECK(verdict(s, "s3-eth") == Verdict::kWrongBoard && verdict(s, "s3-wifi") == Verdict::kWrongBoard); }
   CHECK(accept(Verdict::kOk) && !accept(Verdict::kWrongBoard));
-  CHECK(accept(Verdict::kNoMark, false) && !accept(Verdict::kNoMark, true));   // an image from before the mark is accepted unless the node is told to require it
-  CHECK(!kRequireMark);
+  CHECK(accept(Verdict::kNoMark, false) && !accept(Verdict::kNoMark, true));
+  CHECK(kRequireMark && !accept(Verdict::kNoMark));   // a node refuses an image that names no board
   // the text a build writes names the board it is made for
   CHECK(std::string(EH3D_BOARD_MARK_TEXT).rfind(kPrefix, 0) == 0);
   { Scanner s = scan(std::string(EH3D_BOARD_MARK_TEXT) + '\0'); CHECK(s.found()); }
