@@ -182,7 +182,7 @@ impl Archive {
             detail: e.to_string(),
         })?;
         let mut out = Vec::new();
-        f.take(limit + 1)
+        f.take(limit.saturating_add(1))
             .read_to_end(&mut out)
             .map_err(|source| ArchiveError::Io {
                 path: name.to_string(),
@@ -237,11 +237,27 @@ mod tests {
     use super::*;
     use std::io::Write;
 
-    fn scratch(tag: &str) -> PathBuf {
+    /// A folder of one test, removed when the test ends, whether it passed or not.
+    struct Scratch(PathBuf);
+
+    impl std::ops::Deref for Scratch {
+        type Target = Path;
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn scratch(tag: &str) -> Scratch {
         let d = std::env::temp_dir().join(format!("eh3d-archive-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        d
+        Scratch(d)
     }
 
     /// A ZIP with the given (name, bytes) entries.
@@ -356,6 +372,8 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("bigger than"));
+        // the largest limit there is reads the file and does not wrap to nothing
+        assert_eq!(a.read_limited("big.ncd", u64::MAX).unwrap().len(), 5000);
     }
 
     #[test]

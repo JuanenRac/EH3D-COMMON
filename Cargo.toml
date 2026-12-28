@@ -62,6 +62,8 @@ tempfile = "3"
 [profile.release]
 opt-level = 3
 lto = true
+# the programs built here read files of other people: an integer that overflows stops instead of wrapping
+overflow-checks = true
 
 # Argon2id is meant to cost time and memory: unoptimised it would cost the tests many times more
 [profile.dev.package.argon2]
