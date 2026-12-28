@@ -319,7 +319,15 @@ The inventory, the lots and the ELF images are only looked at in a file whose en
 
 `eh3d_project::manufacture` has a type for each record; what a type does not know stays in its `extra`. `read` gives the record and the other files of a branch, `write` and `write_files` replace the branch whole after the same checks a reading makes, as the program named after the branch; `firmware` never gets a reference to `code`. `write_lots` adds lots to `production`, keeps the bytes of the others, replaces a lot that differs only when asked and signs a lot when a signer is given.
 
-No file of these branches may look like a private key: one that holds the text of one (`PRIVATE KEY-----`, `eh3d-ed25519-secret-v1`, `eh3d-ed25519-locked-v1`), a key store (`.p12`, `.pfx`, `.jks`, `.keystore`, `.ppk`) or a `.pem` or `.key` file that is not a certificate or a public key is refused by every write. A check of names and text cannot find every secret. A source file that only mentions one of those texts is refused too.
+No file of these branches may look like a private key or hold a credential. Every write, and `export` for every branch that leaves and is not encrypted, refuses, naming the file and the reason:
+
+* a private key: its text (`PRIVATE KEY-----`, `PRIVATE KEY BLOCK-----`, `PuTTY-User-Key-File-`, `eh3d-ed25519-secret-v1`, `eh3d-ed25519-locked-v1`) or a whole file that is one in DER (PKCS#8, also encrypted, RSA, DSA or EC);
+* a key store (`.p12`, `.pfx`, `.jks`, `.keystore`, `.ppk`, `.p8`, `.pk8`, `.skr`); a `.pem`, `.key` or `.der` file that is not a certificate or a public key; a `.gpg` or `.pgp` file that is not a public key or a signature;
+* a `.env` file (`.env.example`, `.env.sample` and `.env.template` are looked into like any other), the files of SSH keys and of saved logins (`id_rsa`, `id_ed25519`, `.netrc`, `.git-credentials`, `.htpasswd`) and a `.txt` file or a file with no extension whose name holds `password`;
+* a token or a station key of the server;
+* a password that is filled in: in a `CONFIG_` line of an `sdkconfig`, in a `#define` of a password, or in a `password`, `psk`, `secret`, `api_key`, `token` or `station_key` setting of an `.ini`, `.cfg`, `.conf`, `.properties`, `.toml` or `.yaml` file. Empty values and placeholders (`<...>`, `${...}`, `***`) pass.
+
+There is no switch to pass such a file. The check cannot find every secret: it does not look inside archives or compiled images for passwords, nor at other ways of writing one. A source file that only mentions one of the texts of a key is refused too.
 
 `eh3d_project::inventory` makes `inventory.cdx.json` from a lock file. A lock file rarely states licences: they are read from the registry of Cargo, from `managed_components` or from `package-lock.json`, and one that is not found is unknown. A `Cargo.lock` does not tell what only serves tests or the build, so all of it is listed; packages without a source are not listed and are named.
 
@@ -339,7 +347,7 @@ eh3d-project fabrication validate product.eh3d
 
 The package is signed as a whole with the key of `--key`, and `common/release.json` states the profile and every branch of the source with its hash, so what was left out is on record. References to branches that stay are removed, and symbols, debug sections and source paths are removed from ELF images (size and SHA-256 in `firmware.json` follow). Export refuses a source that does not verify, private keys, firmware images without their inventory, an image whose loaded data hold source paths, and personal data in `production`; it warns about copyleft and unknown licences. Without `--yes` it only lists what would leave.
 
-`import-results` takes a `return` package back: it is verified, only the files of a lot are accepted, names of persons, e-mail addresses and telephone numbers are refused, the notes are shown, and the lots are copied byte for byte. A lot that is there with other bytes is replaced only with `--replace`. A return of another project is refused. No check can find a name written inside a free text, so read the notes.
+`import-results` takes a `return` package back: it is verified, only the files of a lot are accepted, names of persons, e-mail addresses and telephone numbers are refused, the notes are shown, and the lots are copied byte for byte. The signature of the file, or else that of every lot, must verify against a key given with `--pubkey`: results that are unsigned or signed with an unknown key are refused. `--accept-unsigned` imports them anyway and says so; a signature that is wrong is refused with or without it. A lot that is there with other bytes is replaced only with `--replace`. A return of another project is refused. No check can find a name written inside a free text, so read the notes.
 
 ```text
 eh3d-project export product.eh3d factory.eh3d --profile ems --key owner.key --yes
@@ -436,7 +444,7 @@ eh3d-project fabrication validate FILE
 eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json] [--cargo-home DIR]
 eh3d-project profiles [NAME]
 eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include B]... [--exclude B]... [--mark code|cad|origin]... [--revision T] [--created T] [--key KEYFILE [--password-stdin]] [--sign-branches] [--yes]
-eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]
+eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--accept-unsigned] [--replace] [--yes]
 eh3d-project info FILE [--json]
 eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...
 eh3d-project extract-branch FILE BRANCH OUT_DIR

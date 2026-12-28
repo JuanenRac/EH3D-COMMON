@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **More secrets stay out of a project and of a package:** every write of a branch of manufacture and every `export` also refuse, naming the file and the reason, private keys in PGP, PuTTY or DER form, `.der`, `.gpg` and `.pgp` files that are not public, `.env` files, SSH keys and saved logins, tokens and station keys of the server, and passwords filled in in an `sdkconfig`, a `#define` or a settings file. There is no switch to pass them: empty the value or take the file out.
+- **`import-results` refuses results that no given key stands behind:** unless the signature of the file, or of every lot, verifies against a key of `--pubkey`, nothing is imported; `--accept-unsigned` (off) imports them and says so. A script that imported without `--pubkey` needs one of the two. The library says it in `Incoming::verified`.
+
 ### Changed
 
 - **The eight READMEs describe the commands of `eh3d-project` for manufacture** (`new`, `fabrication create|list|validate`, `profiles`, `export`, `import-results`) and no longer say that the repository has no command-line program.

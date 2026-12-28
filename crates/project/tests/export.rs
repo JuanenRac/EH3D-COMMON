@@ -250,7 +250,7 @@ fn every_profile_gives_a_signed_package_and_the_source_keeps_its_bytes() {
 fn the_results_of_a_lot_come_back_into_the_project_of_the_owner() {
     let dir = tempdir().unwrap();
     let source = owner(dir.path());
-    let (key, _) = key(dir.path());
+    let (key, public) = key(dir.path());
     let package = dir.path().join("ems.eh3d");
     ok(&[
         "export",
@@ -288,11 +288,19 @@ fn the_results_of_a_lot_come_back_into_the_project_of_the_owner() {
 
     let owned = text(&source);
     let from = text(&returned);
-    let asked = run(&["import-results", &owned, &from]);
+    let asked = run(&["import-results", &owned, &from, "--pubkey", &public]);
     assert_eq!(asked.status.code(), Some(3), "{}", said(&asked));
     assert!(open(&source).branch("production").is_none());
-    let done = ok(&["import-results", &owned, &from, "--yes"]);
+    let done = ok(&[
+        "import-results",
+        &owned,
+        &from,
+        "--pubkey",
+        &public,
+        "--yes",
+    ]);
     assert!(done.contains("imported 1 lot(s)"), "{done}");
+    assert!(!done.contains("--accept-unsigned"), "{done}");
     let mut project = open(&source);
     assert_eq!(errors(&mut project), Vec::<String>::new());
     assert_eq!(
@@ -305,7 +313,8 @@ fn the_results_of_a_lot_come_back_into_the_project_of_the_owner() {
         .lot_signatures(None)
         .values()
         .all(|s| *s != SignatureStatus::Invalid));
-    assert!(ok(&["import-results", &owned, &from]).contains("nothing new"));
+    let again = ok(&["import-results", &owned, &from, "--pubkey", &public]);
+    assert!(again.contains("nothing new"), "{again}");
     // what is not a return is not imported
     assert_eq!(
         run(&["import-results", &owned, &text(&package)])
@@ -313,4 +322,112 @@ fn the_results_of_a_lot_come_back_into_the_project_of_the_owner() {
             .code(),
         Some(1)
     );
+}
+
+#[test]
+fn results_that_no_given_key_stands_behind_are_refused() {
+    let dir = tempdir().unwrap();
+    let source = owner(dir.path());
+    let owned = text(&source);
+    let before = std::fs::read(&source).unwrap();
+    // a key that signed nothing of the return
+    let (_, other) = key(dir.path());
+    // the vector of the specification: the file is not signed
+    let returned =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/spec-1.1/return-package.eh3d");
+    let from = text(&returned);
+    for extra in [&[][..], &["--pubkey", other.as_str()][..]] {
+        let mut args = vec!["import-results", &owned, &from, "--yes"];
+        args.extend_from_slice(extra);
+        let refused = run(&args);
+        assert_eq!(refused.status.code(), Some(3), "{}", said(&refused));
+        assert!(
+            said(&refused).contains("no signature of the results verifies"),
+            "{}",
+            said(&refused)
+        );
+        assert_eq!(std::fs::read(&source).unwrap(), before);
+    }
+    let done = ok(&[
+        "import-results",
+        &owned,
+        &from,
+        "--accept-unsigned",
+        "--yes",
+    ]);
+    assert!(done.contains("warning: --accept-unsigned"), "{done}");
+    assert!(done.contains("imported 1 lot(s)"), "{done}");
+}
+
+#[test]
+fn a_secret_never_leaves_in_a_package() {
+    let dir = tempdir().unwrap();
+    let source = owner(dir.path());
+    let (key, _) = key(dir.path());
+    // made up here: none of them is a real secret
+    let word = "made-up".repeat(2);
+    let armoured = format!(
+        "-----BEGIN PGP {} BLOCK-----\n",
+        ["PRIVATE", "KEY"].join(" ")
+    );
+    // the shape of an Ed25519 private key in DER, with zeros for the key
+    let mut der = vec![
+        0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04,
+        0x20,
+    ];
+    der.extend([0u8; 32]);
+    let secrets = [
+        ("release.asc", armoured.into_bytes()),
+        ("signing.der", der),
+        (
+            "sdkconfig",
+            format!("CONFIG_ESP_WIFI_PASSWORD=\"{word}\"\n").into_bytes(),
+        ),
+        (
+            ".env",
+            format!("TOKEN=eh3dst_{}\n", "0a".repeat(24)).into_bytes(),
+        ),
+    ];
+    for (number, (name, bytes)) in secrets.iter().enumerate() {
+        // no branch of manufacture takes it
+        let folder = dir.path().join(format!("code{number}"));
+        std::fs::create_dir_all(folder.join("src/a")).unwrap();
+        std::fs::write(folder.join("src/a").join(name), bytes).unwrap();
+        let written = run(&[
+            "fabrication",
+            "create",
+            &text(&source),
+            "code",
+            &text(&folder),
+            "--replace",
+        ]);
+        assert_ne!(written.status.code(), Some(0), "{name}: {}", said(&written));
+        assert!(said(&written).contains(name), "{}", said(&written));
+
+        // and a branch of a program that holds it cannot be exported
+        let copy = dir.path().join(format!("copy{number}.eh3d"));
+        std::fs::copy(&source, &copy).unwrap();
+        let update = BranchUpdate::new("pcb", "1.0", "0.0.1").with_entry(name, bytes);
+        open(&copy)
+            .save_branch(&Writer::for_app("pcb"), update, &SaveOptions::default())
+            .unwrap();
+        let out = dir.path().join(format!("out{number}.eh3d"));
+        let refused = run(&[
+            "export",
+            &text(&copy),
+            &text(&out),
+            "--profile",
+            "developer",
+            "--key",
+            &key,
+            "--yes",
+        ]);
+        assert_eq!(refused.status.code(), Some(1), "{name}: {}", said(&refused));
+        assert!(
+            said(&refused).contains(&format!("pcb/{name}")),
+            "{}",
+            said(&refused)
+        );
+        assert!(!out.exists());
+    }
 }

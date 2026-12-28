@@ -131,12 +131,13 @@ pub fn import_results(args: &[String]) -> Result<u8, Failure> {
         return Err(Failure::Usage);
     };
     let mut keyring = Ed25519Keyring::new();
-    let (mut replace, mut yes) = (false, false);
+    let (mut replace, mut yes, mut accept_unsigned) = (false, false, false);
     let mut words = rest.iter();
     while let Some(flag) = words.next() {
         match flag.as_str() {
             "--replace" => replace = true,
             "--yes" => yes = true,
+            "--accept-unsigned" => accept_unsigned = true,
             "--pubkey" => {
                 keyring.read_file(Path::new(words.next().ok_or(Failure::Usage)?))?;
             }
@@ -165,6 +166,18 @@ pub fn import_results(args: &[String]) -> Result<u8, Failure> {
                 "the signature of the lot {lot} does not verify"
             )));
         }
+    }
+    if !incoming.verified {
+        if !accept_unsigned {
+            return Err(Failure::NeedsAgreement(
+                "error: no signature of the results verifies against a given key: give the key of the factory with \
+                 --pubkey, or add --accept-unsigned"
+                    .into(),
+            ));
+        }
+        println!(
+            "warning: --accept-unsigned: the results have no signature that verifies against a given key"
+        );
     }
     for (lot, note) in &incoming.notes {
         println!("note of lot {lot}: {note:?}");

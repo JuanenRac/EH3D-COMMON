@@ -384,7 +384,7 @@ pub fn check_files(
     for (name, bytes) in files {
         let entry = format!("{branch}/{name}");
         if let Some(why) = crate::secrets::private_key_reason(name, bytes) {
-            return Err(invalid(why, &entry));
+            return Err(invalid(format!("{entry}: {why}"), &entry));
         }
         if bytes.len() as u64 > MAX_FILE {
             return Err(refuse_at(
