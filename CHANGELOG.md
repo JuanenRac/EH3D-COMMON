@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **Hostile input, found while the readers were tested from fixed seeds:** half a surrogate pair in an answer of the server no longer swallows the escape after it (`eh3d-serverclient`); the largest possible limit of an archive entry no longer wraps to nothing (`eh3d-archive`); the release build keeps the integer overflow checks; the tests of the archive remove their temporary folders. The readers of pictures, height maps, tool tables, footprint names and server answers have seeded hostile tests.
 - **A firmware image with a TLS library is no longer refused as holding a private key:** in a file with zero bytes a PEM header counts only with its base64 body and `END` line. A whole key, also inside a binary, is still refused; there is no exception by file.
 
 ### Security

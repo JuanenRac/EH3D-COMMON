@@ -184,10 +184,14 @@ impl Parser<'_> {
                         b't' => '\t',
                         b'u' => {
                             let mut code = self.hex4()?;
+                            let after = self.i;
                             if (0xD800..0xDC00).contains(&code) && self.eat("\\u") {
                                 let low = self.hex4()?;
                                 if (0xDC00..0xE000).contains(&low) {
                                     code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                                } else {
+                                    // not the second half: it is read again as what it is
+                                    self.i = after;
                                 }
                             }
                             char::from_u32(code).unwrap_or('\u{fffd}')
