@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.5.5] - Signed sign requests, nodes require a board mark and stricter imports
+
 ### Added
 
 - **A package that a server prepared is signed on the computer of the owner** (`eh3d-project sign-request`, `eh3d_project::signrequest`): it reads the answer of `export/prepare` of EH3D-SERVER, signs only the record of a package and only with the key the request was made for, and writes the body for `export/sign`. Without `--yes` it only shows what would be signed. The secret key never leaves the computer. See `docs/SIGN_REQUEST.md`.
