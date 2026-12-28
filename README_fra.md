@@ -130,8 +130,30 @@ Le conteneur lit des fichiers que d'autres personnes peuvent envoyer ; chaque co
 | Format de fichier | `.eh3dproj` : un ZIP avec `project.json`, `integrity.json` et les dossiers de données `layers/`, `toolpaths/` et `vision/` | [docs/FORMAT.md](docs/FORMAT.md) |
 | Erreurs | un seul enum `Error` : `Io`, `Json`, `Zip`, `UnsupportedFormat`, `MissingEntry`, `Integrity`, `UnsafePath`, `DuplicateEntry`, `TooLarge`, `InvalidMetadata` | `src/error.rs` |
 | Outil de la base de firmware | `python tools/sync_firmware_base.py check`, `sync`, `import <nœud>` et `status` | [docs/FIRMWARE_BASE.md](docs/FIRMWARE_BASE.md) |
+| Ligne de commande | `eh3d-project`, lancé avec `cargo run -p eh3d-project -- --help` | [docs/FORMAT_EH3D.md](docs/FORMAT_EH3D.md) |
 
-Ce dépôt n'a ni programme en ligne de commande, ni serveur, ni accès réseau.
+Ce dépôt n'a pas de serveur ; le client d'un serveur est `crates/serverclient`. Son programme en ligne de commande, `eh3d-project`, n'ouvre aucune connexion réseau. Voici ses commandes pour les branches de fabrication et les paquets pour une usine (aucune n'a été essayée avec une usine réelle ; `--help` affiche toutes les commandes) :
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `new FILE --name NAME [--units UNITS]` | Crée un projet `.eh3d`. Les unités sont `millimetres` sauf indication contraire. |
+| `fabrication create FILE BRANCH DIR [--replace]` | Crée une branche de fabrication à partir d'un dossier organisé comme la branche. `BRANCH` est l'une de `code`, `firmware`, `assembly`, `test`, `production`, `product` ; `production` reçoit `lots/<lot>/...`. `--replace` est nécessaire pour écrire par-dessus une branche, ou un lot au contenu différent. Les liens et les fichiers qui ressemblent à une clé privée sont refusés ; sous `src/` de `code`, la gestion de versions, les sorties de compilation et les dossiers de dépendances sont laissés de côté et signalés. |
+| `fabrication list FILE [--json]` | Liste les branches de fabrication du projet : nombre de fichiers, chiffrée ou non, inventaire et lots. |
+| `fabrication validate FILE` | Vérifie le projet et ces branches et se termine par `VALIDATE=PASS` ou `VALIDATE=FAIL` (code de sortie 2). Une branche chiffrée n'est pas examinée. |
+| `profiles [NAME]` | Affiche en JSON les profils d'exportation (`pcb-fab`, `assembly`, `ems`, `developer`, `return`), à modifier puis à redonner avec `--profile-file`. |
+| `export FILE OUT (--profile NAME \| --profile-file FILE)` | Écrit un nouveau fichier pour une usine, un fournisseur ou un développeur, signé avec `--key KEYFILE` ; la source ne change pas et aucun fichier n'est remplacé. Sans `--yes`, elle liste seulement ce qui sortirait. `--include` et `--exclude` changent les branches ; `code`, `cad` et les dossiers `origin/` ne sortent qu'avec `--mark`, sauf avec `developer`. `--revision` et `--created` sont notés dans `common/release.json`, et `--sign-branches` signe à nouveau les branches qui ont perdu leur signature en route. Elle refuse une source qui ne se vérifie pas, les clés privées, les images de firmware sans leur inventaire et les données personnelles dans `production`, et avertit des licences copyleft ou inconnues. |
+| `import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]` | Intègre dans `production` les lots d'un paquet `return` du même projet, octet pour octet. Sans `--yes`, elle montre seulement les signatures, les unités et les notes. Un lot déjà présent avec un autre contenu exige `--replace` ; les noms de personnes, les adresses électroniques et les numéros de téléphone sont refusés. La signature du projet est retirée : il faut le signer à nouveau. |
+
+```text
+eh3d-project new product.eh3d --name "My product"
+eh3d-project fabrication create product.eh3d code code/
+eh3d-project fabrication list product.eh3d
+eh3d-project export product.eh3d factory.eh3d --profile ems
+eh3d-project export product.eh3d factory.eh3d --profile ems --key owner.key --yes
+eh3d-project import-results product.eh3d return.eh3d --pubkey factory.pub --yes
+```
+
+Codes de sortie : 0 fait, 1 échec, 2 mauvaise utilisation ou vérification non réussie, 3 il manque un accord (`--yes`, `--replace`). Une signature qui ne se vérifie pas est refusée, mais un fichier sans signature, ou signé avec une clé non fournie, est accepté : lisez les lignes des signatures. Une note est un texte libre et aucun contrôle n'y trouve tous les noms, lisez donc les notes.
 
 ## ⚙️ Configuration
 

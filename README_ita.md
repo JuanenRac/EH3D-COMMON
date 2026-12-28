@@ -130,8 +130,30 @@ Il contenitore legge file che altre persone possono inviare, quindi ogni control
 | Formato di file | `.eh3dproj`: uno ZIP con `project.json`, `integrity.json` e le cartelle dati `layers/`, `toolpaths/` e `vision/` | [docs/FORMAT.md](docs/FORMAT.md) |
 | Errori | un solo enum `Error`: `Io`, `Json`, `Zip`, `UnsupportedFormat`, `MissingEntry`, `Integrity`, `UnsafePath`, `DuplicateEntry`, `TooLarge`, `InvalidMetadata` | `src/error.rs` |
 | Strumento della base del firmware | `python tools/sync_firmware_base.py check`, `sync`, `import <nodo>` e `status` | [docs/FIRMWARE_BASE.md](docs/FIRMWARE_BASE.md) |
+| Riga di comando | `eh3d-project`, si esegue con `cargo run -p eh3d-project -- --help` | [docs/FORMAT_EH3D.md](docs/FORMAT_EH3D.md) |
 
-Questo repository non ha programma a riga di comando, né server, né accesso alla rete.
+Questo repository non ha un server; il client di un server è `crates/serverclient`. Il suo programma a riga di comando, `eh3d-project`, non apre connessioni di rete. Questi sono i suoi comandi per i rami di fabbricazione e i pacchetti per una fabbrica (nessuno è stato provato con una fabbrica reale; `--help` mostra tutti i comandi):
+
+| Comando | Che cosa fa |
+|---|---|
+| `new FILE --name NAME [--units UNITS]` | Crea un progetto `.eh3d`. Le unità sono `millimetres` se non se ne indicano altre. |
+| `fabrication create FILE BRANCH DIR [--replace]` | Crea un ramo di fabbricazione da una cartella organizzata come il ramo. `BRANCH` è uno tra `code`, `firmware`, `assembly`, `test`, `production`, `product`; `production` accetta `lots/<lot>/...`. `--replace` è necessario per scrivere sopra un ramo, o sopra un lotto con contenuto diverso. I collegamenti e i file che sembrano una chiave privata sono rifiutati; sotto `src/` di `code`, il controllo di versione, i prodotti della compilazione e le cartelle delle dipendenze restano fuori e vengono elencati. |
+| `fabrication list FILE [--json]` | Elenca i rami di fabbricazione del progetto: numero di file, cifrato o no, inventario e lotti. |
+| `fabrication validate FILE` | Controlla il progetto e quei rami e termina con `VALIDATE=PASS` o `VALIDATE=FAIL` (codice di uscita 2). Un ramo cifrato non viene esaminato. |
+| `profiles [NAME]` | Stampa in JSON i profili di esportazione (`pcb-fab`, `assembly`, `ems`, `developer`, `return`), da modificare e restituire con `--profile-file`. |
+| `export FILE OUT (--profile NAME \| --profile-file FILE)` | Scrive un nuovo file per una fabbrica, un fornitore o uno sviluppatore, firmato con `--key KEYFILE`; l'originale non cambia e nessun file viene sostituito. Senza `--yes` elenca solo ciò che uscirebbe. `--include` ed `--exclude` cambiano i rami; `code`, `cad` e le cartelle `origin/` escono solo con `--mark`, tranne in `developer`. `--revision` e `--created` sono registrati in `common/release.json`, e `--sign-branches` firma di nuovo i rami che per strada hanno perso la firma. Rifiuta un originale che non supera la verifica, le chiavi private, le immagini firmware senza il loro inventario e i dati personali in `production`, e avvisa delle licenze copyleft o sconosciute. |
+| `import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]` | Porta in `production` i lotti di un pacchetto `return` dello stesso progetto, byte per byte. Senza `--yes` mostra solo le firme, le unità e le note. Un lotto già presente con altro contenuto richiede `--replace`; nomi di persone, indirizzi e-mail e numeri di telefono sono rifiutati. La firma del progetto viene rimossa, quindi va firmato di nuovo. |
+
+```text
+eh3d-project new product.eh3d --name "My product"
+eh3d-project fabrication create product.eh3d code code/
+eh3d-project fabrication list product.eh3d
+eh3d-project export product.eh3d factory.eh3d --profile ems
+eh3d-project export product.eh3d factory.eh3d --profile ems --key owner.key --yes
+eh3d-project import-results product.eh3d return.eh3d --pubkey factory.pub --yes
+```
+
+Codici di uscita: 0 fatto, 1 errore, 2 uso errato o verifica non superata, 3 manca un consenso (`--yes`, `--replace`). Una firma che non si verifica è rifiutata, ma un file senza firma, o firmato con una chiave non fornita, è accettato: leggete le righe delle firme. Una nota è testo libero e nessun controllo vi trova tutti i nomi, quindi leggete le note.
 
 ## ⚙️ Configurazione
 

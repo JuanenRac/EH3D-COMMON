@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The eight READMEs describe the commands of `eh3d-project` for manufacture** (`new`, `fabrication create|list|validate`, `profiles`, `export`, `import-results`) and no longer say that the repository has no command-line program.
+
 ## [0.5.4] - Manufacturing branches, the factory package and stricter reading of .eh3d
 
 ### Security

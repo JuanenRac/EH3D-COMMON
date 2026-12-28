@@ -130,8 +130,30 @@ The container reads files that other people may send, so every check below is a 
 | File format | `.eh3dproj`: a ZIP with `project.json`, `integrity.json` and the data folders `layers/`, `toolpaths/` and `vision/` | [docs/FORMAT.md](docs/FORMAT.md) |
 | Errors | one `Error` enum: `Io`, `Json`, `Zip`, `UnsupportedFormat`, `MissingEntry`, `Integrity`, `UnsafePath`, `DuplicateEntry`, `TooLarge`, `InvalidMetadata` | `src/error.rs` |
 | Firmware base tool | `python tools/sync_firmware_base.py check`, `sync`, `import <node>` and `status` | [docs/FIRMWARE_BASE.md](docs/FIRMWARE_BASE.md) |
+| Command line | `eh3d-project`, run with `cargo run -p eh3d-project -- --help` | [docs/FORMAT_EH3D.md](docs/FORMAT_EH3D.md) |
 
-There is no command-line program, no server and no network access in this repository.
+This repository has no server; the client of one is `crates/serverclient`. Its command-line program, `eh3d-project`, opens no network connection. These are its commands for the branches of manufacture and the packages of a factory (none was tried with a real factory; `--help` prints all the commands):
+
+| Command | What it does |
+|---|---|
+| `new FILE --name NAME [--units UNITS]` | Creates a `.eh3d` project. The units are `millimetres` unless another is given. |
+| `fabrication create FILE BRANCH DIR [--replace]` | Creates a branch of manufacture from a folder laid out as the branch. `BRANCH` is one of `code`, `firmware`, `assembly`, `test`, `production`, `product`; `production` takes `lots/<lot>/...`. `--replace` is needed to write over a branch, or over a lot that has other content. Links and files that look like a private key are refused; under `src/` of `code`, version control, build outputs and dependency folders are left out and listed. |
+| `fabrication list FILE [--json]` | Lists the branches of manufacture that the project has: number of files, encrypted or not, inventory and lots. |
+| `fabrication validate FILE` | Checks the project and those branches and ends with `VALIDATE=PASS` or `VALIDATE=FAIL` (exit code 2). An encrypted branch is not looked into. |
+| `profiles [NAME]` | Prints the export profiles as JSON (`pcb-fab`, `assembly`, `ems`, `developer`, `return`), to edit and hand back with `--profile-file`. |
+| `export FILE OUT (--profile NAME \| --profile-file FILE)` | Writes a new file for a factory, a supplier or a developer, signed with `--key KEYFILE`; the source is not changed and no file is replaced. Without `--yes` it only lists what would leave. `--include` and `--exclude` change the branches; `code`, `cad` and the `origin/` folders leave only with `--mark`, except in `developer`. `--revision` and `--created` are recorded in `common/release.json`, and `--sign-branches` signs again the branches that lost their signature on the way. It refuses a source that does not verify, private keys, firmware images without their inventory and personal data in `production`, and it warns about copyleft and unknown licences. |
+| `import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]` | Brings the lots of a `return` package of the same project into `production`, byte for byte. Without `--yes` it only shows the signatures, the units and the notes. A lot held with other content needs `--replace`; names of persons, e-mail addresses and telephone numbers are refused. The signature of the project is removed, so sign it again. |
+
+```text
+eh3d-project new product.eh3d --name "My product"
+eh3d-project fabrication create product.eh3d code code/
+eh3d-project fabrication list product.eh3d
+eh3d-project export product.eh3d factory.eh3d --profile ems
+eh3d-project export product.eh3d factory.eh3d --profile ems --key owner.key --yes
+eh3d-project import-results product.eh3d return.eh3d --pubkey factory.pub --yes
+```
+
+Exit codes: 0 done, 1 failure, 2 wrong use or verification not passed, 3 an agreement is missing (`--yes`, `--replace`). A signature that does not verify is refused, but a file without a signature, or signed with a key that was not given, is accepted: read the signature lines. A note is free text and no check can find every name in it, so read the notes.
 
 ## ⚙️ Configuration
 
