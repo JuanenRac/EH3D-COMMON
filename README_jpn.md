@@ -130,8 +130,30 @@ EH3D-COMMON はスイートの土台です。ワークスペースのクレー�
 | ファイル形式 | `.eh3dproj`：`project.json`、`integrity.json`、データ フォルダー `layers/`・`toolpaths/`・`vision/` を持つ ZIP | [docs/FORMAT.md](docs/FORMAT.md) |
 | エラー | 1 つの `Error` 列挙型：`Io`、`Json`、`Zip`、`UnsupportedFormat`、`MissingEntry`、`Integrity`、`UnsafePath`、`DuplicateEntry`、`TooLarge`、`InvalidMetadata` | `src/error.rs` |
 | ファームウェア基盤のツール | `python tools/sync_firmware_base.py check`、`sync`、`import <ノード>`、`status` | [docs/FIRMWARE_BASE.md](docs/FIRMWARE_BASE.md) |
+| コマンドライン | `eh3d-project`（`cargo run -p eh3d-project -- --help` で実行） | [docs/FORMAT_EH3D.md](docs/FORMAT_EH3D.md) |
 
-このリポジトリには、コマンドライン プログラムもサーバーもネットワーク アクセスもありません。
+このリポジトリにサーバーはありません。サーバー用のクライアントは `crates/serverclient` です。コマンドライン プログラム `eh3d-project` はネットワーク接続を開きません。製造ブランチと工場向けパッケージのコマンドは次のとおりです（実際の工場で試したものはありません。すべてのコマンドは `--help` で表示されます）：
+
+| コマンド | 内容 |
+|---|---|
+| `new FILE --name NAME [--units UNITS]` | `.eh3d` プロジェクトを作ります。単位は指定がなければ `millimetres` です。 |
+| `fabrication create FILE BRANCH DIR [--replace]` | ブランチと同じ構成のフォルダーから製造ブランチを作ります。`BRANCH` は `code`, `firmware`, `assembly`, `test`, `production`, `product` のいずれかで、`production` には `lots/<lot>/...` を置きます。既存のブランチや内容の異なるロットを上書きするには `--replace` が必要です。リンクと秘密鍵に見えるファイルは拒否します。`code` の `src/` 以下では、バージョン管理、ビルド出力、依存関係のフォルダーを除き、その一覧を表示します。 |
+| `fabrication list FILE [--json]` | プロジェクトにある製造ブランチを一覧表示します。ファイル数、暗号化の有無、インベントリ、ロットを示します。 |
+| `fabrication validate FILE` | プロジェクトとこれらのブランチを検査し、`VALIDATE=PASS` または `VALIDATE=FAIL`（終了コード 2）で終わります。暗号化されたブランチの中は調べません。 |
+| `profiles [NAME]` | エクスポート プロファイル（`pcb-fab`, `assembly`, `ems`, `developer`, `return`）を JSON で表示します。編集して `--profile-file` で渡せます。 |
+| `export FILE OUT (--profile NAME \| --profile-file FILE)` | 工場、仕入先、開発者向けの新しいファイルを書き出し、`--key KEYFILE` で署名します。元のファイルは変わらず、既存のファイルは置き換えません。`--yes` がなければ、外に出るものを一覧表示するだけです。`--include` と `--exclude` でブランチを変えます。`code`、`cad`、`origin/` フォルダーは、`developer` を除き `--mark` を指定した場合にのみ出ます。`--revision` と `--created` は `common/release.json` に記録され、`--sign-branches` は途中で署名を失ったブランチに署名し直します。検証に通らない元ファイル、秘密鍵、インベントリのないファームウェア イメージ、`production` 内の個人情報は拒否し、コピーレフトや不明なライセンスは警告します。 |
+| `import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]` | 同じプロジェクトの `return` パッケージのロットを、バイト単位でそのまま `production` に取り込みます。`--yes` がなければ、署名、ユニット、メモを表示するだけです。内容の異なる同じロットがある場合は `--replace` が必要です。人の名前、メール アドレス、電話番号は拒否します。プロジェクトの署名は削除されるので、署名し直してください。 |
+
+```text
+eh3d-project new product.eh3d --name "My product"
+eh3d-project fabrication create product.eh3d code code/
+eh3d-project fabrication list product.eh3d
+eh3d-project export product.eh3d factory.eh3d --profile ems
+eh3d-project export product.eh3d factory.eh3d --profile ems --key owner.key --yes
+eh3d-project import-results product.eh3d return.eh3d --pubkey factory.pub --yes
+```
+
+終了コード：0 完了、1 失敗、2 使い方の誤りまたは検証不合格、3 同意の不足（`--yes`、`--replace`）。検証に通らない署名は拒否しますが、署名のないファイルや、指定していない鍵で署名されたファイルは受け付けます。署名の行を確認してください。メモは自由記述で、どの検査でもすべての名前は見つけられないため、メモを読んでください。
 
 ## ⚙️ 設定
 

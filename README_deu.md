@@ -130,8 +130,30 @@ Der Container liest Dateien, die andere Personen schicken können; jede Prüfung
 | Dateiformat | `.eh3dproj`: ein ZIP mit `project.json`, `integrity.json` und den Datenordnern `layers/`, `toolpaths/` und `vision/` | [docs/FORMAT.md](docs/FORMAT.md) |
 | Fehler | ein `Error`-Enum: `Io`, `Json`, `Zip`, `UnsupportedFormat`, `MissingEntry`, `Integrity`, `UnsafePath`, `DuplicateEntry`, `TooLarge`, `InvalidMetadata` | `src/error.rs` |
 | Werkzeug der Firmware-Basis | `python tools/sync_firmware_base.py check`, `sync`, `import <Knoten>` und `status` | [docs/FIRMWARE_BASE.md](docs/FIRMWARE_BASE.md) |
+| Kommandozeile | `eh3d-project`, Aufruf mit `cargo run -p eh3d-project -- --help` | [docs/FORMAT_EH3D.md](docs/FORMAT_EH3D.md) |
 
-Dieses Repository enthält kein Kommandozeilenprogramm, keinen Server und keinen Netzwerkzugriff.
+Dieses Repository enthält keinen Server; der Client für einen Server ist `crates/serverclient`. Sein Kommandozeilenprogramm `eh3d-project` öffnet keine Netzwerkverbindung. Dies sind seine Befehle für die Fertigungszweige und die Pakete für eine Fabrik (keiner wurde mit einer echten Fabrik erprobt; `--help` zeigt alle Befehle):
+
+| Befehl | Was er tut |
+|---|---|
+| `new FILE --name NAME [--units UNITS]` | Legt ein `.eh3d`-Projekt an. Die Einheiten sind `millimetres`, wenn keine anderen angegeben werden. |
+| `fabrication create FILE BRANCH DIR [--replace]` | Legt einen Fertigungszweig aus einem Ordner an, der wie der Zweig aufgebaut ist. `BRANCH` ist einer von `code`, `firmware`, `assembly`, `test`, `production`, `product`; `production` nimmt `lots/<lot>/...`. `--replace` ist nötig, um einen Zweig oder ein Los mit anderem Inhalt zu überschreiben. Verknüpfungen und Dateien, die wie ein privater Schlüssel aussehen, werden abgelehnt; unter `src/` von `code` bleiben Versionsverwaltung, Build-Ausgaben und Abhängigkeitsordner weg und werden aufgeführt. |
+| `fabrication list FILE [--json]` | Listet die Fertigungszweige des Projekts auf: Anzahl der Dateien, verschlüsselt oder nicht, Inventar und Lose. |
+| `fabrication validate FILE` | Prüft das Projekt und diese Zweige und endet mit `VALIDATE=PASS` oder `VALIDATE=FAIL` (Exit-Code 2). In einen verschlüsselten Zweig wird nicht hineingesehen. |
+| `profiles [NAME]` | Gibt die Exportprofile als JSON aus (`pcb-fab`, `assembly`, `ems`, `developer`, `return`), zum Bearbeiten und Zurückgeben mit `--profile-file`. |
+| `export FILE OUT (--profile NAME \| --profile-file FILE)` | Schreibt eine neue Datei für eine Fabrik, einen Lieferanten oder einen Entwickler, signiert mit `--key KEYFILE`; die Quelle bleibt unverändert und keine Datei wird ersetzt. Ohne `--yes` wird nur aufgelistet, was hinausginge. `--include` und `--exclude` ändern die Zweige; `code`, `cad` und die `origin/`-Ordner gehen nur mit `--mark` hinaus, außer bei `developer`. `--revision` und `--created` werden in `common/release.json` vermerkt, und `--sign-branches` signiert die Zweige neu, die unterwegs ihre Signatur verloren haben. Abgelehnt werden eine Quelle, die die Prüfung nicht besteht, private Schlüssel, Firmware-Images ohne Inventar und personenbezogene Daten in `production`; vor Copyleft- und unbekannten Lizenzen wird gewarnt. |
+| `import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]` | Übernimmt die Lose eines `return`-Pakets desselben Projekts Byte für Byte in `production`. Ohne `--yes` werden nur Signaturen, Einheiten und Notizen gezeigt. Ein vorhandenes Los mit anderem Inhalt braucht `--replace`; Personennamen, E-Mail-Adressen und Telefonnummern werden abgelehnt. Die Signatur des Projekts wird entfernt, es ist also neu zu signieren. |
+
+```text
+eh3d-project new product.eh3d --name "My product"
+eh3d-project fabrication create product.eh3d code code/
+eh3d-project fabrication list product.eh3d
+eh3d-project export product.eh3d factory.eh3d --profile ems
+eh3d-project export product.eh3d factory.eh3d --profile ems --key owner.key --yes
+eh3d-project import-results product.eh3d return.eh3d --pubkey factory.pub --yes
+```
+
+Exit-Codes: 0 erledigt, 1 Fehlschlag, 2 falscher Aufruf oder Prüfung nicht bestanden, 3 eine Zustimmung fehlt (`--yes`, `--replace`). Eine Signatur, die nicht stimmt, wird abgelehnt, eine Datei ohne Signatur oder mit einem nicht angegebenen Schlüssel aber angenommen: Die Signaturzeilen lesen. Eine Notiz ist Freitext, und keine Prüfung findet jeden Namen darin, also die Notizen lesen.
 
 ## ⚙️ Konfiguration
 

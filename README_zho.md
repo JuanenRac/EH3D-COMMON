@@ -130,8 +130,30 @@ EH3D-COMMON 是套件的基础。其工作区的 crate（视图和主题、ZIP �
 | 文件格式 | `.eh3dproj`：含 `project.json`、`integrity.json` 和数据文件夹 `layers/`、`toolpaths/`、`vision/` 的 ZIP | [docs/FORMAT.md](docs/FORMAT.md) |
 | 错误 | 一个 `Error` 枚举：`Io`、`Json`、`Zip`、`UnsupportedFormat`、`MissingEntry`、`Integrity`、`UnsafePath`、`DuplicateEntry`、`TooLarge`、`InvalidMetadata` | `src/error.rs` |
 | 固件基础工具 | `python tools/sync_firmware_base.py check`、`sync`、`import <节点>` 和 `status` | [docs/FIRMWARE_BASE.md](docs/FIRMWARE_BASE.md) |
+| 命令行 | `eh3d-project`，用 `cargo run -p eh3d-project -- --help` 运行 | [docs/FORMAT_EH3D.md](docs/FORMAT_EH3D.md) |
 
-本仓库没有命令行程序、服务器，也没有网络访问。
+本仓库没有服务器；服务器的客户端是 `crates/serverclient`。其命令行程序 `eh3d-project` 不打开任何网络连接。以下是它用于制造分支和工厂包的命令（均未在真实工厂试用过；`--help` 会显示全部命令）：
+
+| 命令 | 作用 |
+|---|---|
+| `new FILE --name NAME [--units UNITS]` | 创建一个 `.eh3d` 项目。未指定时单位为 `millimetres`。 |
+| `fabrication create FILE BRANCH DIR [--replace]` | 从一个按分支结构组织的文件夹创建制造分支。`BRANCH` 为 `code`, `firmware`, `assembly`, `test`, `production`, `product` 之一；`production` 使用 `lots/<lot>/...`。覆盖已有分支或内容不同的批次需要 `--replace`。链接和看似私钥的文件会被拒绝；`code` 的 `src/` 下的版本控制、构建输出和依赖文件夹会被略去并列出。 |
+| `fabrication list FILE [--json]` | 列出项目中的制造分支：文件数、是否加密、清单和批次。 |
+| `fabrication validate FILE` | 检查项目和这些分支，以 `VALIDATE=PASS` 或 `VALIDATE=FAIL`（退出码 2）结束。不查看加密分支的内容。 |
+| `profiles [NAME]` | 以 JSON 输出导出配置（`pcb-fab`, `assembly`, `ems`, `developer`, `return`），可编辑后用 `--profile-file` 传入。 |
+| `export FILE OUT (--profile NAME \| --profile-file FILE)` | 为工厂、供应商或开发者写出一个新文件，并用 `--key KEYFILE` 签名；源文件不变，也不替换任何已有文件。不带 `--yes` 时只列出将要带出的内容。`--include` 和 `--exclude` 调整分支；除 `developer` 外，`code`、`cad` 和 `origin/` 文件夹只有加 `--mark` 才会带出。`--revision` 和 `--created` 记录在 `common/release.json` 中，`--sign-branches` 为途中失去签名的分支重新签名。无法通过验证的源文件、私钥、缺少清单的固件映像以及 `production` 中的个人数据会被拒绝；对 copyleft 和未知许可证给出警告。 |
+| `import-results FILE RESULTS [--pubkey KEY.pub]... [--replace] [--yes]` | 把同一项目的 `return` 包中的批次按字节原样导入 `production`。不带 `--yes` 时只显示签名、单元和备注。项目中已有内容不同的同一批次需要 `--replace`；人名、电子邮件地址和电话号码会被拒绝。项目签名会被移除，需要重新签名。 |
+
+```text
+eh3d-project new product.eh3d --name "My product"
+eh3d-project fabrication create product.eh3d code code/
+eh3d-project fabrication list product.eh3d
+eh3d-project export product.eh3d factory.eh3d --profile ems
+eh3d-project export product.eh3d factory.eh3d --profile ems --key owner.key --yes
+eh3d-project import-results product.eh3d return.eh3d --pubkey factory.pub --yes
+```
+
+退出码：0 完成，1 失败，2 用法错误或验证未通过，3 缺少同意（`--yes`、`--replace`）。无法通过验证的签名会被拒绝，但没有签名的文件，或用未提供的密钥签名的文件会被接受：请查看签名行。备注是自由文本，任何检查都无法找出其中所有姓名，因此请阅读备注。
 
 ## ⚙️ 配置
 
