@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **A package that a server prepared is signed on the computer of the owner** (`eh3d-project sign-request`, `eh3d_project::signrequest`): it reads the answer of `export/prepare` of EH3D-SERVER, signs only the record of a package and only with the key the request was made for, and writes the body for `export/sign`. Without `--yes` it only shows what would be signed. The secret key never leaves the computer. See `docs/SIGN_REQUEST.md`.
+
+### Fixed
+
+- **A firmware image with a TLS library is no longer refused as holding a private key:** in a file with zero bytes a PEM header counts only with its base64 body and `END` line. A whole key, also inside a binary, is still refused; there is no exception by file.
+
 ### Security
 
 - **More secrets stay out of a project and of a package:** every write of a branch of manufacture and every `export` also refuse, naming the file and the reason, private keys in PGP, PuTTY or DER form, `.der`, `.gpg` and `.pgp` files that are not public, `.env` files, SSH keys and saved logins, tokens and station keys of the server, and passwords filled in in an `sdkconfig`, a `#define` or a settings file. There is no switch to pass them: empty the value or take the file out.

@@ -6,14 +6,20 @@
 //! Files that look like a private key or hold a credential are never put into a branch of manufacture nor into a
 //! package: a project is passed on.
 //!
-//! This is a check of names, text and the shape of DER keys. It cannot find every secret (nothing is looked for
-//! inside archives, compiled images or text that is not one byte per character), and the person who exports stays
-//! responsible for what leaves.
+//! This is a check of names, text and the shape of DER keys. In a file with zero bytes (a compiled image) the header
+//! of a PEM key alone is a text of the program that reads keys, so only a whole block counts. The check cannot find
+//! every secret (nothing is looked for inside archives, compressed data, a key kept as bytes in an image or text that
+//! is not one byte per character), and the person who exports stays responsible for what leaves.
 
-/// The texts that no file of a branch of manufacture may hold.
-const MARKERS: [&[u8]; 5] = [
-    b"PRIVATE KEY-----",
-    b"PRIVATE KEY BLOCK-----",
+/// The ends of the headers of a private key in PEM. A text file may hold none of them; a binary file may, as a
+/// firmware image with a TLS library does, but not a whole block ([`holds_pem_block`]).
+const PEM_MARKERS: [&[u8]; 2] = [b"PRIVATE KEY-----", b"PRIVATE KEY BLOCK-----"];
+
+/// The fewest base64 digits of the body of a private key: an Ed25519 key, the shortest, has 64.
+const MIN_PEM_BODY: usize = 32;
+
+/// The other texts that no file of a branch of manufacture may hold.
+const MARKERS: [&[u8]; 3] = [
     b"PuTTY-User-Key-File-",
     b"eh3d-ed25519-secret-v1",
     b"eh3d-ed25519-locked-v1",
@@ -44,6 +50,73 @@ const SETTINGS: [&str; 7] = ["ini", "cfg", "conf", "properties", "toml", "yaml",
 
 fn holds(bytes: &[u8], what: &[u8]) -> bool {
     bytes.windows(what.len()).any(|w| w == what)
+}
+
+/// True when `bytes` hold a whole private key block in PEM or OpenPGP armour: the header, a body of base64 (the
+/// header lines of an encrypted or armoured key before it) and the `END` line of the same label. Line ends may be
+/// real ones, written as `\n` in a text constant, or none.
+fn holds_pem_block(bytes: &[u8]) -> bool {
+    const BEGIN: &[u8] = b"-----BEGIN ";
+    bytes
+        .windows(BEGIN.len())
+        .enumerate()
+        .any(|(at, w)| w == BEGIN && is_private_block(&bytes[at + BEGIN.len()..]))
+}
+
+/// The rest of a PEM block after `-----BEGIN `.
+fn is_private_block(after: &[u8]) -> bool {
+    let Some(length) = after.windows(5).take(64).position(|w| w == b"-----") else {
+        return false;
+    };
+    let label = &after[..length];
+    if !(label.ends_with(b"PRIVATE KEY") || label.ends_with(b"PRIVATE KEY BLOCK"))
+        || !label
+            .iter()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b' ')
+    {
+        return false;
+    }
+    let mut rest = &after[length + 5..];
+    let mut body = 0;
+    loop {
+        if let Some(end) = rest.strip_prefix(b"-----END ") {
+            return body >= MIN_PEM_BODY
+                && end
+                    .strip_prefix(label)
+                    .is_some_and(|tail| tail.starts_with(b"-----"));
+        }
+        // one line: it ends at a line break, real or written, or at the next dashes
+        let mut at = 0;
+        let step = loop {
+            match &rest[at..] {
+                [b'\n', ..] => break 1,
+                [b'\\', b'n' | b'r', ..] => break 2,
+                [b'-', b'-', b'-', b'-', b'-', ..] => break 0,
+                // the end of a text constant or bytes that are no text: the block is not whole
+                [] => return false,
+                [b, ..] if *b < b' ' && *b != b'\t' && *b != b'\r' => return false,
+                _ => at += 1,
+            }
+        };
+        let line = rest[..at].trim_ascii();
+        // dashes that do not start a line of their own nor close the body
+        if step == 0 && line.is_empty() && !rest.starts_with(b"-----END ") {
+            return false;
+        }
+        if body == 0 && line.contains(&b':') {
+            // `Proc-Type:`, `DEK-Info:`, `Version:` and the like
+        } else if line.iter().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b' ' | b'\t' | b'\\')
+        }) {
+            body += line
+                .iter()
+                .filter(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/'))
+                .count();
+        } else {
+            return false;
+        }
+        rest = &rest[at + step..];
+    }
 }
 
 /// One DER value: its tag, its content and what follows it.
@@ -201,7 +274,12 @@ fn line_holds_credential(line: &str, settings: bool) -> bool {
 
 /// Why the file called `name` (its name inside a branch) with these bytes may not be put into a project, or `None`.
 pub fn private_key_reason(name: &str, bytes: &[u8]) -> Option<&'static str> {
-    if MARKERS.iter().any(|m| holds(bytes, m)) || is_der_private_key(bytes) {
+    let pem = if bytes.contains(&0) {
+        holds_pem_block(bytes)
+    } else {
+        PEM_MARKERS.iter().any(|m| holds(bytes, m))
+    };
+    if pem || MARKERS.iter().any(|m| holds(bytes, m)) || is_der_private_key(bytes) {
         return Some("the file holds a private key");
     }
     let file = name.rsplit('/').next().unwrap_or(name).to_ascii_lowercase();
@@ -275,6 +353,76 @@ mod tests {
         ] {
             assert_eq!(private_key_reason(name, bytes), None, "{name}");
         }
+    }
+
+    #[test]
+    fn a_binary_holds_a_key_only_when_the_block_is_whole() {
+        // made up here, so that this source holds no key and no header
+        let kind = |k: &str| {
+            if k.is_empty() {
+                ["PRIVATE", "KEY"].join(" ")
+            } else {
+                format!("{k} {}", ["PRIVATE", "KEY"].join(" "))
+            }
+        };
+        let begin = |k: &str| format!("-----BEGIN {}-----", kind(k));
+        let end = |k: &str| format!("-----END {}-----", kind(k));
+        let body = "QUJD".repeat(16);
+        let image = |text: &str| {
+            let mut bytes = vec![0xe9, 0, 0, 0];
+            bytes.extend_from_slice(text.as_bytes());
+            bytes.extend_from_slice(&[0, 0xff]);
+            bytes
+        };
+        // what a TLS library carries: headers with nothing between them
+        for text in [
+            begin("RSA"),
+            format!("{}\0{}\0{}", begin("RSA"), end("EC"), begin("")),
+            format!("{}\n\0{}\n\0", begin("RSA"), end("RSA")),
+            format!("{}\n{}\n", begin("EC"), end("EC")),
+            format!("{}{}", begin(""), end("")),
+            format!("{}\nnot base64, only words!\n{}", begin(""), end("")),
+            format!("{}\n{body}\n{}", begin(""), end("RSA")),
+            format!("{}\n{body}\0{}", begin(""), end("")),
+            format!("{}\n{body}\n", begin("")),
+            format!("{}\n----- {}", begin(""), end("")),
+        ] {
+            assert_eq!(
+                private_key_reason("bin/app.bin", &image(&text)),
+                None,
+                "{text:?}"
+            );
+        }
+        let pgp = format!(
+            "-----BEGIN PGP {0} BLOCK-----\nVersion: 1\n\n{body}\n=AbCd\n-----END PGP {0} BLOCK-----\n",
+            ["PRIVATE", "KEY"].join(" ")
+        );
+        let encrypted = format!(
+            "{}\r\nProc-Type: 4,ENCRYPTED\r\nDEK-Info: AES-256-CBC,0A0B\r\n\r\n{body}\r\n{body}=\r\n{}\r\n",
+            begin("RSA"),
+            end("RSA")
+        );
+        for text in [
+            format!("{}\n{body}\n{}\n", begin(""), end("")),
+            format!("{}\n{body}\n{}", begin("OPENSSH"), end("OPENSSH")),
+            format!("{}{body}{}", begin("EC"), end("EC")),
+            format!("{}\\n{body}\\n{}\\n", begin(""), end("")),
+            format!(
+                "{}\0{}\n{body}\n{}",
+                begin("RSA"),
+                begin("ENCRYPTED"),
+                end("ENCRYPTED")
+            ),
+            encrypted,
+            pgp,
+        ] {
+            assert!(
+                private_key_reason("bin/app.bin", &image(&text)).is_some(),
+                "{text:?}"
+            );
+        }
+        // a file without zeros is a text: the header is enough, as before
+        assert!(private_key_reason("src/key.c", begin("").as_bytes()).is_some());
     }
 
     /// A DER value of a short content.
