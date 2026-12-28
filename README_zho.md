@@ -95,7 +95,7 @@ EH3D-COMMON 是套件的基础。其工作区的 crate（视图和主题、ZIP �
 * **所有节点共用一套固件基础：** 在发现需求的地方修改，`import` 后再用 `sync` 写入其他节点，CI 中的 `check` 会在副本偏离时报告。
 * **质量分析器和钻头的 LED 环形灯：** `eh3d-inspect` 根据一组公差配置判断钻头摄像头拍到的图像（孔是否存在、是否圆、尺寸是否正确、位置是否准确；铣削沟槽是否与刀具一样宽、是否均匀、有无变窄；图像是否足够清晰可判断），并给出合格、不合格或无法判定。`eh3d-aux` 还可打开和关闭摄像头周围的 LED 环形灯、用颜色显示检查结果、拍摄图像并把配置交给服务器。
 * **新格式的诊断与容器：** `eh3d-diagnostic` 是每个读取器共用的结果（稳定代码、严重程度、消息、发生位置、JSON 形式和脱敏形式）。`eh3d-container` 保存所有项目容器共享的内容：格式参数、完整性记录、规范 JSON、带有 `EH3D-PKG-001` 至 `EH3D-PKG-026` 代码的严格名称与 ZIP 策略、有界的流式读取器、确定性的流式写入器，以及目标文件的原子替换（在 Windows 上若其他程序占用文件会短暂重试）。此 crate 的 `.eh3dproj` 1.0.0 代码保持不变。文件夹 `crates/auxnode` 即软件包 `eh3d-aux`。
-* **带分支的项目容器（`eh3d-project`）：** 一个 `.eh3d` 文件，每个程序一个分支（`pcb/`、`cad/`、`3dp/`、`laser/`、`cnc/` 等），`common/` 放可选的元数据，`docs/` 放八种语言的文档，`manufacturing/` 保存一个 `.eh3dproj` 1.0.0 包并按字节原样还给它。每个程序只写自己的分支，其他分支的字节永不改变；由另一个分支派生的分支会在其来源改变时被发现；未知的分支原样保留。代码 `EH3D-PKG-015` 至 `EH3D-PKG-026` 属于它。分支和整个项目可以用 Ed25519（`ed25519-dalek`）签名：密钥是项目之外的文件，从不打印，也从不存入项目；打开文件时会说明每个签名是已签名且有效、未签名还是无效。封印有各自的记录和检查；分支可用密码加密（Argon2id 与 XChaCha20-Poly1305，未新增 crate；其文件的名称和大小仍可见；见 `docs/adr/0005-eh3d-branch-encryption.md`）。每个程序对自己分支所做的事（保存、打开、带报告导入、从其他分支取用、过期提示）由模块 `appbranch` 共享。格式见 `docs/FORMAT_EH3D.md`，命令 `eh3d-project info|verify|extract-branch|keygen|protect-key|sign|encrypt-branch|decrypt-branch` 可查看文件内部。根据作业生成内容的程序（查看器、钢网、隔离铣、钻孔、铣外形）通过模块 `manufacturing` 读取作业并保存结果；各窗口共享写入前显示的内容（`suiteview`，八种语言的文字在 `suitetext`）。保存时不会重新压缩未改变的内容（包括附件），并在替换旧文件之前检查新文件的每个条目。如果项目在读取之后已被另一个程序保存，写入会被拒绝（`EH3D-PKG-025`）；签名只有经本人同意才会被替换（`EH3D-PKG-026`）；私钥可以用密码保护（Argon2id 与 XChaCha20-Poly1305），并且只记住所用密钥的路径（`docs/adr/0004-eh3d-safe-writes-and-keys.md`）。
+* **带分支的项目容器（`eh3d-project`）：** 一个 `.eh3d` 文件，每个程序一个分支（`pcb/`、`cad/`、`3dp/`、`laser/`、`cnc/` 等），`common/` 放可选的元数据，`docs/` 放八种语言的文档，`manufacturing/` 保存一个 `.eh3dproj` 1.0.0 包并按字节原样还给它。每个程序只写自己的分支，其他分支的字节永不改变；由另一个分支派生的分支会在其来源改变时被发现；未知的分支原样保留。代码 `EH3D-PKG-015` 至 `EH3D-PKG-026` 属于它。分支和整个项目可以用 Ed25519（`ed25519-dalek`）签名：密钥是项目之外的文件，从不打印，也从不存入项目；打开文件时会说明每个签名是已签名且有效、未签名还是无效。封印有各自的记录和检查；分支可用密码加密（Argon2id 与 XChaCha20-Poly1305，未新增 crate；其文件的名称和大小仍可见；见 `docs/adr/0005-eh3d-branch-encryption.md`）。每个程序对自己分支所做的事（保存、打开、带报告导入、从其他分支取用、过期提示）由模块 `appbranch` 共享。格式见 `docs/FORMAT_EH3D.md`，命令 `eh3d-project info|verify|extract-branch|keygen|protect-key|sign|sign-request|encrypt-branch|decrypt-branch` 可查看文件内部。根据作业生成内容的程序（查看器、钢网、隔离铣、钻孔、铣外形）通过模块 `manufacturing` 读取作业并保存结果；各窗口共享写入前显示的内容（`suiteview`，八种语言的文字在 `suitetext`）。保存时不会重新压缩未改变的内容（包括附件），并在替换旧文件之前检查新文件的每个条目。如果项目在读取之后已被另一个程序保存，写入会被拒绝（`EH3D-PKG-025`）；签名只有经本人同意才会被替换（`EH3D-PKG-026`）；私钥可以用密码保护（Argon2id 与 XChaCha20-Poly1305），并且只记住所用密钥的路径（`docs/adr/0004-eh3d-safe-writes-and-keys.md`）。
 * **项目附件：** 任何文件（数据手册、说明书、办公文档、工程与图纸、视频、音频或其他）都可以放进 `.eh3d`，内容只存一份，并关联到使用它的设计元件（位号、数值或厂商型号），也可以只保存带地址和哈希的链接。程序、脚本、带宏的文档、压缩包以及可运行代码的页面会标记为危险，只有在人员同意后才能取出；不会运行或下载任何内容。每个附件最大 1 GB（可配置），整个项目 4 GB。命令为 `eh3d-project attach`、`attachments`、`extract-attachment` 和 `detach`；格式见 `docs/FORMAT_EH3D.md` 和 `docs/adr/0003-eh3d-attachments.md`。程序装入下文的“附件”面板后即可显示附件。
 * **图像读取器：** `eh3d-image` 将 PGM 和 PNG 文件读成灰度（灰度、彩色、调色板或透明，8 位或 16 位，透明按白色计），并限制尺寸，使恶意文件无法索取数 GB 内存；它用盒式滤波缩放图像，并可在图像上画圆盘。激光雕刻和基准点查找都使用它，而不是各自保留一份副本。
 * **作业开始前的检查：** `eh3d-summary` 在纸面上按计划的精确步骤走一遍（每个轴的步进位和方向位，以及吞掉越界步数的限位开关），得知每个轴走到哪里、作业要多久，在电机转动之前就找出超出机器行程的计划，用来自机器调校的阈值做作业的合理性检查（单位错误、作业比工作台大或离角落太远、比例不为 1），并用 8 种语言说明这一切。钻孔程序、铣削程序、现代界面和服务器显示同一份摘要。
@@ -137,11 +137,12 @@ EH3D-COMMON 是套件的基础。其工作区的 crate（视图和主题、ZIP �
 | 命令 | 作用 |
 |---|---|
 | `new FILE --name NAME [--units UNITS]` | 创建一个 `.eh3d` 项目。未指定时单位为 `millimetres`。 |
-| `fabrication create FILE BRANCH DIR [--replace]` | 从一个按分支结构组织的文件夹创建制造分支。`BRANCH` 为 `code`, `firmware`, `assembly`, `test`, `production`, `product` 之一；`production` 使用 `lots/<lot>/...`。覆盖已有分支或内容不同的批次需要 `--replace`。链接、私钥、`.env` 文件以及含有密码或令牌的文件会被拒绝，并指出文件名和原因；`code` 的 `src/` 下的版本控制、构建输出和依赖文件夹会被略去并列出。 |
+| `fabrication create FILE BRANCH DIR [--replace]` | 从一个按分支结构组织的文件夹创建制造分支。`BRANCH` 为 `code`, `firmware`, `assembly`, `test`, `production`, `product` 之一；`production` 使用 `lots/<lot>/...`。覆盖已有分支或内容不同的批次需要 `--replace`。链接、私钥、`.env` 文件以及含有密码或令牌的文件会被拒绝，并指出文件名和原因；`code` 的 `src/` 下的版本控制、构建输出和依赖文件夹会被略去并列出。在含有零字节的文件（固件映像）中，只有完整的 PEM 块（头部、base64 内容和 `END` 行）才算密钥，因此 TLS 库以文本形式携带的头部会被接受。 |
 | `fabrication list FILE [--json]` | 列出项目中的制造分支：文件数、是否加密、清单和批次。 |
 | `fabrication validate FILE` | 检查项目和这些分支，以 `VALIDATE=PASS` 或 `VALIDATE=FAIL`（退出码 2）结束。不查看加密分支的内容。 |
 | `profiles [NAME]` | 以 JSON 输出导出配置（`pcb-fab`, `assembly`, `ems`, `developer`, `return`），可编辑后用 `--profile-file` 传入。 |
 | `export FILE OUT (--profile NAME \| --profile-file FILE)` | 为工厂、供应商或开发者写出一个新文件，并用 `--key KEYFILE` 签名；源文件不变，也不替换任何已有文件。不带 `--yes` 时只列出将要带出的内容。`--include` 和 `--exclude` 调整分支；除 `developer` 外，`code`、`cad` 和 `origin/` 文件夹只有加 `--mark` 才会带出。`--revision` 和 `--created` 记录在 `common/release.json` 中，`--sign-branches` 为途中失去签名的分支重新签名。无法通过验证的源文件、私钥、`.env` 文件和含有密码或令牌的文件（指出文件名和原因）、缺少清单的固件映像以及 `production` 中的个人数据会被拒绝；对 copyleft 和未知许可证给出警告。 |
+| `sign-request REQUEST --key KEYFILE [--source FILE] [--out FILE] [--password-stdin] [--yes]` | 在所有者的电脑上为服务器准备好的包（`export/prepare` 的应答）签名：私钥从不离开这台电脑。只对包的记录签名，并且只用请求所指定的密钥。不带 `--yes` 时只显示将要签名的内容（退出码 3）。给 `export/sign` 的应答写到标准输出或 `--out`。参见 [docs/SIGN_REQUEST.md](docs/SIGN_REQUEST.md)。 |
 | `import-results FILE RESULTS [--pubkey KEY.pub]... [--accept-unsigned] [--replace] [--yes]` | 把同一项目的 `return` 包中的批次按字节原样导入 `production`。不带 `--yes` 时只显示签名、单元和备注。除非文件的签名或每个批次的签名能用 `--pubkey` 的密钥验证，否则结果会被拒绝；`--accept-unsigned` 仍会导入并明确提示。项目中已有内容不同的同一批次需要 `--replace`；人名、电子邮件地址和电话号码会被拒绝。项目签名会被移除，需要重新签名。 |
 
 ```text
@@ -282,6 +283,7 @@ README 和文本提供英语、西班牙语、法语、意大利语、德语、�
 * [使用这些 crate](docs/CONSUMING.md)：相邻文件夹、路径和版本行、特性，以及 CI 构建所用的标签。
 * [文件读取器的错误](docs/FORMAT_ERRORS.md)：钻孔文件、绘图文件和图纸读取器的稳定错误码，附行号和列号。
 * [服务器客户端](docs/SERVER_CLIENT.md)：登录与续期、按代码给出八种语言的错误、重试、连接状态、配置键以及各程序的迁移步骤。
+* [为服务器的包签名](docs/SIGN_REQUEST.md)：`eh3d-project sign-request` 在所有者的电脑上为 EH3D-SERVER 要求签名的内容签名；带窗口程序的操作步骤。
 * [构建文本](docs/BUILD.md)：程序携带的、说明自己是哪个构建的小型 JSON，如何嵌入及其代码。
 * [机器控制器](docs/CONTROLLERS.md)：所驱动的对象（GRBL、Marlin、通过 HTTP 的 Klipper）、无需连接任何设备即可试验的模拟机器和带故障的线缆、错误编号，以及各控制器如何在机器失去响应时将其停止。
 

@@ -28,6 +28,7 @@
 //!   list of third party components and [`secrets`] keeps private keys out of them;
 //! * [`export`]: the package for a factory, a new signed file made by a profile; [`results`] imports what the factory
 //!   returns, one lot at a time;
+//! * [`signrequest`]: the signature, on the computer of the owner, of a package that a server prepared;
 //! * [`attachments`]: any file attached to the project (data sheets, manuals, other projects), linked to the
 //!   pieces of the design, inside it or only as an address with its hash, with the dangerous ones marked, and dangerous or unknown ones
 //!   taken out only when a person agrees;
@@ -68,6 +69,7 @@ pub mod results;
 pub mod revision;
 pub mod secrets;
 pub mod security;
+pub mod signrequest;
 pub mod spec;
 pub mod suitetext;
 pub mod suiteview;

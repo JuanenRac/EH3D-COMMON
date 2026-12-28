@@ -3,15 +3,19 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! The commands `profiles`, `export` and `import-results`.
+//! The commands `profiles`, `export`, `sign-request` and `import-results`.
 
+use std::io::Write as _;
 use std::path::Path;
 
 use eh3d_container::AtomicOptions;
+use eh3d_project::ed25519::key_protection;
 use eh3d_project::export::{self, ExportOptions, Profile, PROFILES};
 use eh3d_project::manufacture::NOTE_WARNING;
+use eh3d_project::signrequest::{SignRequest, MAX_REQUEST};
 use eh3d_project::{
-    appbranch, results, Ed25519Keyring, SaveOptions, SignatureStatus, Signer, Verifier,
+    appbranch, results, Ed25519Keyring, KeyProtection, SaveOptions, SignatureStatus, Signer,
+    Verifier,
 };
 
 use crate::{open, signer_of, Failure};
@@ -123,6 +127,98 @@ pub fn export(args: &[String]) -> Result<u8, Failure> {
         &AtomicOptions::default(),
     )?;
     println!("wrote {out}, signed with {}", signer.key_id());
+    Ok(0)
+}
+
+/// `sign-request REQUEST`: signs here the package that a server prepared. The summary goes to the standard error,
+/// so that the standard output holds only what is sent back to the server.
+pub fn sign_request(args: &[String]) -> Result<u8, Failure> {
+    let [request, rest @ ..] = args else {
+        return Err(Failure::Usage);
+    };
+    let (mut key, mut source, mut out) = (None, None, None);
+    let (mut yes, mut from_stdin) = (false, false);
+    let mut words = rest.iter();
+    while let Some(flag) = words.next() {
+        match flag.as_str() {
+            "--yes" => yes = true,
+            "--password-stdin" => from_stdin = true,
+            "--key" if key.is_none() => key = Some(words.next().ok_or(Failure::Usage)?),
+            "--source" if source.is_none() => source = Some(words.next().ok_or(Failure::Usage)?),
+            "--out" if out.is_none() => out = Some(words.next().ok_or(Failure::Usage)?),
+            _ => return Err(Failure::Usage),
+        }
+    }
+    let key = Path::new(key.ok_or(Failure::Usage)?);
+    let bytes = appbranch::read_bounded(Path::new(request), MAX_REQUEST)
+        .map_err(|e| Failure::Error(e.to_string()))?;
+    let asked = SignRequest::read(&bytes).map_err(|e| Failure::Error(e.to_string()))?;
+    // the key is checked before its password is asked
+    let key_id = match key_protection(key)? {
+        KeyProtection::Password { key_id } | KeyProtection::Unprotected { key_id } => key_id,
+        _ => return Err(Failure::Error("the key file is of a kind not known".into())),
+    };
+    asked
+        .check_key(&key_id)
+        .map_err(|e| Failure::Error(e.to_string()))?;
+    if let Some(source) = source {
+        let project = open(source)?;
+        if project.record().id != asked.record.id {
+            return Err(Failure::Error(format!(
+                "the request is for another project than {source}: it is not signed"
+            )));
+        }
+    }
+    // every text of the server is quoted: it cannot write on the terminal as it likes
+    eprintln!("project {:?} ({:?})", asked.record.name, asked.record.id);
+    let branches: Vec<&str> = asked
+        .record
+        .branches
+        .iter()
+        .map(|b| b.id.as_str())
+        .collect();
+    eprintln!("branches in the package: {branches:?}");
+    eprintln!(
+        "files that leave, as the server says ({}):",
+        asked.files.len()
+    );
+    for file in &asked.files {
+        eprintln!("  {:?} ({} bytes)", file.name, file.size);
+    }
+    if !asked.left_out.is_empty() {
+        eprintln!("branches that stay: {:?}", asked.left_out);
+    }
+    for warning in &asked.warnings {
+        eprintln!("warning: {warning:?}");
+    }
+    if let Some(out) = out {
+        if Path::new(out).symlink_metadata().is_ok() {
+            return Err(Failure::Error(format!(
+                "{out} exists already and is not replaced"
+            )));
+        }
+    }
+    if !yes {
+        return Err(Failure::NeedsAgreement(
+            "nothing was signed: look at the list and add --yes".into(),
+        ));
+    }
+    let signer = signer_of(key, from_stdin)?;
+    let signed = asked
+        .sign(&signer)
+        .map_err(|e| Failure::Error(e.to_string()))?;
+    let answer = serde_json::to_string(&signed).map_err(|e| Failure::Error(e.to_string()))?;
+    let Some(out) = out else {
+        println!("{answer}");
+        return Ok(0);
+    };
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(out)
+        .map_err(|e| Failure::Error(format!("{out}: {e}")))?;
+    writeln!(file, "{answer}").map_err(|e| Failure::Error(format!("{out}: {e}")))?;
+    eprintln!("wrote {out}, signed with {}", signer.key_id());
     Ok(0)
 }
 

@@ -14,6 +14,7 @@
 //! eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include BRANCH]... [--exclude BRANCH]...
 //!                     [--mark code|cad|origin]... [--revision TEXT] [--created TIME]
 //!                     [--key KEYFILE [--password-stdin]] [--sign-branches] [--yes]
+//! eh3d-project sign-request REQUEST --key KEYFILE [--source FILE] [--out FILE] [--password-stdin] [--yes]
 //! eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--accept-unsigned] [--replace] [--yes]
 //! eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json]
 //! eh3d-project info FILE [--json]
@@ -51,7 +52,8 @@
 //! `attach-link`, `attachment-links` and `detach`, which rewrite the project given to them.
 //! Nothing is opened, run or downloaded. The secret key is read from the path given; it and the
 //! password are never printed. `export` writes a new file and never changes the one it reads; it and
-//! `import-results` only list what would be done, and end with code 3, until `--yes` is given.
+//! `import-results` only list what would be done, and end with code 3, until `--yes` is given. `sign-request` does the
+//! same with what a server asks to sign, and writes on the standard output only the answer for it.
 
 use std::collections::BTreeSet;
 use std::io::{BufRead, IsTerminal, Read};
@@ -73,7 +75,7 @@ use zeroize::Zeroizing;
 mod cli_export;
 mod cli_manufacture;
 
-const USAGE: &str = "usage:\n  eh3d-project new FILE --name NAME [--units UNITS]\n  eh3d-project fabrication create FILE BRANCH DIR [--replace]\n  eh3d-project fabrication list FILE [--json]\n  eh3d-project fabrication validate FILE\n  eh3d-project profiles [NAME]\n  eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include BRANCH]... [--exclude BRANCH]... [--mark code|cad|origin]... [--revision TEXT] [--created TIME] [--key KEYFILE [--password-stdin]] [--sign-branches] [--yes]\n  eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--accept-unsigned] [--replace] [--yes]\n  eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json] [--cargo-home DIR]\n  eh3d-project info FILE [--json]\n  eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...\n  eh3d-project extract-branch FILE BRANCH OUT_DIR\n  eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj\n  eh3d-project keygen KEYFILE [--password-stdin | --no-password]\n  eh3d-project protect-key KEYFILE [--password-stdin]\n  eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project] [--password-stdin] [--replace-signature]\n  eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]\n  eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]\n  eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]\n  eh3d-project attach-link FILE URL (--sha256 HEX [--size BYTES] | --of PATH) [--name NAME] [--title TEXT] [LINKS]\n  eh3d-project attachments FILE [--json] [LINKS]\n  eh3d-project extract-attachment FILE ID OUT_DIR [--confirm-dangerous] [--max-mb N]\n  eh3d-project attachment-links FILE ID (add|remove) LINKS\n  eh3d-project detach FILE ID\nLINKS: --ref R5, --value 10k, --part NUMBER, --maker-part MAKER NUMBER (each as often as needed)";
+const USAGE: &str = "usage:\n  eh3d-project new FILE --name NAME [--units UNITS]\n  eh3d-project fabrication create FILE BRANCH DIR [--replace]\n  eh3d-project fabrication list FILE [--json]\n  eh3d-project fabrication validate FILE\n  eh3d-project profiles [NAME]\n  eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include BRANCH]... [--exclude BRANCH]... [--mark code|cad|origin]... [--revision TEXT] [--created TIME] [--key KEYFILE [--password-stdin]] [--sign-branches] [--yes]\n  eh3d-project sign-request REQUEST --key KEYFILE [--source FILE] [--out FILE] [--password-stdin] [--yes]\n  eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--accept-unsigned] [--replace] [--yes]\n  eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json] [--cargo-home DIR]\n  eh3d-project info FILE [--json]\n  eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...\n  eh3d-project extract-branch FILE BRANCH OUT_DIR\n  eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj\n  eh3d-project keygen KEYFILE [--password-stdin | --no-password]\n  eh3d-project protect-key KEYFILE [--password-stdin]\n  eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project] [--password-stdin] [--replace-signature]\n  eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]\n  eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]\n  eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]\n  eh3d-project attach-link FILE URL (--sha256 HEX [--size BYTES] | --of PATH) [--name NAME] [--title TEXT] [LINKS]\n  eh3d-project attachments FILE [--json] [LINKS]\n  eh3d-project extract-attachment FILE ID OUT_DIR [--confirm-dangerous] [--max-mb N]\n  eh3d-project attachment-links FILE ID (add|remove) LINKS\n  eh3d-project detach FILE ID\nLINKS: --ref R5, --value 10k, --part NUMBER, --maker-part MAKER NUMBER (each as often as needed)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -87,6 +89,7 @@ fn main() -> ExitCode {
         Some("inventory") => cli_manufacture::write_inventory(&args[1..]),
         Some("profiles") => cli_export::profiles(&args[1..]),
         Some("export") => cli_export::export(&args[1..]),
+        Some("sign-request") => cli_export::sign_request(&args[1..]),
         Some("import-results") => cli_export::import_results(&args[1..]),
         Some("info") => info(&args[1..]),
         Some("verify") => verify(&args[1..]),
