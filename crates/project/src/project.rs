@@ -33,8 +33,8 @@ use crate::fabrication;
 use crate::keylock::Password;
 use crate::meta::{ConversionReport, DocIndex, Metadata, DOC_INDEX_FILE, META_FILE, REPORT_FILE};
 use crate::records::{
-    branch_content_hash, try_signing_message, BranchIndexEntry, BranchRecord, Dependency,
-    EncryptionRecord, ProjectRecord, Seal, SignatureRecord, BRANCH_SIGNATURE_LABEL,
+    branch_content_hash, files_hash, try_signing_message, BranchIndexEntry, BranchRecord,
+    Dependency, EncryptionRecord, ProjectRecord, Seal, SignatureRecord, BRANCH_SIGNATURE_LABEL,
     PROJECT_SIGNATURE_LABEL,
 };
 use crate::revision::{self, Revision};
@@ -70,6 +70,8 @@ const INVENTORY_FILE: &str = "inventory.cdx.json";
 const PROJECT_ID_MEMBER: &str = "project_id";
 /// The member of the index of `project.json` with the hash of a `branch.json`.
 const RECORD_HASH_MEMBER: &str = "record_hash";
+/// The member of `project.json` that lists the `x-` folders and their hashes.
+const EXTENSIONS_MEMBER: &str = "extensions";
 /// The name of the audit log.
 pub const AUDIT_LOG: &str = "audit/log.jsonl";
 
@@ -2037,6 +2039,7 @@ impl Project {
                 }
             }
         }
+        refresh_extensions(&mut record, &self.branches, |_| true);
         let new = signature_of(signer, PROJECT_SIGNATURE_LABEL, &record, "project.json")?;
         if !replace {
             refuse_replacing(old.as_ref(), &new, "project.json")?;
@@ -2323,6 +2326,59 @@ fn signature_of(
         )
     })?;
     Ok(sign_with(signer, &message))
+}
+
+/// Brings the member `extensions` of a project record up to date before the record is signed. A program that did not
+/// know the member keeps it as it was, so it may still list an `x-` folder that left the file or an old hash, and the
+/// new signature would cover that. `leaves` says which folders are in the file that is signed. A record without the
+/// member does not get it, and a member of another shape is somebody else's and is kept as it is. A file that is
+/// signed already is only read, never changed here.
+fn refresh_extensions(
+    record: &mut ProjectRecord,
+    branches: &BTreeMap<String, Branch>,
+    leaves: impl Fn(&str) -> bool,
+) {
+    let Some(stated) = record.extra.get_mut(EXTENSIONS_MEMBER) else {
+        return;
+    };
+    let Some(items) = stated.as_array() else {
+        return;
+    };
+    let listed = |item: &Value| {
+        item.get("id")
+            .and_then(Value::as_str)
+            .is_some_and(|id| id.starts_with("x-"))
+            && item.get("content_hash").is_some_and(Value::is_string)
+    };
+    if !items.iter().all(listed) {
+        return;
+    }
+    let mut now: BTreeMap<&str, String> = branches
+        .values()
+        .filter(|b| b.is_extension() && leaves(&b.id))
+        .map(|b| {
+            let files = b
+                .files
+                .iter()
+                .map(|(n, f)| (n.as_str(), f.size, f.sha256.as_str()));
+            (b.id.as_str(), files_hash(files))
+        })
+        .collect();
+    // the items that stay keep their place and the members this version does not know
+    let mut fresh: Vec<Value> = Vec::new();
+    for item in items {
+        let id = item.get("id").and_then(Value::as_str).unwrap_or_default();
+        if let Some(hash) = now.remove(id) {
+            let mut item = item.clone();
+            item["content_hash"] = hash.into();
+            fresh.push(item);
+        }
+    }
+    fresh.extend(
+        now.into_iter()
+            .map(|(id, hash)| serde_json::json!({"id": id, "content_hash": hash})),
+    );
+    *stated = Value::Array(fresh);
 }
 
 fn judge_signature(

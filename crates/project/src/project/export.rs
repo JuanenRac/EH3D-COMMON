@@ -453,6 +453,8 @@ pub fn plan(project: &mut Project, options: &ExportOptions) -> Result<Package> {
         };
         record.branches.push(line);
     }
+    // an x- folder that stays behind is not listed in what is signed
+    super::refresh_extensions(&mut record, &project.branches, |id| included.contains(id));
 
     for (id, branch) in &project.branches {
         if !included.contains(id) {

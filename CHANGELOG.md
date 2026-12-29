@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A signature or an export no longer keeps an old list of `x-` folders:** when `project.json` has the member `extensions`, it is brought up to date before the project is signed, so a package that leaves a folder out does not sign a list that still names it. Files that are signed already are read and verify as before, and a record without the member does not get it.
 - **A slot written with `G85` between its two ends is named as a slot:** a line such as `X..Y..G85X..Y..` of a drill file gave "a line of the drill file cannot be read"; it is now among the lines that are not holes, as the other slots are, and the holes after it keep the right position.
 
 ## [0.5.5] - Signed sign requests, nodes require a board mark and stricter imports
