@@ -1,0 +1,22 @@
+[package]
+name = "eh3d-update-notice"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "The notice of a new version of a program of the suite: it reads the latest published release and checks its signed record, is off until it is turned on, installs and downloads nothing and sends nothing about the person"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+# the eight languages of the words of the notice
+eh3d-i18n = { version = ">=0.0.1", path = "../i18n" }
+serde_json = "1"
+# the check of the Ed25519 signature of the record of a release (ring is already in the tree through the TLS of ureq)
+sha2 = "0.10"
+ring = "0.17"
+# HTTPS with rustls and the roots of webpki, no system library; Apache-2.0/MIT
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+[lints]
+workspace = true
