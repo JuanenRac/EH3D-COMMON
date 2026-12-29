@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.5.6] - Common: signed file and export fixes, reader warnings, shared node base
+
 - The third-party notices list every dependency of this version again.
 
 ### Added
