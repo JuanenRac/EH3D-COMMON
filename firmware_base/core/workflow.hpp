@@ -270,11 +270,20 @@ public:
     /// A laser (`laser` true) is stopped with the emergency stop of its plugin on the server, with or without a job (the machine id is that of `GET /work/machines`): the job ends, a real
     /// controller gets the feed hold and the soft reset, and the machine latches. The cancel of the job the plugin shows on the machine follows as the backup for a server from before that route
     /// (it answers 404 or 501), and then the cancels of the other kinds as for any machine.
-    std::vector<Request> stop_requests(const FleetView& f, const std::string& machine, bool laser = false) const {
+    /// A CNC machine of the `cnc` plugin has no stop of a machine either (the server answers 404): it gets the same emergency stop, which ends its job and latches it, so that a move by hand
+    /// cannot go on. When nobody has told yet what the machine is (no reading of the fleet) and the screen drives a CNC machine (`cnc`), both stops are sent.
+    std::vector<Request> stop_requests(const FleetView& f, const std::string& machine, bool laser = false, bool cnc = false) const {
         std::vector<Request> out;
-        if (!machine.empty()) out.push_back(laser ? work_emergency_stop_request(machine) : machine_stop_request(machine));
+        bool plugin_cnc = false, told = false;  // told: a reading of the fleet has said what the machine is
+        for (const WorkMachine& w : f.work)
+            if (w.id == machine) { told = true; plugin_cnc = plugin_cnc || w.plugin == "cnc"; }
+        for (const MachineRow& m : f.machines)
+            if (m.id == machine) told = true;
+        const bool emergency = laser || plugin_cnc;
+        if (!machine.empty()) out.push_back(emergency ? work_emergency_stop_request(machine) : machine_stop_request(machine));
+        if (!machine.empty() && !emergency && cnc && !told) out.push_back(work_emergency_stop_request(machine));
         std::string plugin_job;
-        if (laser)
+        if (emergency)
             for (const WorkMachine& w : f.work)
                 if (w.id == machine && !w.job.empty()) plugin_job = w.job;
         if (!plugin_job.empty()) out.push_back(work_job_cancel_request(plugin_job));

@@ -8,6 +8,8 @@ All notable changes to this project are documented here.
 
 - **Four new warnings for a `.eh3d`, none of which makes a file fail:** `EH3D-PKG-027` for a name that some system cannot hold or that shows something else than it is (also the name of an attachment), `028` for records of manufacture that do not agree (for instance a unit passed with a value outside its limits), `029` for `x-` folders that are not those the signature of the project names, and `030` for a preview picture of `common/meta/meta.json` that cannot be used.
 - **The preview picture can be taken out:** `encrypt-branch` says that it is in clear and `--remove-preview` removes it; an export that leaves a branch behind leaves the picture too, unless `--keep-preview` is given (`ExportOptions::keep_preview`, `Project::preview`, `Project::remove_preview`).
+- **The firmware base knows the head node's chip layer and the update from the server:** EH3D-NODE-BUNGARD-AUX takes the board-aware sources (it has its own `core/board.hpp`), and `core/server_update.hpp` is shared by the two nodes of the drilling machine.
+- **A notice of a new version that every program can share (`eh3d-update-notice`):** off until the person turns it on; turned on, it asks GitHub for the latest release at most once a day, tells the version only when the signed record of the release agrees, downloads and installs nothing and sends nothing about the person. See `docs/UPDATE_NOTICE.md`.
 
 ### Changed
 
@@ -17,10 +19,9 @@ All notable changes to this project are documented here.
 - **An attachment name that is not safe is a warning** instead of the error `EH3D-PKG-015`; it is still taken out under a safe name, which now also drops the soft hyphen and other characters that are not seen.
 - **A file of a lot or an inventory above 64 MiB is not read into memory** and is told with `EH3D-PKG-012`.
 
-- **A notice of a new version that every program can share (`eh3d-update-notice`):** off until the person turns it on; turned on, it asks GitHub for the latest release at most once a day, tells the version only when the signed record of the release agrees, downloads and installs nothing and sends nothing about the person. See `docs/UPDATE_NOTICE.md`.
-
 ### Fixed
 
+- **The firmware base and the table of the server's refusals are up to date again:** the base takes the newer shared files of the two touch screens (login with the second step code, the server's newer settings and refusals, the fonts that go with them), and the client library's table has the server's new refusal codes in the eight languages.
 - **A package made with `export --include x-...` verifies again:** `common/release.json` listed the `x-` folder as an included branch, so the package was refused with `EH3D-PKG-015`. The files of the folder still go with the package.
 - **A signature or an export no longer keeps an old list of `x-` folders:** when `project.json` has the member `extensions`, it is brought up to date before the project is signed, so a package that leaves a folder out does not sign a list that still names it. Files that are signed already are read and verify as before, and a record without the member does not get it.
 - **A slot written with `G85` between its two ends is named as a slot:** a line such as `X..Y..G85X..Y..` of a drill file gave "a line of the drill file cannot be read"; it is now among the lines that are not holes, as the other slots are, and the holes after it keep the right position.

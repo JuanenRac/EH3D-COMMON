@@ -598,6 +598,27 @@ static void server_link_settings() {
     s = hmi::parse_settings("server_host = 10.20.30.40\nserver_pin = nope\n", problems);
     CHECK(s.server_host == "10.20.30.40" && !s.server_tls && s.server_pin.empty() && problems.size() == 1 && problems[0].reason == hmi::CfgReason::NoPin);
     CHECK(!hmi::Settings{}.server_tls);
+    // a name of the local network needs HTTPS: without it nothing is sent, unless a person has said otherwise
+    CHECK(!hmi::Settings{}.server_plain_local);
+    CHECK(hmi::local_name("cm5.local") && hmi::local_name("CM5.LOCAL") && !hmi::local_name(".local") && !hmi::local_name("cm5.localdomain") && !hmi::local_name("192.168.1.2"));
+    problems.clear();
+    s = hmi::parse_settings("server_host = cm5.local\n", problems);
+    CHECK(s.server_host.empty() && problems.size() == 1 && problems[0].reason == hmi::CfgReason::LocalNeedsTls && problems[0].key == "server_host");
+    problems.clear();
+    s = hmi::parse_settings("server_host = cm5.local\nserver_tls = on\n", problems);
+    CHECK(s.server_host.empty() && problems.size() == 1 && problems[0].reason == hmi::CfgReason::NoPin);
+    problems.clear();
+    s = hmi::parse_settings("server_host = cm5.local\nserver_tls = on\nserver_pin = " + pin + "\n", problems);
+    CHECK(s.server_host == "cm5.local" && problems.empty());
+    problems.clear();
+    s = hmi::parse_settings("server_plain_local = on\nserver_host = cm5.local\n", problems);
+    CHECK(s.server_host == "cm5.local" && s.server_plain_local && !s.server_tls && problems.empty());
+    problems.clear();
+    s = hmi::parse_settings("server_plain_local = on\nserver_host = example.com\n", problems);
+    CHECK(s.server_host.empty() && problems.size() == 1 && problems[0].reason == hmi::CfgReason::NotLocal);
+    problems.clear();
+    s = hmi::parse_settings("server_plain_local = perhaps\nserver_host = cm5.local\n", problems);
+    CHECK(s.server_host.empty() && problems.size() == 2 && problems[0].reason == hmi::CfgReason::OnOff && problems[1].reason == hmi::CfgReason::LocalNeedsTls);
 }
 
 int main() {

@@ -555,6 +555,35 @@ static void a_job_is_held_and_a_stop_reaches_the_job_of_the_machine() {
     // the own job of the screen is still cancelled after the emergency stop, and the job of the fleet too
     stops = w.stop_requests(desk, "m1", true);
     CHECK(stops.size() == 3 &&stops[0].path == "/api/v1/work/machines/m1/emergency-stop" && stops[1].path == "/api/v1/jobs/desk7/cancel" && stops[2].path == "/api/v1/jobs/j42/cancel");
+
+    // a CNC machine of the `cnc` plugin has no stop of a machine: it gets the emergency stop, which latches it, and the cancel of its job
+    FleetView router;
+    WorkMachine c1;
+    c1.id = "c1";
+    c1.plugin = "cnc";
+    c1.job = "w3";
+    router.work.push_back(c1);
+    stops = other.stop_requests(router, "c1", false, true);
+    CHECK(stops.size() == 2 && stops[0].path == "/api/v1/work/machines/c1/emergency-stop" && stops[1].path == "/api/v1/work/jobs/w3/cancel");
+    CHECK(is_work_emergency_stop(stops[0]));
+    // nobody has told yet what the machine is (no reading, or the network was cut before the first one): both stops go
+    stops = other.stop_requests(FleetView{}, "c1", false, true);
+    CHECK(stops.size() == 2 && stops[0].path == "/api/v1/machines/c1/stop" && stops[1].path == "/api/v1/work/machines/c1/emergency-stop");
+    CHECK(other.stop_requests(FleetView{}, "", false, true).empty());
+    // a drilling machine of the server, told by the fleet or as a machine of its plugin, keeps its own stop only
+    FleetView drill;
+    MachineRow row;
+    row.id = "m1";
+    drill.machines.push_back(row);
+    stops = other.stop_requests(drill, "m1", false, true);
+    CHECK(stops.size() == 1 && stops[0].path == machine_stop);
+    FleetView bungard;
+    WorkMachine bm;
+    bm.id = "m1";
+    bm.plugin = "bungard";
+    bungard.work.push_back(bm);
+    stops = other.stop_requests(bungard, "m1", false, true);
+    CHECK(stops.size() == 1 && stops[0].path == machine_stop);
 }
 
 static void a_gcode_program_is_a_job_of_its_own() {

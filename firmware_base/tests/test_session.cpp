@@ -342,7 +342,82 @@ static void the_ids_in_a_path_cannot_add_to_it() {
     CHECK(job_report_request("abc").path == "/api/v1/jobs/abc");
     CHECK(machine_stop_request("bungard-1").path == "/api/v1/machines/bungard-1/stop");
 }
+// ---- the code of the second step ------------------------------------------------------------------------------------------------------------
+
+static void the_code_of_the_second_step() {
+    CHECK(login_request("ana", "pw").body.find("\"code\"") == std::string::npos);
+    CHECK(login_request("ana", "pw", "", "012345").body.find("\"code\":\"012345\"}") != std::string::npos);
+    const Request both = login_request("ana", "pw", "eh3dst_abcdefghijklmnop", "000001");
+    CHECK(both.body.find("\"station_key\"") != std::string::npos && both.body.find("\"code\":\"000001\"") != std::string::npos);
+
+    // only a refusal that is about the code asks for it
+    Response r;
+    r.status = 401;
+    for (const char* code : {"totp_required", "totp_invalid", "totp_used"}) {
+        r.body = std::string("{\"error\":\"") + code + "\"}";
+        CHECK(login_wants_code(r));
+    }
+    r.body = "{\"error\":\"bad_credentials\"}";
+    CHECK(!login_wants_code(r));
+    r.body = "not json";
+    CHECK(!login_wants_code(r));
+    r.body = "{\"error\":\"totp_required\"}";
+    r.status = 403;
+    CHECK(!login_wants_code(r));
+
+    // the pad keeps the zeros at the start and takes six digits
+    CodePad pad;
+    pad.press(0);
+    pad.press(7);
+    pad.press(12);
+    CHECK(pad.text() == "07" && !pad.ready());
+    for (int d = 1; d <= 6; ++d) pad.press(d);
+    CHECK(pad.text() == "071234" && pad.ready());
+    pad.back();
+    CHECK(pad.text() == "07123" && !pad.ready());
+    pad.clear();
+    pad.back();
+    CHECK(pad.text().empty());
+
+    // the tracker: no login goes while the code is wanted, the code goes once
+    Settings s;
+    s.server_user = "ana";
+    s.server_password = "pw";
+    SessionTracker t;
+    t.give_code("111111");  // nobody asked: ignored
+    CHECK(!t.code_ready() && !t.code_asked());
+    CHECK(t.next_step(s, 1000) == AuthStep::Login);
+    t.on_code_needed();
+    CHECK(t.code_asked() && t.next_step(s, 1000) == AuthStep::None && t.next_step(s, 10000000) == AuthStep::None);
+    t.give_code("012345");
+    CHECK(!t.code_asked() && t.code_ready() && t.next_step(s, 1001) == AuthStep::Login);
+    CHECK(t.take_code() == "012345" && t.take_code().empty() && !t.code_ready());
+    t.on_code_needed();  // the code was wrong: asked again, at once
+    CHECK(t.code_asked());
+    // closing the pad waits as after a refusal, then the login is tried again without a code
+    t.dismiss_code(2000);
+    CHECK(!t.code_asked() && t.next_step(s, 2001) == AuthStep::None);
+    CHECK(t.next_step(s, 2000 + SessionTracker::kLoginWaitMs) == AuthStep::Login);
+    // a good login, a refusal of another kind and forget leave nothing behind
+    t.on_code_needed();
+    t.give_code("222222");
+    t.on_login_failed(3000);
+    CHECK(!t.code_ready() && !t.code_asked());
+    t.on_code_needed();
+    t.forget();
+    CHECK(!t.code_asked() && t.next_step(s, 3000) == AuthStep::Login);
+    t.on_code_needed();
+    LoginView v;
+    v.token = "t";
+    v.expires_s = 100;
+    t.on_login(v, 4000);
+    CHECK(t.logged_in() && !t.code_asked() && !t.code_ready());
+    t.dismiss_code(4000);  // nothing was asked: the login is left alone
+    CHECK(t.logged_in());
+}
+
 int main() {
+    the_code_of_the_second_step();
     the_table();
     the_font_rule();
     the_line_of_a_refusal();
