@@ -81,6 +81,65 @@ fn check_without_length(name: &str) -> Result<(), ()> {
     Ok(())
 }
 
+/// True for a character that turns the direction of a text, is not seen or breaks a line, so that a
+/// name that holds it shows a person something else than it is. The joiners U+200C and U+200D are
+/// not among them: some languages need them.
+pub fn is_unseen(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{61c}'
+            | '\u{115f}'
+            | '\u{1160}'
+            | '\u{180e}'
+            | '\u{200b}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{3164}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+            | '\u{e0000}'..='\u{e007f}'
+    )
+}
+
+/// The names of `names` that cannot be taken out as they are on every system: one holds a character
+/// that Windows does not take or that misleads, or it is also the folder of another name (no disk
+/// holds a file and a folder of one name). The names are entry names that pass [`check_name`]; a new
+/// one of these is never added to a file, one that is there is kept.
+pub fn awkward_names<'a>(names: &[&'a str]) -> Vec<&'a str> {
+    let mut folders = std::collections::HashSet::new();
+    for name in names {
+        let key = collision_key(name);
+        for (at, _) in key.match_indices('/') {
+            folders.insert(key[..at].to_owned());
+        }
+    }
+    names
+        .iter()
+        .copied()
+        .filter(|name| {
+            name.chars().any(|c| "<>\"|?*".contains(c) || is_unseen(c))
+                || folders.contains(&collision_key(name))
+        })
+        .collect()
+}
+
+/// `name` with the characters a person cannot see, and the control characters, written as
+/// `\u{202e}`, so that a name is shown for what it is.
+pub fn visible_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.chars() {
+        if is_unseen(c) || c.is_control() {
+            out.extend(c.escape_unicode());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// The key under which two names are the same name for the strict policy: normal form C, then
 /// lower case.
 pub fn collision_key(name: &str) -> String {
@@ -247,6 +306,20 @@ mod tests {
         assert!(check_name(Policy::Strict, &name, 240).is_err());
         let with_dots = format!("design/{}/../x", "a".repeat(300));
         assert!(check_name(Policy::Strict, &with_dots, 400).is_err());
+    }
+
+    #[test]
+    fn awkward_names_are_those_windows_cannot_hold_or_that_mislead() {
+        let names = [
+            "x-a/what?.txt",
+            "x-a/photo\u{202e}gnp.exe",
+            "x-a/part",
+            "x-a/Part/one.txt",
+            "x-a/\u{65e5}\u{672c}.txt",
+            "x-a/a\u{200d}b",
+        ];
+        assert_eq!(awkward_names(&names), names[..3].to_vec());
+        assert_eq!(visible_name("a\u{202e}b"), "a\\u{202e}b");
     }
 
     #[test]

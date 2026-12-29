@@ -416,7 +416,9 @@ pub fn extension_of(name: &str) -> String {
 
 fn hidden_or_reordering(c: char) -> bool {
     // marks that change the order the letters are shown in, or are not shown at all
-    matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+    matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'
+        | '\u{ad}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{3164}' | '\u{ffa0}'
+        | '\u{e0000}'..='\u{e007f}')
 }
 
 fn reserved_on_windows(stem: &str) -> bool {
