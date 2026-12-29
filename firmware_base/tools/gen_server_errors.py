@@ -17,10 +17,13 @@ client library does), and the generator says which ones; `--strict` turns that i
     py -3 -I tools/gen_server_errors.py --strict   fail when a code of the server has no eight texts
 """
 import json
+import re
 import sys
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+SERVER_URL = "https://raw.githubusercontent.com/JuanenRac/EH3D-SERVER/main/docs/error-codes.json"
 GITHUB = ROOT.parent
 CODES = GITHUB / "EH3D-SERVER" / "docs" / "error-codes.json"
 TABLE = GITHUB / "EH3D-ANDROID-CONTROL" / "app" / "src" / "main" / "assets" / "server-errors.json"
@@ -62,7 +65,45 @@ def build() -> tuple[str, list]:
     return header(table), [c for c in codes if c not in table]
 
 
+def server_codes_document() -> bytes:
+    """The list of codes of the server: the file next to this repository, else the one of its main branch."""
+    if CODES.is_file():
+        return CODES.read_bytes()
+    with urllib.request.urlopen(SERVER_URL, timeout=30) as answer:  # noqa: S310 - a fixed https address
+        return answer.read()
+
+
+def codes_of_header(text: str) -> set:
+    return set(re.findall(r'^\s*\{"([a-z0-9_]+)", \{', text, re.M))
+
+
+def codes_of_document(raw: bytes) -> set:
+    doc = json.loads(raw.decode("utf-8"))
+    rows = doc["codes"] if isinstance(doc, dict) else doc
+    codes = {row if isinstance(row, str) else row["code"] for row in rows}
+    if not codes:
+        raise ValueError("the list of codes is empty")
+    return codes
+
+
+def check_against_server(read=server_codes_document) -> int:
+    try:
+        server = codes_of_document(read())
+        ours = codes_of_header(OUT.read_bytes().decode("utf-8"))
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"SERVER_ERRORS=FAIL (the codes of the server cannot be read: {error})")
+        return 1
+    missing, gone = sorted(server - ours), sorted(ours - server)
+    if missing or gone:
+        print("SERVER_ERRORS=FAIL (behind EH3D-SERVER; missing: " + (", ".join(missing) or "none") + "; no longer there: " + (", ".join(gone) or "none") + ")")
+        return 1
+    print(f"SERVER_ERRORS=PASS ({len(ours)} codes, up to date with EH3D-SERVER)")
+    return 0
+
+
 def main() -> int:
+    if "--against-server" in sys.argv:
+        return check_against_server()
     if not CODES.is_file() or not TABLE.is_file():
         print("SERVER_ERRORS=SKIP (EH3D-SERVER or EH3D-ANDROID-CONTROL is not next to this repository)")
         return 0

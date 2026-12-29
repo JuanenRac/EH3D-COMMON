@@ -42,7 +42,8 @@ struct Settings {
     // where the machine is: the EH3D server (or the Bungard node) the screen controls
     std::string server_host;                // empty: nothing is controlled yet
     std::uint16_t server_port = 18200;      // 1..65535
-    bool server_tls = false;                // HTTPS to the server, accepted only with the key pinned below; off: plain HTTP, and only to the local network
+    bool server_tls = false;                // HTTPS to the server, accepted only with the key pinned below; off: plain HTTP, only to a private address of the local network (see server_plain_local)
+    bool server_plain_local = false;        // SAFETY: off, a name ending in .local needs HTTPS (server_tls); on, plain HTTP may go to it and the token and the password travel in the clear
     std::string server_pin;                 // the base64 SHA-256 of the public key of the server's certificate or of its authority (the QR code of Studio, or the pairing)
     std::string server_machine;             // the machine of the server this screen controls
     std::string token;                      // write-only: never shown, never logged
@@ -115,9 +116,21 @@ struct Settings {
 };
 
 /// Why a line of the settings file cannot be used: the screen says it in the language of the operator (the English `what` is for the log).
-enum class CfgReason { NotPair, Range, OnOff, Choice, Token, Unknown, NotLocal, NoPin };
+enum class CfgReason { NotPair, Range, OnOff, Choice, Token, Unknown, NotLocal, NoPin, LocalNeedsTls };
 
-/// Whether plain HTTP may go to `host`: only the local network carries the token of the screen in the clear. True for a private IPv4 address written as four decimal numbers
+/// Whether `host` is a name of the local network (`*.local`). Such a name is answered by whoever is on the network, so plain HTTP to it needs `server_plain_local`.
+inline bool local_name(const std::string& host) {
+    if (host.size() <= 6) return false;
+    const char* tail = ".local";
+    for (std::size_t i = 0; i < 6; ++i) {
+        char c = host[host.size() - 6 + i];
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        if (c != tail[i]) return false;
+    }
+    return true;
+}
+
+/// Whether `host` belongs to the local network (plain HTTP may never go anywhere else): only the local network carries the token of the screen in the clear. True for a private IPv4 address written as four decimal numbers
 /// (10.x, 172.16-31.x, 192.168.x, 127.x and 169.254.x), for `localhost` and for a name of the local network (`*.local`); false for anything else, which would need HTTPS.
 inline bool local_host(const std::string& host) {
     if (host.empty()) return false;
@@ -253,12 +266,15 @@ inline bool pin_well_formed(const std::string& pin) {
     return true;
 }
 
-/// The checks that need more than one line of hmi.cfg: plain HTTP goes only to the local network, and TLS needs the pin of the server's key. A host that may not be used is cleared,
+/// The checks that need more than one line of hmi.cfg: plain HTTP goes only to the local network (to a `.local` name only with `server_plain_local`), and TLS needs the pin of the server's key. A host that may not be used is cleared,
 /// so nothing is sent (the screen says that no server is set).
 inline void check_server_link(Settings& s, std::vector<Problem>& problems) {
     if (s.server_host.empty()) return;
     if (s.server_tls) {
         if (!pin_well_formed(s.server_pin)) { problems.push_back({0, "server_pin", "missing or not a pin", CfgReason::NoPin}); s.server_host.clear(); }
+    } else if (local_name(s.server_host) && !s.server_plain_local) {
+        problems.push_back({0, "server_host", "a .local name needs server_tls and server_pin", CfgReason::LocalNeedsTls});
+        s.server_host.clear();
     } else if (!local_host(s.server_host)) {
         problems.push_back({0, "server_host", "not an address of the local network", CfgReason::NotLocal});
         s.server_host.clear();
@@ -316,6 +332,8 @@ inline Settings parse_settings(const std::string& text, std::vector<Problem>& pr
             if (num(0, 3600)) s.idle_dim_s = n;
         } else if (key == "server_host") {
             s.server_host = val;   // judged with server_tls when the whole file is read (check_server_link)
+        } else if (key == "server_plain_local") {
+            if (flag()) s.server_plain_local = b;
         } else if (key == "server_tls") {
             if (flag()) s.server_tls = b;
         } else if (key == "server_pin") {

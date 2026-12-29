@@ -27,6 +27,7 @@
     "core/board_mark.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "core/board_mark.hpp",
+        "EH3D-NODE-BUNGARD-AUX": "core/board_mark.hpp",
         "EH3D-NODE-PNP-FEEDER": "core/board_mark.hpp",
         "EH3D-NODE-PNP-HEAD": "core/board_mark.hpp"
       }
@@ -55,6 +56,7 @@
     "core/config_common.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "core/config_common.hpp",
+        "EH3D-NODE-BUNGARD-AUX": "core/config_common.hpp",
         "EH3D-NODE-PNP-FEEDER": "core/config_common.hpp",
         "EH3D-NODE-PNP-HEAD": "core/config_common.hpp"
       }
@@ -195,6 +197,7 @@
     "core/node_settings.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "core/node_settings.hpp",
+        "EH3D-NODE-BUNGARD-AUX": "core/node_settings.hpp",
         "EH3D-NODE-PNP-FEEDER": "core/node_settings.hpp",
         "EH3D-NODE-PNP-HEAD": "core/node_settings.hpp"
       }
@@ -271,6 +274,12 @@
       "targets": {
         "EH3D-NODE-BUNGARD-HMI": "core/server_link.hpp",
         "EH3D-NODE-HMI-GUI": "core/server_link.hpp"
+      }
+    },
+    "core/server_update.hpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD": "core/server_update.hpp",
+        "EH3D-NODE-BUNGARD-AUX": "core/server_update.hpp"
       }
     },
     "core/session.hpp": {
@@ -354,6 +363,7 @@
     "main/api_shared.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/api_shared.cpp",
+        "EH3D-NODE-BUNGARD-AUX": "main/api_shared.cpp",
         "EH3D-NODE-PNP-FEEDER": "main/api_shared.cpp",
         "EH3D-NODE-PNP-HEAD": "main/api_shared.cpp"
       }
@@ -418,6 +428,7 @@
     "main/entropy.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/entropy.cpp",
+        "EH3D-NODE-BUNGARD-AUX": "main/entropy.cpp",
         "EH3D-NODE-PNP-FEEDER": "main/entropy.cpp",
         "EH3D-NODE-PNP-HEAD": "main/entropy.cpp"
       }
@@ -492,6 +503,7 @@
     "main/network.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/network.cpp",
+        "EH3D-NODE-BUNGARD-AUX": "main/network.cpp",
         "EH3D-NODE-PNP-FEEDER": "main/network.cpp",
         "EH3D-NODE-PNP-HEAD": "main/network.cpp"
       }
@@ -507,6 +519,7 @@
     "main/node_guard.cpp": {
       "targets": {
         "EH3D-NODE-BUNGARD": "main/node_guard.cpp",
+        "EH3D-NODE-BUNGARD-AUX": "main/node_guard.cpp",
         "EH3D-NODE-PNP-FEEDER": "main/node_guard.cpp",
         "EH3D-NODE-PNP-HEAD": "main/node_guard.cpp"
       }

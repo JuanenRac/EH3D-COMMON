@@ -33,6 +33,7 @@ inline const char* cfg_reason_text(CfgReason r, Lang l) {
         case CfgReason::Unknown: return text(T::CfgUnknown, l);
         case CfgReason::NotLocal: return text(T::CfgNotLocal, l);
         case CfgReason::NoPin: return text(T::CfgNoPin, l);
+        case CfgReason::LocalNeedsTls: return text(T::CfgLocalTls, l);
     }
     return "";
 }

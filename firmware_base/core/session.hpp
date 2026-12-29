@@ -25,9 +25,11 @@ namespace hmi {
 inline constexpr const char* kLoginApp = "hmi";
 
 /// With the key of a station (`server_station_key`) the login is made at that station: the server then gives it the application of the station, not the one written here.
-inline Request login_request(const std::string& user, const std::string& password, const std::string& station_key = "") {
+/// `code` is the code of the authenticator app of a person with the second step on; it goes only when the server asked for it (401 `totp_required`).
+inline Request login_request(const std::string& user, const std::string& password, const std::string& station_key = "", const std::string& code = "") {
     std::string body = std::string("{\"name\":") + json_quote(user) + ",\"password\":" + json_quote(password) + ",\"app\":" + json_quote(kLoginApp);
     if (!station_key.empty()) body += ",\"station_key\":" + json_quote(station_key);
+    if (!code.empty()) body += ",\"code\":" + json_quote(code);
     return {"POST", "/api/v1/auth/login", body + "}"};
 }
 inline Request refresh_request() { return {"POST", "/api/v1/auth/refresh", "{}"}; }
@@ -39,6 +41,37 @@ inline Request close_session_request(const std::string& id) {
     for (char c : id)
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') safe += c;
     return {"DELETE", "/api/v1/auth/sessions/" + safe, ""};
+}
+
+/// The digits of the code of an authenticator app.
+constexpr std::size_t kLoginCodeDigits = 6;
+
+/// The digits being typed on the pad of the code: a text, not a number, because a code may start with zeros.
+class CodePad {
+public:
+    void press(int digit) {
+        if (digit >= 0 && digit <= 9 && text_.size() < kLoginCodeDigits) text_ += static_cast<char>('0' + digit);
+    }
+    void back() {
+        if (!text_.empty()) text_.pop_back();
+    }
+    void clear() { text_.clear(); }
+    const std::string& text() const { return text_; }
+    /// True when the code is whole (the only time OK sends it).
+    bool ready() const { return text_.size() == kLoginCodeDigits; }
+
+private:
+    std::string text_;
+};
+
+/// True when a refused login asks for the code of the second step: the password was right and the code is missing, wrong or used already. A station with
+/// `login_without_code` is never asked.
+inline bool login_wants_code(const Response& r) {
+    if (r.status != 401) return false;
+    Json j;
+    if (!parse_json(r.body, j) || j.type != Json::Type::Object) return false;
+    const std::string code = j.str("error");
+    return code == "totp_required" || code == "totp_invalid" || code == "totp_used";
 }
 
 /// The longest life of a login the screen counts (23 days): the clock of the screen is 32 bits of milliseconds.
@@ -129,7 +162,33 @@ public:
             if (life_ms_ - age <= life_ms_ / 4 && (!refresh_wait_ || elapsed(now_ms, next_refresh_ms_))) return AuthStep::Refresh;
             return AuthStep::None;
         }
+        if (code_wanted_ && code_.empty()) return AuthStep::None;  // the server waits for the code of the person: nothing is sent without it
         return (!login_wait_ || elapsed(now_ms, next_login_ms_)) ? AuthStep::Login : AuthStep::None;
+    }
+
+    /// The login was refused for want of the code of the second step (see `login_wants_code`): no other login is made until the code is given or dismissed.
+    void on_code_needed() {
+        code_wanted_ = true;
+        code_.clear();
+        login_wait_ = false;
+    }
+    /// True while the screen has to ask the person for the code.
+    bool code_asked() const { return code_wanted_ && code_.empty(); }
+    /// True when a code was given and the login that carries it is still to be made.
+    bool code_ready() const { return !code_.empty(); }
+    /// The code the person typed; ignored when none was asked for.
+    void give_code(const std::string& code) {
+        if (code_wanted_) code_ = code;
+    }
+    /// The code for the login that is about to go. It is used once and never kept.
+    std::string take_code() {
+        std::string code;
+        code.swap(code_);
+        return code;
+    }
+    /// The person closed the pad: the login waits as after any refusal, and asks for the code again when it is tried again.
+    void dismiss_code(std::uint32_t now_ms) {
+        if (code_wanted_) on_login_failed(now_ms);
     }
 
     /// A login came back good.
@@ -140,6 +199,8 @@ public:
         renewed_ms_ = now_ms;
         refresh_wait_ = false;
         login_wait_ = false;
+        code_wanted_ = false;
+        code_.clear();
         failures_ = 0;
     }
 
@@ -149,6 +210,8 @@ public:
         const std::uint32_t wait = kLoginWaitMs << (failures_ < 5 ? failures_ : 5);
         next_login_ms_ = now_ms + (wait < kLoginWaitMaxMs ? wait : kLoginWaitMaxMs);
         login_wait_ = true;
+        code_wanted_ = false;
+        code_.clear();
         if (failures_ < 30) ++failures_;
     }
 
@@ -181,6 +244,8 @@ public:
         life_ms_ = 0;
         refresh_wait_ = false;
         login_wait_ = false;
+        code_wanted_ = false;
+        code_.clear();
     }
 
     /// The token a request carries: the one of the login when there is one, else the one of the settings.
@@ -202,6 +267,8 @@ private:
     bool refresh_wait_ = false;  // a renewal failed: wait until next_refresh_ms_
     bool login_wait_ = false;    // a login failed: wait until next_login_ms_
     unsigned failures_ = 0;
+    bool code_wanted_ = false;  // the server asked for the code of the second step
+    std::string code_;          // the code typed and not sent yet
 };
 
 // ---- tries again --------------------------------------------------------------------------------------------------------------------------------

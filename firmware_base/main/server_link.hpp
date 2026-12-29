@@ -28,6 +28,15 @@ std::string keep_login(const hmi::Settings& settings, std::uint32_t now_ms);
 /// Whether the screen holds a login now.
 bool logged_in();
 
+/// Whether the server asked for the code of the second step and the person has not given it (the screen then shows its pad).
+bool code_asked();
+/// Whether a code was given and its login is still to be made (the task of the link then does not wait for the next poll).
+bool code_ready();
+/// The code the person typed; the next `keep_login` sends it, once.
+void give_code(const std::string& code);
+/// The person closed the pad of the code: the login waits as after any refusal.
+void dismiss_code(std::uint32_t now_ms);
+
 /// The role the server gave the login (`viewer`, `operator`, `admin`); empty while there is no login (the screen then never changes a setting of the server).
 std::string role();
 

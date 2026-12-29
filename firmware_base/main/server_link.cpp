@@ -168,16 +168,18 @@ bool call(const hmi::Settings& s, const hmi::Request& r, hmi::Response& out, hmi
 
 std::string keep_login(const hmi::Settings& s, std::uint32_t now_ms) {
     hmi::AuthStep step = hmi::AuthStep::None;
+    std::string code;  // the code of the second step, when the person just typed it
     {
         std::lock_guard<std::mutex> lock(g_session_mutex);
         step = g_session.next_step(s, now_ms);
+        if (step == hmi::AuthStep::Login) code = g_session.take_code();
     }
     if (step == hmi::AuthStep::None) return "";
     hmi::Response r;
     hmi::CallError error = hmi::CallError::None;
     if (step == hmi::AuthStep::Login) {
         // a login is never sent twice by the link (no retries): the next one waits, see SessionTracker::on_login_failed
-        const bool reached = call(s, hmi::login_request(s.server_user, s.server_password, s.server_station_key), r, error, 0, 0);
+        const bool reached = call(s, hmi::login_request(s.server_user, s.server_password, s.server_station_key, code), r, error, 0, 0);
         hmi::LoginView view;
         const bool good = reached && r.status == 200 && hmi::parse_login(r.body, view);
         std::lock_guard<std::mutex> lock(g_session_mutex);
@@ -185,7 +187,8 @@ std::string keep_login(const hmi::Settings& s, std::uint32_t now_ms) {
             g_session.on_login(view, now_ms);
             return "";
         }
-        g_session.on_login_failed(now_ms);
+        if (reached && hmi::login_wants_code(r)) g_session.on_code_needed();
+        else g_session.on_login_failed(now_ms);
         return reached ? hmi::error_note(r, s.language) : hmi::call_error_text(error, s, s.language);
     }
     const bool reached = call(s, hmi::refresh_request(), r, error, 0, 0);
@@ -199,6 +202,26 @@ std::string keep_login(const hmi::Settings& s, std::uint32_t now_ms) {
 bool logged_in() {
     std::lock_guard<std::mutex> lock(g_session_mutex);
     return g_session.logged_in();
+}
+
+bool code_asked() {
+    std::lock_guard<std::mutex> lock(g_session_mutex);
+    return g_session.code_asked();
+}
+
+bool code_ready() {
+    std::lock_guard<std::mutex> lock(g_session_mutex);
+    return g_session.code_ready();
+}
+
+void give_code(const std::string& code) {
+    std::lock_guard<std::mutex> lock(g_session_mutex);
+    g_session.give_code(code);
+}
+
+void dismiss_code(std::uint32_t now_ms) {
+    std::lock_guard<std::mutex> lock(g_session_mutex);
+    g_session.dismiss_code(now_ms);
 }
 
 std::string role() {
