@@ -203,10 +203,16 @@ pub struct ProjectRecord {
 /// files have the same hash whatever their records say, and a record can state the hash of the
 /// files it describes.
 pub fn branch_content_hash<'a>(files: impl IntoIterator<Item = (&'a str, u64, &'a str)>) -> String {
-    let mut rows: Vec<(&str, u64, &str)> = files
-        .into_iter()
-        .filter(|(name, _, _)| *name != BRANCH_FILE)
-        .collect();
+    files_hash(
+        files
+            .into_iter()
+            .filter(|(name, _, _)| *name != BRANCH_FILE),
+    )
+}
+
+/// [`branch_content_hash`] of every file given, a `branch.json` included: the hash of an `x-` folder.
+pub(crate) fn files_hash<'a>(files: impl IntoIterator<Item = (&'a str, u64, &'a str)>) -> String {
+    let mut rows: Vec<(&str, u64, &str)> = files.into_iter().collect();
     rows.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
     let array = Value::Array(
         rows.into_iter()
