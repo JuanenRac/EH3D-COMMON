@@ -60,8 +60,8 @@ jobs:
           for pair in \
             EH3D-NODE-BUNGARD=0a00d5f4c66af3bd39fd5cc8cfdd3ce0bd36a789 \
             EH3D-NODE-BUNGARD-AUX=d92675cec4b2069e0e9f968c78c5038fb4f4dd6a \
-            EH3D-NODE-BUNGARD-HMI=72392b3c8980d5375ce7d6415b7eaf048ca6700f \
-            EH3D-NODE-HMI-GUI=e531216ee02ae129a2f32f1acd3181253d06a967 \
+            EH3D-NODE-BUNGARD-HMI=233bf37178749cec7028b3daaf7c99329b8baf10 \
+            EH3D-NODE-HMI-GUI=eef5300a2d6c97924b2ab6ed2de7e4aa682adc80 \
             EH3D-NODE-PNP-FEEDER=149e09e5a865910f9f2aa339398afdb3559ac848 \
             EH3D-NODE-PNP-HEAD=f9828d08a0abf0eeaf82e53a5b19e93f9d50f277; do
             project="${pair%%=*}"
@@ -115,9 +115,9 @@ jobs:
           git() { local n=1; until command git "$@"; do [ "$n" -ge 3 ] && return 1; sleep $((n * 5)); n=$((n + 1)); done; }
           # every project is taken at a full commit id (never at the head of a branch); to follow a project, change its id here
           for pair in \
-            EH3D-SERVER=637a586edf730154ebf5800867037927745f81e6 \
-            EH3D-STUDIO=a3b75aec5ce22987ead8758c84da357532c78c98 \
-            EH3D-ANDROID-CONTROL=266d60b7c5d3c51be27638338a3bda50c16d1052; do
+            EH3D-SERVER=4f8e808a14345d7aed922b925541a35a227a196b \
+            EH3D-STUDIO=10bb7b62fdc47a329cabcc747d950e6e34650bed \
+            EH3D-ANDROID-CONTROL=fd419fc946781d97da0c687aebb24c9b74a8868a; do
             project="${pair%%=*}"
             git init --quiet "${project}"
             git -C "${project}" fetch --quiet --depth 1 "https://github.com/JuanenRac/${project}.git" "${pair#*=}"

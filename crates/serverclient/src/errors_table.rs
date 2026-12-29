@@ -2329,6 +2329,20 @@ pub(crate) static TABLE: &[ErrorEntry] = &[
         ],
     },
     ErrorEntry {
+        code: "pnp_head_check_missing",
+        status: 409,
+        texts: [
+            "The head of this machine has not passed its check: run the check of the head, then start the job.",
+            "El cabezal de esta máquina no ha superado la comprobación: ejecuta la comprobación del cabezal y arranca después el trabajo.",
+            "La testa di questa macchina non ha superato il controllo: eseguire il controllo della testa e poi avviare il lavoro.",
+            "Der Kopf dieser Maschine hat seine Prüfung nicht bestanden: die Kopfprüfung ausführen und dann den Auftrag starten.",
+            "La tête de cette machine n'a pas réussi son contrôle : lancez le contrôle de la tête, puis démarrez le travail.",
+            "A cabeça desta máquina não passou a verificação: execute a verificação da cabeça e arranque depois o trabalho.",
+            "本机的贴装头尚未通过自检：请先运行贴装头自检，再启动作业。",
+            "このマシンのヘッドはチェックに合格していません。ヘッドのチェックを実行してからジョブを開始してください。",
+        ],
+    },
+    ErrorEntry {
         code: "pnp_head_outputs_off",
         status: 501,
         texts: [
