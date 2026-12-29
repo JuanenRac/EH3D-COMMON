@@ -572,6 +572,8 @@ fn common_branch(
     let branches: Vec<Value> = project
         .branches
         .values()
+        // an x- folder is not a branch: one that leaves is not stated as an included branch
+        .filter(|b| !(b.is_extension() && included.contains(&b.id)))
         .map(|b| {
             json!({
                 "id": b.id,
