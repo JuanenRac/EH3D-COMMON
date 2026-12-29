@@ -42,17 +42,17 @@ class RestrictedFilesTest(unittest.TestCase):
             base = root / "EH3D-COMMON" / "firmware_base"
             base.mkdir(parents=True)
             manifest = base / "manifest.json"
-            manifest.write_text(json.dumps({"files": {"main/network.cpp": {"targets": {"EH3D-NODE-BUNGARD": "main/network.cpp", "EH3D-NODE-BUNGARD-AUX": "main/network.cpp"}}}}), encoding="utf-8")
+            manifest.write_text(json.dumps({"files": {"main/improv_serial.cpp": {"targets": {"EH3D-NODE-BUNGARD": "main/improv_serial.cpp", "EH3D-NODE-BUNGARD-AUX": "main/improv_serial.cpp"}}}}), encoding="utf-8")
             for project in ("EH3D-NODE-BUNGARD", "EH3D-NODE-BUNGARD-AUX"):
                 (root / project / "main").mkdir(parents=True)
-                (root / project / "main" / "network.cpp").write_text("// " + project + "\n", encoding="utf-8")
+                (root / project / "main" / "improv_serial.cpp").write_text("// " + project + "\n", encoding="utf-8")
             with mock.patch.object(sync, "BASE_DIR", base), mock.patch.object(sync, "MANIFEST", manifest), mock.patch.object(sync, "ROOT", root):
-                self.assertEqual(sync.command_import("EH3D-NODE-BUNGARD-AUX", ["main/network.cpp"]), 0)
-                self.assertFalse((base / "main" / "network.cpp").exists())   # a project that has not taken the layer gives nothing
-                self.assertEqual(sync.command_import("EH3D-NODE-BUNGARD", ["main/network.cpp"]), 0)
-                self.assertEqual((base / "main" / "network.cpp").read_text(encoding="utf-8"), "// @PROJECT@\n")
-            targets = json.loads(manifest.read_text(encoding="utf-8"))["files"]["main/network.cpp"]["targets"]
-            self.assertEqual(sorted(targets), sorted(sync.RESTRICTED["main/network.cpp"]))   # the other project lost the file in the manifest
+                self.assertEqual(sync.command_import("EH3D-NODE-BUNGARD-AUX", ["main/improv_serial.cpp"]), 0)
+                self.assertFalse((base / "main" / "improv_serial.cpp").exists())   # a project that has not taken the layer gives nothing
+                self.assertEqual(sync.command_import("EH3D-NODE-BUNGARD", ["main/improv_serial.cpp"]), 0)
+                self.assertEqual((base / "main" / "improv_serial.cpp").read_text(encoding="utf-8"), "// @PROJECT@\n")
+            targets = json.loads(manifest.read_text(encoding="utf-8"))["files"]["main/improv_serial.cpp"]["targets"]
+            self.assertEqual(sorted(targets), sorted(sync.RESTRICTED["main/improv_serial.cpp"]))   # the other project lost the file in the manifest
 
     def test_the_base_keeps_the_hardened_copies_of_the_bungard_nodes(self) -> None:
         # a node's fix that is not in the base would be written over by the next sync

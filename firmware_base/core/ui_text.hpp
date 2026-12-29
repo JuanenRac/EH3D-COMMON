@@ -38,6 +38,7 @@ enum class T : unsigned {
     WhyNoSpindleHere, SrvDegraded,
     ResumeStarts, ResumeRefused, PowerStarts, PlungeStarts,
     HeldClear, HeldPower, HeldPlunge, JogUnknown,
+    CfgLocalTls,
     Count
 };
 
@@ -187,6 +188,7 @@ inline const Row& text_row(T t) {
         {"Spindle stopped: Resume starts it; the job asks again before the head goes back", "Husillo parado: Reanudar lo arranca; se vuelve a preguntar antes de que el cabezal regrese", "Mandrino fermo: Riprendi lo avvia; si chiede ancora prima che la testa torni", "Spindel steht: Fortsetzen startet sie; vor der Rückfahrt wird erneut gefragt", "Broche arrêtée : Reprendre la démarre ; on redemande avant le retour de la tête", "Fuso parado: Retomar arranca-o; volta a perguntar antes de a cabeça regressar", "主轴已停止：按继续启动主轴；加工头返回前会再次确认", "スピンドル停止中：再開で始動します。ヘッドが戻る前にもう一度確認します"},
         {"The spindle turns: Resume moves the head and takes the tool down into the work", "El husillo gira: Reanudar mueve el cabezal y baja la herramienta a la pieza", "Il mandrino gira: Riprendi muove la testa e fa scendere l'utensile nel pezzo", "Spindel läuft: Fortsetzen bewegt den Kopf und taucht das Werkzeug ins Werkstück", "La broche tourne : Reprendre déplace la tête et descend l'outil dans la pièce", "O fuso roda: Retomar move a cabeça e desce a ferramenta para a peça", "主轴在转：按继续移动加工头，刀具下到工件中", "スピンドル回転中：再開でヘッドが動き、工具がワークに下ります"},
         {"The place of the head is not known yet: wait for the position from the server", "Aún no se conoce dónde está el cabezal: espere la posición del servidor", "La posizione della testa non è ancora nota: attendere la posizione dal server", "Die Position des Kopfes ist noch nicht bekannt: auf die Position vom Server warten", "La position de la tête n'est pas encore connue : attendez la position du serveur", "A posição da cabeça ainda não é conhecida: aguarde a posição do servidor", "尚不知道刀头位置：请等待服务器的位置", "ヘッドの位置がまだ分かりません：サーバーの位置を待ってください"},
+        {"A .local name needs server_tls on and server_pin: nothing is sent", "Un nombre .local exige server_tls on y server_pin: no se envía nada", "Un nome .local richiede server_tls on e server_pin: non si invia nulla", "Ein .local-Name braucht server_tls on und server_pin: nichts wird gesendet", "Un nom .local exige server_tls on et server_pin : rien n'est envoyé", "Um nome .local exige server_tls on e server_pin: nada é enviado", "名称以 .local 结尾时须开启 server_tls 并填写 server_pin：不发送任何内容", "名前が .local なら server_tls と server_pin が必要です：何も送信しません"},
     }};
     return rows[static_cast<std::size_t>(t)];
 }

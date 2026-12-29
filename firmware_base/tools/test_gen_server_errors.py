@@ -5,6 +5,9 @@
 # =============================================================================
 # Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 """Tests of tools/gen_server_errors.py: the header it writes is well formed and, when the server and the phone app are next to this repository, it is the one on disk."""
+import contextlib
+import io
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -52,6 +55,34 @@ class SourcesTests(unittest.TestCase):
         codes = {item["code"] for item in json.loads(gen.CODES.read_text(encoding="utf-8"))}
         table = json.loads(gen.TABLE.read_text(encoding="utf-8"))
         self.assertEqual(set(table) - codes, set())
+
+
+class BehindTests(unittest.TestCase):
+    """The check of CI: the codes of the screen against the list of the server."""
+
+    def ours(self):
+        return sorted(gen.codes_of_header(gen.OUT.read_text(encoding="utf-8")))
+
+    def run_check(self, codes):
+        raw = json.dumps([{"code": c} for c in codes]).encode("utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            return gen.check_against_server(lambda: raw), out.getvalue()
+
+    def test_the_codes_of_the_header_are_read(self):
+        self.assertEqual(gen.codes_of_header(gen.header({"zeta": EIGHT, "a_1": EIGHT})), {"zeta", "a_1"})
+
+    def test_the_same_list_passes(self):
+        self.assertEqual(self.run_check(self.ours())[0], 0)
+
+    def test_a_new_or_a_removed_code_fails_and_is_named(self):
+        code, out = self.run_check(self.ours() + ["a_brand_new_code"])
+        self.assertEqual(code, 1)
+        self.assertIn("a_brand_new_code", out)
+        self.assertEqual(self.run_check(self.ours()[1:])[0], 1)
+
+    def test_a_server_that_cannot_be_read_is_a_failure(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(gen.check_against_server(lambda: b"[]"), 1)
 
 
 if __name__ == "__main__":
