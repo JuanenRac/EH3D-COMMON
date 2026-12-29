@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A slot written with `G85` between its two ends is named as a slot:** a line such as `X..Y..G85X..Y..` of a drill file gave "a line of the drill file cannot be read"; it is now among the lines that are not holes, as the other slots are, and the holes after it keep the right position.
+
 ## [0.5.5] - Signed sign requests, nodes require a board mark and stricter imports
 
 ### Added
