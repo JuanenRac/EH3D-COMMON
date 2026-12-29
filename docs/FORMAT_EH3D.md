@@ -430,8 +430,16 @@ The project container is `eh3d-container` with the strict policy: names in Unico
 | `EH3D-PKG-024` | The format of a branch is of another major than the program supports |
 | `EH3D-PKG-025` | Another program saved the file since it was read, so nothing was written over it |
 | `EH3D-PKG-026` | There is a signature already and replacing it was not agreed to |
+| `EH3D-PKG-027` | A name that some system cannot hold or that shows something else than it is (a warning) |
+| `EH3D-PKG-028` | Records of manufacture that do not agree (a warning) |
+| `EH3D-PKG-029` | The `x-` folders are not those the signature of the project names (a warning) |
+| `EH3D-PKG-030` | The preview picture cannot be used (a warning) |
 
-A code never changes its meaning and is never reused.
+A code never changes its meaning and is never reused. A warning never makes a file fail.
+
+### Names, the preview and the `x-` folders
+
+A writer does not add a name that holds `<`, `>`, `"`, `|`, `?`, `*` or a character that is not seen or turns the direction of the text, nor a file with the name of a folder of another entry (`EH3D-PKG-001`); a name that is there is kept, and taking a branch out leaves that file and says so. `common/meta/meta.json` may name one picture of the project in `preview` (`preview/`, `png`, `jpg`, `jpeg` or `webp`, at most 2 MiB). It is in clear: `encrypt-branch` says so and `--remove-preview` removes it, and an export that leaves a branch behind leaves it too, unless `--keep-preview` is given. Signing a project writes in `extensions` the identifier and the hash of each `x-` folder; a folder that is not as listed is the warning `029` and is not signed.
 
 ## Versions
 
@@ -446,7 +454,7 @@ eh3d-project fabrication list FILE [--json]
 eh3d-project fabrication validate FILE
 eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json] [--cargo-home DIR]
 eh3d-project profiles [NAME]
-eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include B]... [--exclude B]... [--mark code|cad|origin]... [--revision T] [--created T] [--key KEYFILE [--password-stdin]] [--sign-branches] [--yes]
+eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include B]... [--exclude B]... [--mark code|cad|origin]... [--revision T] [--created T] [--key KEYFILE [--password-stdin]] [--sign-branches] [--keep-preview] [--yes]
 eh3d-project sign-request REQUEST --key KEYFILE [--source FILE] [--out FILE] [--password-stdin] [--yes]
 eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--accept-unsigned] [--replace] [--yes]
 eh3d-project info FILE [--json]
@@ -454,7 +462,7 @@ eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--req
 eh3d-project extract-branch FILE BRANCH OUT_DIR
 eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj
 eh3d-project keygen KEYFILE
-eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]
+eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin] [--remove-preview]
 eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]
 eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project]
 eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]

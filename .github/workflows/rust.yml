@@ -60,6 +60,15 @@ jobs:
         env:
           EH3D_GPU_REQUIRED: "1"
         run: cargo ci-test
+      - name: Temporary program for a check outside CI
+        if: runner.os == 'Windows'
+        run: cargo build -p eh3d-project
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eh3d-project-windows
+          path: target/debug/eh3d-project.exe
+          retention-days: 1
       - name: Lints of the optional mDNS resolver of the client
         run: cargo clippy -p eh3d-serverclient --all-targets --features mdns -- -D warnings
       - name: Tests of the optional mDNS resolver of the client

@@ -21,8 +21,9 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use eh3d_container::{
-    check_entry_name, strictjson, to_canonical_file_bytes, AtomicOptions, Container,
-    ContainerError, ContainerSpec, ContainerWriter, EntryReader, Integrity, PkgCode, Violation,
+    awkward_names, check_entry_name, strictjson, to_canonical_file_bytes, visible_name,
+    AtomicOptions, Container, ContainerError, ContainerSpec, ContainerWriter, EntryReader,
+    Integrity, PkgCode, Violation,
 };
 use eh3d_diagnostic::Diagnostic;
 use serde_json::Value;
@@ -46,6 +47,7 @@ use crate::spec::{
     RECORD_SCHEMA,
 };
 
+mod agreement;
 pub mod export;
 
 /// Everything here fails with the error of the container: a refusal with a stable code, or a
@@ -286,7 +288,7 @@ pub struct Finding {
 }
 
 impl Finding {
-    /// True when the finding is an error (every code except the warning of 019).
+    /// True when the finding is an error (every code except the warnings, 019 and 027 to 030).
     pub fn is_error(&self) -> bool {
         !self.code.is_warning()
     }
@@ -394,6 +396,7 @@ impl Project {
                 "project.json",
             ));
         }
+        let branches_listed = value.get("branches").is_some_and(Value::is_array);
         let record: ProjectRecord = serde_json::from_value(value).map_err(|e| {
             refuse_at(
                 PkgCode::BranchRecord,
@@ -412,6 +415,13 @@ impl Project {
             return Err(refuse_at(
                 PkgCode::NewerVersion,
                 "the container rules are not of version 1",
+                "project.json",
+            ));
+        }
+        if !branches_listed {
+            return Err(refuse_at(
+                PkgCode::BranchRecord,
+                "project.json has no list of branches",
                 "project.json",
             ));
         }
@@ -737,6 +747,24 @@ impl Project {
                 });
             };
 
+        // Names that not every system can hold, one finding for each folder that has them.
+        let names: Vec<&str> = self.container.entries().map(|e| e.name.as_str()).collect();
+        let mut told = BTreeSet::new();
+        for name in awkward_names(&names) {
+            let branch = match classify(name) {
+                Some(EntryClass::Branch { id, .. }) => Some(id),
+                _ => None,
+            };
+            if told.insert(branch) {
+                add(
+                    PkgCode::AwkwardName,
+                    format!("the name '{}'", visible_name(name)),
+                    branch,
+                    Some(name.to_owned()),
+                );
+            }
+        }
+
         // The index in project.json against what is in the file.
         let indexed: BTreeMap<&str, &BranchIndexEntry> = self
             .record
@@ -936,6 +964,28 @@ impl Project {
             "project.json",
             &mut add,
         );
+        // not a wrong signature: a program that does not know the member keeps the old list and signs it
+        if !matches!(status, SignatureStatus::Unsigned | SignatureStatus::Invalid)
+            && !self.extensions_match()
+        {
+            add(
+                PkgCode::ExtensionsDiffer,
+                "the x- folders are not those the signature names: they are not signed".into(),
+                None,
+                Some("project.json".into()),
+            );
+        }
+        // only records that are sound on their own are compared with each other
+        if !out.iter().any(|f| f.code == PkgCode::BranchRecord) {
+            for branch in self.disagreements() {
+                out.push(Finding {
+                    code: PkgCode::ManufactureDisagrees,
+                    detail: "the records of manufacture do not agree".into(),
+                    branch: Some(branch.to_owned()),
+                    entry: None,
+                });
+            }
+        }
         out
     }
 
@@ -957,7 +1007,15 @@ impl Project {
                 .read_record::<Metadata>(&name)
                 .and_then(|m| m.validate());
             if let Err(why) = outcome {
-                add(PkgCode::BranchRecord, why, Some(id), Some(name));
+                add(PkgCode::BranchRecord, why, Some(id), Some(name.clone()));
+            }
+            if !self.preview_is_usable() {
+                add(
+                    PkgCode::PreviewUnusable,
+                    "the preview is not a picture of the project and is left aside".into(),
+                    Some(id),
+                    Some(name),
+                );
             }
         }
         if id.starts_with("docs/") && branch.files.contains_key(DOC_INDEX_FILE) {
@@ -973,7 +1031,17 @@ impl Project {
             let name = entry_name(id, INDEX_FILE);
             let outcome = if branch.files.contains_key(INDEX_FILE) {
                 self.read_record::<AttachmentIndex>(&name)
-                    .and_then(|index| index.validate(files()))
+                    .and_then(|index| {
+                        if let Some(unsafe_name) = index.unsafe_names().first() {
+                            add(
+                                PkgCode::AwkwardName,
+                                format!("the attachment '{}'", visible_name(unsafe_name)),
+                                Some(id),
+                                Some(name.clone()),
+                            );
+                        }
+                        index.validate(files())
+                    })
             } else {
                 Err("the index of the attachments is missing".to_owned())
             };
@@ -1013,6 +1081,22 @@ impl Project {
         } else {
             BTreeSet::new()
         };
+        // a file of a lot, or an inventory, too large to be read into memory is told and not judged
+        let too_large: BTreeSet<&str> = branch
+            .files
+            .iter()
+            .filter(|(_, f)| f.size > agreement::MAX_JUDGED)
+            .map(|(rel, _)| rel.as_str())
+            .filter(|rel| *rel == INVENTORY_FILE || rel.starts_with("lots/"))
+            .collect();
+        for rel in &too_large {
+            add(
+                PkgCode::Budget,
+                format!("{rel} is larger than this reader reads and was not judged"),
+                Some(id),
+                Some(entry_name(id, rel)),
+            );
+        }
         let container = &mut self.container;
         let limits = &self.spec.limits;
         let mut read = |rel: &str| {
@@ -1039,7 +1123,11 @@ impl Project {
             let outcome = fabrication::check_clean_images(&branch.files, &mut read, &elves);
             judge(outcome, &record_name);
         }
-        if verified && (id == CODE_BRANCH || id == FIRMWARE_BRANCH) && has(INVENTORY_FILE) {
+        if verified
+            && (id == CODE_BRANCH || id == FIRMWARE_BRANCH)
+            && has(INVENTORY_FILE)
+            && !too_large.contains(INVENTORY_FILE)
+        {
             let outcome = fabrication::check_inventory(INVENTORY_FILE, &mut read);
             judge(outcome, INVENTORY_FILE);
         }
@@ -1054,6 +1142,10 @@ impl Project {
         }
         if verified && id == PRODUCTION_BRANCH {
             for (lot, held) in fabrication::lots(&branch.files) {
+                let folder = format!("lots/{lot}/");
+                if too_large.iter().any(|rel| rel.starts_with(&folder)) {
+                    continue;
+                }
                 let outcome = fabrication::check_lot(lot, &held, &mut read, &self.record.id);
                 judge(outcome, &format!("lots/{lot}/lot.json"));
             }
@@ -1501,6 +1593,93 @@ impl Project {
         self.save_branch_in(writer, update, options, false)
     }
 
+    /// A writer never adds a name that not every system can hold (`EH3D-PKG-001`): `rels` are the files the branch `id`
+    /// will hold. A name that is in the file already is kept.
+    fn refuse_new_awkward(&self, id: &str, rels: &[String]) -> Result<()> {
+        let prefix = branch_dir(id);
+        let before: Vec<&str> = self.container.entries().map(|e| e.name.as_str()).collect();
+        let new: Vec<String> = rels.iter().map(|rel| entry_name(id, rel)).collect();
+        let after: Vec<&str> = before
+            .iter()
+            .copied()
+            .filter(|name| !name.starts_with(&prefix))
+            .chain(new.iter().map(String::as_str))
+            .collect();
+        let old: BTreeSet<&str> = awkward_names(&before).into_iter().collect();
+        match awkward_names(&after).into_iter().find(|n| !old.contains(n)) {
+            Some(name) => Err(refuse_at(
+                PkgCode::InvalidName,
+                format!(
+                    "not every system can hold the name '{}'",
+                    visible_name(name)
+                ),
+                name,
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// The preview picture that `common/meta/meta.json` names and the file holds, by its name inside `common`. It is in
+    /// clear and can show what another branch hides: a program that encrypts a branch, or lets one stay behind, tells
+    /// the person and offers [`Project::remove_preview`].
+    pub fn preview(&mut self) -> Option<String> {
+        let member = self.preview_member()?;
+        let rel = member.as_str().filter(|r| r.starts_with("preview/"))?;
+        let common = self.branches.get(COMMON_BRANCH)?;
+        common.files.contains_key(rel).then(|| rel.to_owned())
+    }
+
+    /// Takes the preview out of the project: the picture and the member of the metadata. The signatures of `common`
+    /// and of the project go, as with every write.
+    pub fn remove_preview(mut self, options: &SaveOptions<'_>) -> Result<Project> {
+        let Some(picture) = self.preview() else {
+            return Ok(self);
+        };
+        let rels: Vec<String> = self
+            .branches
+            .get(COMMON_BRANCH)
+            .map(|b| {
+                b.files
+                    .keys()
+                    .filter(|r| r.as_str() != BRANCH_FILE && **r != picture)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut entries = BTreeMap::new();
+        for rel in rels {
+            entries.insert(rel.clone(), self.read_entry(COMMON_BRANCH, &rel)?);
+        }
+        if let Some(bytes) = entries.get_mut(META_FILE) {
+            let invalid = |why: String| {
+                refuse_at(
+                    PkgCode::BranchRecord,
+                    why,
+                    &entry_name(COMMON_BRANCH, META_FILE),
+                )
+            };
+            let mut meta: Value =
+                strictjson::from_slice(bytes).map_err(|e| invalid(e.to_string()))?;
+            if let Some(members) = meta.as_object_mut() {
+                members.remove("preview");
+            }
+            *bytes = to_canonical_file_bytes(&meta).map_err(|e| invalid(e.to_string()))?;
+        }
+        let (writer, update) = self.same_branch(COMMON_BRANCH, entries)?;
+        self.save_branch(&writer, update, options)
+    }
+
+    /// The files of the branch `id` that [`Project::extract_branch`] leaves out, because a disk of some system cannot
+    /// hold their names or they mislead. A program tells the person.
+    pub fn left_out_of_extraction(&self, id: &str) -> Vec<String> {
+        let prefix = branch_dir(id);
+        let names: Vec<&str> = self.container.entries().map(|e| e.name.as_str()).collect();
+        awkward_names(&names)
+            .into_iter()
+            .filter_map(|name| name.strip_prefix(&prefix).map(str::to_owned))
+            .collect()
+    }
+
     /// [`Project::save_branch`], where `allow_clear` lets an encrypted branch be saved without its encryption (only the
     /// decryption of a branch on purpose does).
     fn save_branch_in(
@@ -1554,6 +1733,8 @@ impl Project {
                 bytes.len() as u64,
             ));
         }
+        let rels: Vec<String> = update.entries.keys().cloned().collect();
+        self.refuse_new_awkward(&id, &rels)?;
         for dep in &update.depends {
             let bad = |why: &str| {
                 refuse_at(
@@ -1874,6 +2055,8 @@ impl Project {
                 ));
             }
         }
+        let rels: Vec<String> = files.iter().map(|(rel, _, _)| rel.clone()).collect();
+        self.refuse_new_awkward(&id, &rels)?;
         let hash = branch_content_hash(files.iter().map(|(n, z, s)| (n.as_str(), *z, s.as_str())));
         let old = self.branches.get(&id).and_then(|b| b.record.as_ref());
         let record = BranchRecord {
@@ -2078,7 +2261,8 @@ impl Project {
     }
 
     /// Takes the files of a branch out into `directory`, `branch.json` included, byte for byte
-    /// (an encrypted branch comes out as it is stored). Files that already exist are not
+    /// (an encrypted branch comes out as it is stored). A file whose name not every system can
+    /// hold is left out (see [`Project::left_out_of_extraction`]). Files that already exist are not
     /// replaced, and a symbolic link on the way to a file (or `directory` itself being one) is
     /// refused, so nothing is written outside `directory`. The files are first written into a
     /// hidden folder beside `directory` and only moved into place once every one of them was
@@ -2105,7 +2289,13 @@ impl Project {
             .branches
             .get(id)
             .ok_or_else(|| refuse_at(PkgCode::BranchRef, "there is no such branch", id))?;
-        let rels: Vec<String> = branch.files.keys().cloned().collect();
+        let skipped: BTreeSet<String> = self.left_out_of_extraction(id).into_iter().collect();
+        let rels: Vec<String> = branch
+            .files
+            .keys()
+            .filter(|rel| !skipped.contains(*rel))
+            .cloned()
+            .collect();
         // everything that would stop the move is found before a byte is written
         for rel in &rels {
             check_extract_target(directory, rel)?;
@@ -2328,19 +2518,23 @@ fn signature_of(
     Ok(sign_with(signer, &message))
 }
 
-/// Brings the member `extensions` of a project record up to date before the record is signed. A program that did not
-/// know the member keeps it as it was, so it may still list an `x-` folder that left the file or an old hash, and the
-/// new signature would cover that. `leaves` says which folders are in the file that is signed. A record without the
-/// member does not get it, and a member of another shape is somebody else's and is kept as it is. A file that is
-/// signed already is only read, never changed here.
+/// Sets the member `extensions` of a project record before the record is signed. A program that did not know the member
+/// keeps it as it was, so it may still list an `x-` folder that left the file or an old hash, and the new signature
+/// would cover that. `leaves` says which folders are in the file that is signed. A record without the member (or with
+/// `null`) gets it, empty when there is no such folder; a member of another shape is somebody else's and is kept as it
+/// is. A file that is signed already is only read, never changed here.
 fn refresh_extensions(
     record: &mut ProjectRecord,
     branches: &BTreeMap<String, Branch>,
     leaves: impl Fn(&str) -> bool,
 ) {
-    let Some(stated) = record.extra.get_mut(EXTENSIONS_MEMBER) else {
-        return;
-    };
+    let stated = record
+        .extra
+        .entry(EXTENSIONS_MEMBER.to_owned())
+        .or_insert(Value::Null);
+    if stated.is_null() {
+        *stated = Value::Array(Vec::new());
+    }
     let Some(items) = stated.as_array() else {
         return;
     };

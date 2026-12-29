@@ -93,9 +93,15 @@ fn a_line_that_stays_keeps_what_this_version_does_not_know() {
 }
 
 #[test]
-fn a_record_without_the_member_does_not_get_it_and_another_shape_is_kept() {
+fn a_record_without_the_member_gets_it_and_another_shape_is_kept() {
+    let dir = tempdir().unwrap();
+    let project = signed(&raw(dir.path(), None));
+    assert_eq!(
+        project.record().extra["extensions"],
+        json!([{"id": "x-new", "content_hash": hash("data.bin", &[1])}])
+    );
+    assert_valid(&project);
     for other in [
-        None,
         Some(json!({})),
         Some(json!("text")),
         Some(json!([1, 2])),

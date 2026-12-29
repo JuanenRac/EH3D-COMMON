@@ -6,6 +6,17 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **Four new warnings for a `.eh3d`, none of which makes a file fail:** `EH3D-PKG-027` for a name that some system cannot hold or that shows something else than it is (also the name of an attachment), `028` for records of manufacture that do not agree (for instance a unit passed with a value outside its limits), `029` for `x-` folders that are not those the signature of the project names, and `030` for a preview picture of `common/meta/meta.json` that cannot be used.
+- **The preview picture can be taken out:** `encrypt-branch` says that it is in clear and `--remove-preview` removes it; an export that leaves a branch behind leaves the picture too, unless `--keep-preview` is given (`ExportOptions::keep_preview`, `Project::preview`, `Project::remove_preview`).
+
+### Changed
+
+- **A writer no longer adds a name that not every system can hold** (`EH3D-PKG-001`); a name that is in a file already is kept, and `extract-branch` leaves such a file out and says so.
+- **A project without the list of its branches in `project.json` is refused** (`EH3D-PKG-015`). The programs of the suite have always written the list.
+- **Signing a project that has no member `extensions` adds it**, with the `x-` folders it has, or empty.
+- **An attachment name that is not safe is a warning** instead of the error `EH3D-PKG-015`; it is still taken out under a safe name, which now also drops the soft hyphen and other characters that are not seen.
+- **A file of a lot or an inventory above 64 MiB is not read into memory** and is told with `EH3D-PKG-012`.
+
 - **A notice of a new version that every program can share (`eh3d-update-notice`):** off until the person turns it on; turned on, it asks GitHub for the latest release at most once a day, tells the version only when the signed record of the release agrees, downloads and installs nothing and sends nothing about the person. See `docs/UPDATE_NOTICE.md`.
 
 ### Fixed
