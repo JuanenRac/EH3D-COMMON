@@ -120,7 +120,7 @@ fn an_export_lists_only_the_folders_that_leave() {
         }
         let package = plan(&mut project, &options).unwrap();
         let out = dir.path().join("out.eh3d");
-        let written = package
+        let mut written = package
             .write(
                 project,
                 &out,
@@ -137,6 +137,29 @@ fn an_export_lists_only_the_folders_that_leave() {
         assert_eq!(written.branch("x-new").is_some(), included);
         assert_eq!(written.record().extra["extensions"], expected);
         assert_valid(&written);
+        // the package verifies, and release.json never states a folder as a branch that is included
+        let errors: Vec<String> = written
+            .diagnose(&Checks::default())
+            .into_iter()
+            .filter(eh3d_project::Finding::is_error)
+            .map(|f| format!("{} {}", f.code, f.detail))
+            .collect();
+        assert_eq!(errors, Vec::<String>::new(), "included: {included}");
+        let release: Value =
+            serde_json::from_slice(&written.read_entry("common", "release.json").unwrap()).unwrap();
+        let stated: Vec<(&str, bool)> = release["source"]["branches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|b| b["id"] == "x-new")
+            .map(|b| ("x-new", b["included"].as_bool().unwrap()))
+            .collect();
+        let expected = if included {
+            vec![]
+        } else {
+            vec![("x-new", false)]
+        };
+        assert_eq!(stated, expected);
     }
 }
 
