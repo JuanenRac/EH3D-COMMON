@@ -87,6 +87,7 @@ def check_firmware() -> None:
     gen.ROOT = base
     gen.CODES = CODES
     gen.TABLE = GITHUB / "EH3D-ANDROID-CONTROL" / "app" / "src" / "main" / "assets" / "server-errors.json"
+    gen.STUDIO = TEXTS  # a code the phone app does not have yet takes the row of Studio
     gen.OUT = base / "core" / "server_errors_gen.hpp"
     if not gen.CODES.is_file() or not gen.TABLE.is_file():
         sys.exit("EH3D-SERVER or EH3D-ANDROID-CONTROL is not next to this repository")

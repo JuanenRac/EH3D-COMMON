@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The two touch screens share the read-only view of a pick and place head** (`firmware_base/core/head_status.hpp`), with the refusal texts of the outputs of a head (also taken from Studio while the phone application has no row), their fonts and tests; the table of the client library (`serverclient`) has the four new codes. CI takes the server and Studio at newer commits.
 - **Four new warnings for a `.eh3d`, none of which makes a file fail:** `EH3D-PKG-027` for a name that some system cannot hold or that shows something else than it is (also the name of an attachment), `028` for records of manufacture that do not agree (for instance a unit passed with a value outside its limits), `029` for `x-` folders that are not those the signature of the project names, and `030` for a preview picture of `common/meta/meta.json` that cannot be used.
 - **The preview picture can be taken out:** `encrypt-branch` says that it is in clear and `--remove-preview` removes it; an export that leaves a branch behind leaves the picture too, unless `--keep-preview` is given (`ExportOptions::keep_preview`, `Project::preview`, `Project::remove_preview`).
 - **The firmware base knows the head node's chip layer and the update from the server:** EH3D-NODE-BUNGARD-AUX takes the board-aware sources (it has its own `core/board.hpp`), and `core/server_update.hpp` is shared by the two nodes of the drilling machine.

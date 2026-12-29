@@ -42,8 +42,14 @@ class HeaderTests(unittest.TestCase):
                 gen.header({code: EIGHT})
 
 
+class StudioRowTests(unittest.TestCase):
+    def test_a_row_of_studio_is_read_in_the_order_of_the_screen(self):
+        line = "  err_a_1: [" + ", ".join(json.dumps(t) for t in EIGHT) + "],"
+        self.assertEqual(gen.studio_rows("const t = {\n" + line + "\n  other: [\"x\"],\n};"), {"a_1": EIGHT})
+
+
 class SourcesTests(unittest.TestCase):
-    @unittest.skipUnless(gen.CODES.is_file() and gen.TABLE.is_file(), "EH3D-SERVER or EH3D-ANDROID-CONTROL is not next to this repository")
+    @unittest.skipUnless(gen.CODES.is_file() and gen.TABLE.is_file() and gen.STUDIO.is_file(), "EH3D-SERVER, EH3D-ANDROID-CONTROL or EH3D-STUDIO is not next to this repository")
     def test_the_file_on_disk_is_the_one_the_sources_give(self):
         text, missing = gen.build()
         self.assertEqual(gen.OUT.read_bytes().decode("utf-8").replace("\r\n", "\n"), text)
