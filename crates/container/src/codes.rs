@@ -3,7 +3,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! The stable codes of the container: `EH3D-PKG-001` to `EH3D-PKG-026`.
+//! The stable codes of the container: `EH3D-PKG-001` to `EH3D-PKG-030`.
 //!
 //! A code never changes its meaning and is never reused. The registry that the user reads lives
 //! in the documentation repository of the suite; a test here keeps the two lists in step when the
@@ -13,7 +13,8 @@
 //! version, atomic replacement). Codes 015 to 024 belong to the project container with branches
 //! (`.eh3d`, crate `eh3d-project`): branch records, branch hashes, ownership, references between
 //! branches, seals, signatures and encryption. Codes 025 and 026 are refusals of a write that would
-//! lose something nobody agreed to lose: the work another program saved, or a signature.
+//! lose something nobody agreed to lose: the work another program saved, or a signature. Codes 027 to
+//! 030 are warnings of the project container: what a person should know about a file that is opened.
 
 use std::fmt;
 
@@ -77,11 +78,19 @@ pub enum PkgCode {
     ChangedOnDisk = 25,
     /// 026: there is a signature already and replacing it was not agreed to.
     SignatureExists = 26,
+    /// 027: a name that some systems cannot hold or that shows something else than it is (a warning).
+    AwkwardName = 27,
+    /// 028: records of manufacture that cannot all be true (a warning).
+    ManufactureDisagrees = 28,
+    /// 029: the `x-` folders are not those the signature of the project names (a warning).
+    ExtensionsDiffer = 29,
+    /// 030: the preview picture of the project cannot be used (a warning).
+    PreviewUnusable = 30,
 }
 
 impl PkgCode {
     /// Every code, in order.
-    pub const ALL: [PkgCode; 26] = [
+    pub const ALL: [PkgCode; 30] = [
         PkgCode::InvalidName,
         PkgCode::DuplicateName,
         PkgCode::SpecialEntry,
@@ -108,16 +117,20 @@ impl PkgCode {
         PkgCode::BranchVersion,
         PkgCode::ChangedOnDisk,
         PkgCode::SignatureExists,
+        PkgCode::AwkwardName,
+        PkgCode::ManufactureDisagrees,
+        PkgCode::ExtensionsDiffer,
+        PkgCode::PreviewUnusable,
     ];
 
-    /// The number part, 1 to 26.
+    /// The number part, 1 to 30.
     pub fn number(self) -> u8 {
         self as u8
     }
 
     /// The code as text, for example `EH3D-PKG-010`.
     pub fn code(self) -> &'static str {
-        const CODES: [&str; 26] = [
+        const CODES: [&str; 30] = [
             "EH3D-PKG-001",
             "EH3D-PKG-002",
             "EH3D-PKG-003",
@@ -144,6 +157,10 @@ impl PkgCode {
             "EH3D-PKG-024",
             "EH3D-PKG-025",
             "EH3D-PKG-026",
+            "EH3D-PKG-027",
+            "EH3D-PKG-028",
+            "EH3D-PKG-029",
+            "EH3D-PKG-030",
         ];
         CODES[self as usize - 1]
     }
@@ -153,10 +170,17 @@ impl PkgCode {
         PkgCode::ALL.into_iter().find(|c| c.code() == text)
     }
 
-    /// True for a code that reports something worth knowing in a file that is valid (today only
-    /// 019, derived data out of date); every other code means the operation was refused.
+    /// True for a code that reports something worth knowing in a file that is valid (019, derived
+    /// data out of date, and 027 to 030); every other code means the operation was refused.
     pub fn is_warning(self) -> bool {
-        self == PkgCode::StaleDerived
+        matches!(
+            self,
+            PkgCode::StaleDerived
+                | PkgCode::AwkwardName
+                | PkgCode::ManufactureDisagrees
+                | PkgCode::ExtensionsDiffer
+                | PkgCode::PreviewUnusable
+        )
     }
 
     /// The English title of the code (the user interface translates by the key `diag.<code>`).
@@ -188,6 +212,10 @@ impl PkgCode {
             PkgCode::BranchVersion => "Branch format version newer than supported",
             PkgCode::ChangedOnDisk => "File changed on disk since it was read",
             PkgCode::SignatureExists => "Signature there already and its replacement not agreed",
+            PkgCode::AwkwardName => "Name that some systems cannot hold or that misleads",
+            PkgCode::ManufactureDisagrees => "Records of manufacture that do not agree",
+            PkgCode::ExtensionsDiffer => "Extensions are not those the project signature names",
+            PkgCode::PreviewUnusable => "Preview that cannot be used",
         }
     }
 
@@ -233,14 +261,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_twenty_six_codes_are_numbered_without_gaps() {
+    fn the_thirty_codes_are_numbered_without_gaps() {
         for (index, code) in PkgCode::ALL.iter().enumerate() {
             assert_eq!(code.number() as usize, index + 1);
             assert_eq!(code.code(), format!("EH3D-PKG-{:03}", index + 1));
             assert_eq!(PkgCode::from_code(code.code()), Some(*code));
             assert!(!code.title().is_empty());
         }
-        assert_eq!(PkgCode::from_code("EH3D-PKG-027"), None);
+        assert_eq!(PkgCode::from_code("EH3D-PKG-031"), None);
         assert_eq!(PkgCode::from_code("EH3D-PKG-000"), None);
     }
 
@@ -257,10 +285,10 @@ mod tests {
     }
 
     #[test]
-    fn only_the_stale_code_is_a_warning() {
+    fn the_stale_code_and_the_last_four_are_warnings() {
         for code in PkgCode::ALL {
             let d = code.diagnostic("x", None);
-            if code == PkgCode::StaleDerived {
+            if code == PkgCode::StaleDerived || code.number() >= 27 {
                 assert!(code.is_warning());
                 assert_eq!(d.severity, Severity::Warning);
                 assert_eq!(d.recoverability, Some(Recoverability::Recoverable));

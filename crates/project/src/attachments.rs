@@ -506,8 +506,19 @@ impl AttachmentIndex {
         found.into_iter().map(|(_, a)| a).collect()
     }
 
-    /// Checks the index against the files of its branch (name, size, hash): the names are safe, an identifier is a SHA-256 listed
-    /// once, a link has an address, and the parts of a file inside are there with the size announced.
+    /// The names that a writer would not give (see [`sanitize_file_name`]): the index is read all the same, the finding is the
+    /// warning `EH3D-PKG-027`, and a file is taken out under [`Attachment::file_name`].
+    pub fn unsafe_names(&self) -> Vec<&str> {
+        self.attachments
+            .iter()
+            .filter(|a| a.name != a.file_name())
+            .map(|a| a.name.as_str())
+            .collect()
+    }
+
+    /// Checks the index against the files of its branch (name, size, hash): a name is a file name of at most 150 bytes, an
+    /// identifier is a SHA-256 listed once, a link has an address, and the parts of a file inside are there with the size
+    /// announced. A name that is not safe on every system is not an error here: see [`AttachmentIndex::unsafe_names`].
     pub fn validate<'a>(
         &self,
         files: impl IntoIterator<Item = (&'a str, u64, &'a str)>,
@@ -528,8 +539,11 @@ impl AttachmentIndex {
             if !seen.insert(a.sha256.as_str()) {
                 return Err(format!("'{name}' is listed twice"));
             }
-            if *name != a.file_name() {
-                return Err(format!("'{}' is not a safe name", a.file_name()));
+            if matches!(name.as_str(), "" | "." | "..")
+                || name.contains(['/', '\\'])
+                || name.len() > eh3d_filekind::MAX_FILE_NAME_BYTES
+            {
+                return Err(format!("'{}' is not a file name", a.file_name()));
             }
             check_text(name, &a.title)?;
             if a.components.len() > MAX_LINKS {

@@ -23,7 +23,7 @@
 //! eh3d-project keygen KEYFILE [--password-stdin | --no-password]
 //! eh3d-project protect-key KEYFILE [--password-stdin]
 //! eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project] [--password-stdin] [--replace-signature]
-//! eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]
+//! eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin] [--remove-preview]
 //! eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]
 //! eh3d-project extract-branch FILE BRANCH OUT_DIR
 //! eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj
@@ -60,7 +60,7 @@ use std::io::{BufRead, IsTerminal, Read};
 use std::path::Path;
 use std::process::ExitCode;
 
-use eh3d_container::AtomicOptions;
+use eh3d_container::{visible_name, AtomicOptions};
 use eh3d_project::attachments::{self, Attached};
 use eh3d_project::ed25519::{
     generate_key_files, generate_locked_key_files, key_protection, protect_key_file,
@@ -75,7 +75,7 @@ use zeroize::Zeroizing;
 mod cli_export;
 mod cli_manufacture;
 
-const USAGE: &str = "usage:\n  eh3d-project new FILE --name NAME [--units UNITS]\n  eh3d-project fabrication create FILE BRANCH DIR [--replace]\n  eh3d-project fabrication list FILE [--json]\n  eh3d-project fabrication validate FILE\n  eh3d-project profiles [NAME]\n  eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include BRANCH]... [--exclude BRANCH]... [--mark code|cad|origin]... [--revision TEXT] [--created TIME] [--key KEYFILE [--password-stdin]] [--sign-branches] [--yes]\n  eh3d-project sign-request REQUEST --key KEYFILE [--source FILE] [--out FILE] [--password-stdin] [--yes]\n  eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--accept-unsigned] [--replace] [--yes]\n  eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json] [--cargo-home DIR]\n  eh3d-project info FILE [--json]\n  eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...\n  eh3d-project extract-branch FILE BRANCH OUT_DIR\n  eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj\n  eh3d-project keygen KEYFILE [--password-stdin | --no-password]\n  eh3d-project protect-key KEYFILE [--password-stdin]\n  eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project] [--password-stdin] [--replace-signature]\n  eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]\n  eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]\n  eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]\n  eh3d-project attach-link FILE URL (--sha256 HEX [--size BYTES] | --of PATH) [--name NAME] [--title TEXT] [LINKS]\n  eh3d-project attachments FILE [--json] [LINKS]\n  eh3d-project extract-attachment FILE ID OUT_DIR [--confirm-dangerous] [--max-mb N]\n  eh3d-project attachment-links FILE ID (add|remove) LINKS\n  eh3d-project detach FILE ID\nLINKS: --ref R5, --value 10k, --part NUMBER, --maker-part MAKER NUMBER (each as often as needed)";
+const USAGE: &str = "usage:\n  eh3d-project new FILE --name NAME [--units UNITS]\n  eh3d-project fabrication create FILE BRANCH DIR [--replace]\n  eh3d-project fabrication list FILE [--json]\n  eh3d-project fabrication validate FILE\n  eh3d-project profiles [NAME]\n  eh3d-project export FILE OUT (--profile NAME | --profile-file FILE) [--include BRANCH]... [--exclude BRANCH]... [--mark code|cad|origin]... [--revision TEXT] [--created TIME] [--key KEYFILE [--password-stdin]] [--sign-branches] [--keep-preview] [--yes]\n  eh3d-project sign-request REQUEST --key KEYFILE [--source FILE] [--out FILE] [--password-stdin] [--yes]\n  eh3d-project import-results FILE RESULTS [--pubkey KEY.pub]... [--accept-unsigned] [--replace] [--yes]\n  eh3d-project inventory --out FILE [--cargo Cargo.lock] [--idf dependencies.lock] [--npm package-lock.json] [--cargo-home DIR]\n  eh3d-project info FILE [--json]\n  eh3d-project verify FILE [--strict] [--require-signed BRANCH[,BRANCH...]] [--require-project-signature] [--pubkey KEY.pub]...\n  eh3d-project extract-branch FILE BRANCH OUT_DIR\n  eh3d-project extract-branch FILE manufacturing --eh3dproj OUT.eh3dproj\n  eh3d-project keygen KEYFILE [--password-stdin | --no-password]\n  eh3d-project protect-key KEYFILE [--password-stdin]\n  eh3d-project sign FILE --key KEYFILE [--branch BRANCH[,BRANCH...]] [--project] [--password-stdin] [--replace-signature]\n  eh3d-project encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin] [--remove-preview]\n  eh3d-project decrypt-branch FILE BRANCH (--out DIR | --in-place) [--password-stdin]\n  eh3d-project attach FILE PATH [--name NAME] [--title TEXT] [--url URL] [LINKS] [--max-mb N]\n  eh3d-project attach-link FILE URL (--sha256 HEX [--size BYTES] | --of PATH) [--name NAME] [--title TEXT] [LINKS]\n  eh3d-project attachments FILE [--json] [LINKS]\n  eh3d-project extract-attachment FILE ID OUT_DIR [--confirm-dangerous] [--max-mb N]\n  eh3d-project attachment-links FILE ID (add|remove) LINKS\n  eh3d-project detach FILE ID\nLINKS: --ref R5, --value 10k, --part NUMBER, --maker-part MAKER NUMBER (each as often as needed)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -315,7 +315,7 @@ fn verify(args: &[String]) -> Result<u8, Failure> {
             f.branch.as_deref().unwrap_or("project"),
             f.entry
                 .as_deref()
-                .map_or(String::new(), |e| format!(" {e}"))
+                .map_or(String::new(), |e| format!(" {}", visible_name(e)))
         );
         failed |= f.is_error() || strict;
     }
@@ -517,16 +517,18 @@ fn sign(args: &[String]) -> Result<u8, Failure> {
     Ok(0)
 }
 
-/// `encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin]`: seals every file of one branch.
+/// `encrypt-branch FILE BRANCH [--key-id ID] [--password-stdin] [--remove-preview]`: seals every file of one branch.
 fn encrypt_branch(args: &[String]) -> Result<u8, Failure> {
     let [file, branch, rest @ ..] = args else {
         return Err(Failure::Usage);
     };
     let (mut key_id, mut from_stdin) = ("branch-key".to_owned(), false);
+    let mut remove_preview = false;
     let mut i = 0;
     while i < rest.len() {
         match rest[i].as_str() {
             "--password-stdin" => from_stdin = true,
+            "--remove-preview" => remove_preview = true,
             "--key-id" => {
                 i += 1;
                 key_id = rest.get(i).ok_or(Failure::Usage)?.clone();
@@ -535,9 +537,21 @@ fn encrypt_branch(args: &[String]) -> Result<u8, Failure> {
         }
         i += 1;
     }
-    let project = open(file)?;
+    let mut project = open(file)?;
     let password = new_password(from_stdin)?;
-    project.encrypt_branch(branch, &password, &key_id, &SaveOptions::default())?;
+    // the picture is in clear and may show what the branch is about to hide
+    let preview = project.preview().filter(|_| branch != "common");
+    let project = project.encrypt_branch(branch, &password, &key_id, &SaveOptions::default())?;
+    match preview {
+        Some(_) if remove_preview => {
+            project.remove_preview(&SaveOptions::default())?;
+            println!("the preview picture was removed");
+        }
+        Some(_) => eprintln!(
+            "warning: the project has a preview picture in clear, which may show what the branch holds; --remove-preview takes it out"
+        ),
+        None => {}
+    }
     println!("encrypted the branch {branch} with the key {key_id}; the names and sizes of its files stay visible");
     Ok(0)
 }
@@ -586,6 +600,12 @@ fn extract(args: &[String]) -> Result<u8, Failure> {
         [file, branch, out] => {
             let mut project = open(file)?;
             let count = project.extract_branch(branch, Path::new(out))?;
+            for name in project.left_out_of_extraction(branch) {
+                println!(
+                    "left out: {} (not every system can hold this name)",
+                    visible_name(&name)
+                );
+            }
             println!("{count} files written to {out}");
             Ok(0)
         }

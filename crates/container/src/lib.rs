@@ -56,7 +56,9 @@ pub use id::{
     SystemClock, SystemRandom,
 };
 pub use integrity::{sha256_hex, Integrity, IntegrityEntry, IntegrityError};
-pub use policy::{check_name, collision_key, is_windows_reserved, Policy};
+pub use policy::{
+    awkward_names, check_name, collision_key, is_unseen, is_windows_reserved, visible_name, Policy,
+};
 pub use reader::{Container, EntryInfo, EntryReader};
 pub use spec::{
     check_entry_name, Budget, ContainerSpec, EntryOrder, JsonForm, Limits, Method, NameError,

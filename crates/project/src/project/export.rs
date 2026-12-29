@@ -25,6 +25,7 @@ use super::{
     assemble, index_line, refuse, refuse_at, signature_of, Checks, OldFile, OpenOptions, Plan,
     Project, Result, PROJECT_ID_MEMBER, RECORD_HASH_MEMBER,
 };
+use crate::meta::META_FILE;
 use crate::records::{
     branch_content_hash, BranchRecord, ProjectRecord, BRANCH_SIGNATURE_LABEL,
     PROJECT_SIGNATURE_LABEL,
@@ -98,6 +99,9 @@ pub struct ExportOptions {
     pub exclude: BTreeSet<String>,
     /// The sources marked by hand for this export: `code`, `cad`, `origin`.
     pub marked: BTreeSet<String>,
+    /// Keep the preview picture although a branch stays behind. It can show what was left out, so it is kept only when
+    /// the person says yes after seeing it.
+    pub keep_preview: bool,
     /// A text for the revision of the product.
     pub revision: Option<String>,
     /// The time, as the caller writes it.
@@ -112,6 +116,7 @@ impl ExportOptions {
             include: BTreeSet::new(),
             exclude: BTreeSet::new(),
             marked: BTreeSet::new(),
+            keep_preview: false,
             revision: None,
             created: None,
         }
@@ -419,9 +424,23 @@ pub fn plan(project: &mut Project, options: &ExportOptions) -> Result<Package> {
         }
     }
 
+    let hidden = report.left_out.iter().any(|b| !b.starts_with("x-"));
+    let preview = if hidden && !options.keep_preview {
+        preview_to_drop(project)?
+    } else {
+        None
+    };
+    if preview.is_some() {
+        report.warnings.push(
+            "the preview picture stays behind, because it can show a branch that does not leave"
+                .to_owned(),
+        );
+    }
+
     common_branch(
         project,
         options,
+        preview,
         &included,
         &mut skip,
         &mut extra,
@@ -549,11 +568,30 @@ fn licences(branch: &str, bytes: &[u8], report: &mut Report) -> Result<()> {
     Ok(())
 }
 
+/// The preview that stays behind: the name of its picture inside `common` and the metadata without the member. A member
+/// that does not name a preview is somebody else's and stays.
+fn preview_to_drop(project: &mut Project) -> Result<Option<(String, Vec<u8>)>> {
+    let Some(member) = project.preview_member() else {
+        return Ok(None);
+    };
+    let Some(picture) = member.as_str().filter(|p| p.starts_with("preview/")) else {
+        return Ok(None);
+    };
+    let entry = entry_name(COMMON, META_FILE);
+    let mut meta: Value = serde_json::from_slice(&project.read_entry(COMMON, META_FILE)?)
+        .map_err(|e| invalid(e.to_string(), &entry))?;
+    if let Some(members) = meta.as_object_mut() {
+        members.remove("preview");
+    }
+    Ok(Some((picture.to_owned(), json_bytes(&meta, &entry)?)))
+}
+
 /// Writes `common/release.json` and the record of `common`.
 #[allow(clippy::too_many_arguments)]
 fn common_branch(
     project: &Project,
     options: &ExportOptions,
+    preview: Option<(String, Vec<u8>)>,
     included: &BTreeSet<String>,
     skip: &mut BTreeSet<String>,
     extra: &mut BTreeMap<String, Vec<u8>>,
@@ -602,12 +640,23 @@ fn common_branch(
     }
     let bytes = manufacture::record_bytes(&release)?;
 
+    if let Some((picture, _)) = &preview {
+        skip.insert(entry_name(COMMON, picture));
+    }
     let mut held: BTreeMap<String, (u64, String)> = BTreeMap::new();
     for (rel, file) in old.iter().flat_map(|b| b.files.iter()) {
         let name = entry_name(COMMON, rel);
         if rel != BRANCH_FILE && !skip.contains(&name) {
             held.insert(rel.clone(), (file.size, file.sha256.clone()));
         }
+    }
+    if let Some((_, meta)) = preview {
+        held.insert(
+            META_FILE.to_owned(),
+            (meta.len() as u64, eh3d_container::sha256_hex(&meta)),
+        );
+        skip.insert(entry_name(COMMON, META_FILE));
+        extra.insert(entry_name(COMMON, META_FILE), meta);
     }
     held.insert(
         RELEASE.to_owned(),

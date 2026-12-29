@@ -59,6 +59,7 @@ pub fn export(args: &[String]) -> Result<u8, Failure> {
             "--yes" => yes = true,
             "--password-stdin" => from_stdin = true,
             "--sign-branches" => sign_branches = true,
+            "--keep-preview" => options.keep_preview = true,
             name => {
                 let value = words.next().ok_or(Failure::Usage)?.clone();
                 match name {
