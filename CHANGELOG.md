@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-- **Firmware base:** the error table of the touch screens has `pnp_head_check_missing` in eight languages.
+- **Firmware base:** the error tables of the client library and of the touch screens have `pnp_head_check_missing` in eight languages.
 
 ## [0.5.6] - Common: signed file and export fixes, reader warnings, shared node base
 
