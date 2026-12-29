@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The two touch screens share the read-only view of a pick and place head** (`firmware_base/core/head_status.hpp`), with the refusal texts of the outputs of a head (also taken from Studio while the phone application has no row), their fonts and tests; the table of the client library (`serverclient`) has the four new codes. CI takes the server and Studio at newer commits.
 - **The firmware base knows the head node's chip layer and the update from the server:** EH3D-NODE-BUNGARD-AUX takes the board-aware sources (it has its own `core/board.hpp`), and `core/server_update.hpp` is shared by the two nodes of the drilling machine.
 - **A notice of a new version that every program can share (`eh3d-update-notice`):** off until the person turns it on; turned on, it asks GitHub for the latest release at most once a day, tells the version only when the signed record of the release agrees, downloads and installs nothing and sends nothing about the person. See `docs/UPDATE_NOTICE.md`.
 

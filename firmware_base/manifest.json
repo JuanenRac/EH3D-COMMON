@@ -84,6 +84,12 @@
         "EH3D-NODE-HMI-GUI": "core/gsl3680.hpp"
       }
     },
+    "core/head_status.hpp": {
+      "targets": {
+        "EH3D-NODE-BUNGARD-HMI": "core/head_status.hpp",
+        "EH3D-NODE-HMI-GUI": "core/head_status.hpp"
+      }
+    },
     "core/hmi_config.hpp": {
       "targets": {
         "EH3D-NODE-BUNGARD-HMI": "core/hmi_config.hpp",

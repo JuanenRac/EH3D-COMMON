@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "../core/head_status.hpp"
 #include "../core/keyboard.hpp"
 #include "../core/server_errors.hpp"
 #include "../core/session.hpp"
@@ -416,7 +417,52 @@ static void the_code_of_the_second_step() {
     CHECK(t.logged_in());
 }
 
+// The head of a pick and place machine: read only.
+static void the_head_of_the_machine() {
+    CHECK(pnp_nodes_request().method == "GET" && pnp_nodes_request().path == "/api/v1/pnp/nodes");
+    CHECK(head_outputs_request("h/../1").method == "GET" && head_outputs_request("h/../1").path == "/api/v1/pnp/nodes/h..1/outputs");  // one segment: the slashes are gone
+    HeadView named;
+    CHECK(parse_head_node("{\"nodes\":[{\"id\":\"a\",\"kind\":\"head\",\"machine\":\"m\",\"name\":\"Jos\xC3\xA9\"}]}", "m", named) && named.name == "Jos\xC3\xA9");
+    CHECK(parse_head_node("{\"nodes\":[{\"id\":\"a\",\"kind\":\"head\",\"machine\":\"m\",\"name\":\"abcdefghijklmnopqrstuvw\xC3\xA9z\"}]}", "m", named) && named.name == "abcdefghijklmnopqrstuvw");
+
+    const std::string list =
+        "{\"nodes\":[{\"id\":\"f1\",\"kind\":\"feeder\",\"machine\":\"m1\",\"health\":\"ok\",\"ready\":true},"
+        "{\"id\":\"h0\",\"kind\":\"head\",\"machine\":\"m1\",\"enabled\":false,\"health\":\"disabled\"},"
+        "{\"id\":\"h2\",\"kind\":\"head\",\"machine\":\"m2\",\"health\":\"ok\",\"ready\":true},"
+        "{\"id\":\"h1\",\"kind\":\"head\",\"name\":\"Left\",\"machine\":\"m1\",\"enabled\":true,\"health\":\"warn\",\"ready\":true}]}";
+    HeadView v;
+    CHECK(parse_head_node(list, "m1", v) && v.known && v.id == "h1" && v.name == "Left" && v.health == "warn" && v.ready);
+    HeadView none;
+    CHECK(!parse_head_node(list, "m3", none) && !parse_head_node(list, "", none) && !parse_head_node("[]", "m1", none) && !parse_head_node("{\"nodes\":1}", "m1", none) && !none.known);
+    CHECK(head_text(none, Lang::En).empty());
+
+    const std::string outputs =
+        "{\"actuators\":[{\"id\":1,\"configured\":true,\"mode\":\"pwm\",\"percent\":40},{\"id\":2,\"configured\":false,\"mode\":\"onoff\",\"percent\":0},"
+        "{\"id\":9,\"configured\":true,\"percent\":5}],\"dispenser\":{\"configured\":true,\"phase\":\"pulsing\",\"busy\":true,\"pulses\":7},\"evidence\":\"simulator\"}";
+    CHECK(parse_head_outputs(outputs, v.outputs) && v.outputs.known && v.outputs.dispenser_configured && v.outputs.phase == "pulsing" && v.outputs.pulses == 7);
+    CHECK(v.outputs.actuators.size() == 1 && v.outputs.actuators[0].id == 1 && v.outputs.actuators[0].percent == 40);
+    HeadOutputs bad;
+    CHECK(!parse_head_outputs("{}", bad) && !parse_head_outputs("nope", bad) && !parse_head_outputs("{\"dispenser\":{},\"actuators\":[]}", bad) && !bad.known);
+
+    CHECK(head_text(v, Lang::En) == "Head Left: warning\nDispenser: dosing (pulses 7)\nActuators: 1=40%");
+    v.outputs.dispenser_configured = false;
+    v.outputs.actuators.clear();
+    CHECK(head_text(v, Lang::Es) == "Cabezal Left: aviso\nDosificador: sin configurar");
+    v.outputs.known = false;
+    v.health = "something new";
+    CHECK(head_text(v, Lang::En) == "Head Left: unknown");  // a word the screen does not know is never read as ready
+
+    // every word in the eight languages, and every character in the fonts of the screen
+    for (std::size_t w = 0; w < static_cast<std::size_t>(HeadWord::Count); ++w) {
+        for (std::size_t l = 0; l < kLangCount; ++l) {
+            const char* s = head_word(static_cast<HeadWord>(w), static_cast<Lang>(l));
+            CHECK(s != nullptr && s[0] != '\0' && std::strlen(s) < 64);
+        }
+    }
+}
+
 int main() {
+    the_head_of_the_machine();
     the_code_of_the_second_step();
     the_table();
     the_font_rule();

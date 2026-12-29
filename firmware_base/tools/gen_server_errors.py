@@ -9,7 +9,8 @@
 
 The codes come from EH3D-SERVER/docs/error-codes.json. The eight texts of a code (English, Spanish, Italian, German, French, European Portuguese, Chinese, Japanese, the
 order of lang.hpp) are the ones of the table of EH3D-ANDROID-CONTROL (app/src/main/assets/server-errors.json, itself built from the texts of EH3D-STUDIO), so the
-screen, the phone app and Studio say the same words. A code the server has and the table has not is left out of the file (the screen then shows the code itself, as the
+screen, the phone app and Studio say the same words. A code the phone app does not have yet takes its eight texts from the row `err_<code>` of EH3D-STUDIO/src/texts.ts
+(the same order), when that repository is next to this one. A code with eight texts in neither is left out of the file (the screen then shows the code itself, as the
 client library does), and the generator says which ones; `--strict` turns that into a failure. No text is ever invented here.
 
     py -3 -I tools/gen_server_errors.py            write the file
@@ -27,8 +28,21 @@ SERVER_URL = "https://raw.githubusercontent.com/JuanenRac/EH3D-SERVER/main/docs/
 GITHUB = ROOT.parent
 CODES = GITHUB / "EH3D-SERVER" / "docs" / "error-codes.json"
 TABLE = GITHUB / "EH3D-ANDROID-CONTROL" / "app" / "src" / "main" / "assets" / "server-errors.json"
+STUDIO = GITHUB / "EH3D-STUDIO" / "src" / "texts.ts"
 OUT = ROOT / "core" / "server_errors_gen.hpp"
 LANGS = 8
+STUDIO_ROW = re.compile(r'^\s*err_([a-z0-9_]+):\s*\[(.*)\],?\s*$')
+STUDIO_TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+def studio_rows(source: str) -> dict:
+    """The rows `err_<code>: ["en", "es", "it", "de", "fr", "pt", "zh", "ja"],` of the texts of Studio, as {code: [eight texts]}."""
+    rows = {}
+    for line in source.splitlines():
+        match = STUDIO_ROW.match(line)
+        if match:
+            rows[match.group(1)] = [json.loads('"' + text + '"') for text in STUDIO_TEXT.findall(match.group(2))]
+    return rows
 
 
 def c_string(text: str) -> str:
@@ -61,6 +75,8 @@ def build() -> tuple[str, list]:
     """The text of the file and the codes of the server that have no eight texts."""
     codes = sorted(item["code"] for item in json.loads(CODES.read_text(encoding="utf-8")))
     have = json.loads(TABLE.read_text(encoding="utf-8"))
+    if STUDIO.is_file():
+        have = {**studio_rows(STUDIO.read_text(encoding="utf-8")), **have}  # a row of the phone app wins
     table = {c: have[c] for c in codes if c in have and len(have[c]) == LANGS and all(t.strip() for t in have[c])}
     return header(table), [c for c in codes if c not in table]
 
@@ -119,7 +135,7 @@ def main() -> int:
         print(f"SERVER_ERRORS=PASS ({text.count(chr(10) + '    {' + chr(34))} codes, {len(missing)} without texts)")
         return 0
     OUT.write_bytes(text.encode("utf-8"))
-    print(f"wrote {OUT.relative_to(ROOT)} ({len(json.loads(TABLE.read_text(encoding='utf-8')))} codes in the table; no eight texts for: {', '.join(missing) or 'none'})")
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(codes_of_header(text))} codes in the table; no eight texts for: {', '.join(missing) or 'none'})")
     return 0
 
 

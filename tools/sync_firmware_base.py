@@ -64,7 +64,7 @@ CANDIDATES = [
 # were each project's own; they are shared now, in their union.
 # The bar of the tool changer, the stage notices, the notices, the sound files, the link to the server and the flow of a job (the chaining of the changer) are the same in both screens again.
 HMI_CANDIDATES = [
-    "core/job_bar.hpp", "core/job_memory.hpp", "core/job_tools.hpp", "core/lang.hpp", "core/notices.hpp", "core/orientation.hpp", "core/quality.hpp",
+    "core/head_status.hpp", "core/job_bar.hpp", "core/job_memory.hpp","core/job_tools.hpp", "core/lang.hpp", "core/notices.hpp", "core/orientation.hpp", "core/quality.hpp",
     "core/rack.hpp", "core/sdfiles.hpp", "core/server_link.hpp", "core/session.hpp", "core/server_errors.hpp", "core/server_errors_gen.hpp", "core/stage_notice.hpp", "core/stop_latch.hpp", "core/voice.hpp", "core/wav.hpp", "core/workflow.hpp",
     "main/board.hpp", "main/board_p4.cpp", "main/module_p4.h", "main/module_p4.c", "main/touch_gsl3680.cpp", "core/gsl3680.hpp", "tests/test_touch.cpp", "main/server_link.cpp", "main/server_link.hpp", "main/tls_pin.hpp", "tests/test_tls_pin.cpp",
     "tests/test_hmi.cpp", "tests/test_notices.cpp", "tests/test_quality.cpp", "tests/test_workflow.cpp", "tests/test_keyboard.cpp", "tests/test_locales.cpp",
