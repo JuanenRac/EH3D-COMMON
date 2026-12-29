@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **A notice of a new version that every program can share (`eh3d-update-notice`):** off until the person turns it on; turned on, it asks GitHub for the latest release at most once a day, tells the version only when the signed record of the release agrees, downloads and installs nothing and sends nothing about the person. See `docs/UPDATE_NOTICE.md`.
+
 ### Fixed
 
 - **A slot written with `G85` between its two ends is named as a slot:** a line such as `X..Y..G85X..Y..` of a drill file gave "a line of the drill file cannot be read"; it is now among the lines that are not holes, as the other slots are, and the holes after it keep the right position.
