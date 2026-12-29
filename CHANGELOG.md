@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- The third-party notices list every dependency of this version again.
+
 ### Added
 
 - **Four new warnings for a `.eh3d`, none of which makes a file fail:** `EH3D-PKG-027` for a name that some system cannot hold or that shows something else than it is (also the name of an attachment), `028` for records of manufacture that do not agree (for instance a unit passed with a value outside its limits), `029` for `x-` folders that are not those the signature of the project names, and `030` for a preview picture of `common/meta/meta.json` that cannot be used.
