@@ -130,6 +130,9 @@ struct Central<'a> {
     size: u64,
 }
 
+/// Why a local header with a ZIP64 extra field is refused where ZIP64 is not allowed (`005`).
+const LOCAL_ZIP64: &str = "the local header of an entry has a ZIP64 extra field";
+
 /// Checks that the local header at `at` says what the central directory says and returns where its local record ends
 /// (header, name, extra field, data and data descriptor), which has to be before `end`, the central directory.
 fn local_record(
@@ -157,6 +160,9 @@ fn local_record(
     reader.read_exact(&mut rest).map_err(|_| CUT)?;
     if &rest[..name_len] != central.name {
         return Err(OTHER_NAME);
+    }
+    if !zip64 && extra_has_zip64(&rest[name_len..]) {
+        return Err(LOCAL_ZIP64);
     }
     let crc32 = le32(&header, 14);
     let mut compressed = u64::from(le32(&header, 18));
@@ -602,7 +608,12 @@ impl<R: Read + Seek> Container<R> {
                 ) {
                     Ok(stop) => spans.push((local, stop)),
                     Err(why) => {
-                        return Err(Violation::new(PkgCode::DamagedArchive, why).at(name).into())
+                        let code = if why == LOCAL_ZIP64 {
+                            PkgCode::Zip64
+                        } else {
+                            PkgCode::DamagedArchive
+                        };
+                        return Err(Violation::new(code, why).at(name).into());
                     }
                 }
             }
@@ -738,6 +749,52 @@ impl<R: Read + Seek> Container<R> {
         self.archive
             .by_index_raw(i)
             .map_err(|e| damaged(&format!("the entry cannot be opened: {e}")))
+    }
+
+    /// True when the compressed size of the deflated entry `name` counts bytes after the end of its deflate stream: they
+    /// are no part of the content (`EH3D-PKG-033` in a project). Data that cannot be inflated is not told here, whoever
+    /// reads the entry refuses it. The output is thrown away and stops at the announced size.
+    pub fn bytes_after_stream(&mut self, name: &str) -> Result<bool, ContainerError> {
+        let Some(info) = self.entry(name).cloned() else {
+            return Ok(false);
+        };
+        if info.method != Method::Deflate {
+            return Ok(false);
+        }
+        let mut raw = self.raw_entry(name)?;
+        let mut inflater = flate2::Decompress::new(false);
+        let mut input = vec![0u8; 64 * 1024];
+        let mut output = vec![0u8; 64 * 1024];
+        loop {
+            let filled = raw.read(&mut input)?;
+            if filled == 0 {
+                return Ok(false);
+            }
+            let mut used = 0;
+            loop {
+                let (read, written) = (inflater.total_in(), inflater.total_out());
+                let Ok(status) = inflater.decompress(
+                    &input[used..filled],
+                    &mut output,
+                    flate2::FlushDecompress::None,
+                ) else {
+                    return Ok(false);
+                };
+                if inflater.total_out() > info.size {
+                    return Ok(false);
+                }
+                if status == flate2::Status::StreamEnd {
+                    return Ok(inflater.total_in() < info.compressed_size);
+                }
+                used += (inflater.total_in() - read) as usize;
+                let stuck = inflater.total_in() == read && inflater.total_out() == written;
+                // more input is taken once this is used and nothing is left to flush
+                if stuck || (used == filled && inflater.total_out() - written < output.len() as u64)
+                {
+                    break;
+                }
+            }
+        }
     }
 
     /// Reads a whole entry into memory, at most `max_bytes`. The announced size is checked

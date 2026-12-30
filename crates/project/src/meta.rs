@@ -142,7 +142,12 @@ impl Metadata {
         for link in &self.links {
             check_text("link title", &link.title)?;
             let web = link.url.starts_with("https://") || link.url.starts_with("http://");
-            if !web || link.url.chars().any(|c| c.is_control() || c == ' ') {
+            if !web
+                || link
+                    .url
+                    .chars()
+                    .any(|c| c.is_control() || c.is_whitespace())
+            {
                 return Err("a link is not a web address".into());
             }
         }

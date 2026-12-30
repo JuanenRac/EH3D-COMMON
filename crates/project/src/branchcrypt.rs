@@ -224,6 +224,16 @@ fn read_parameters(
     Ok((params, salt))
 }
 
+/// Whether the record of an encrypted branch is one this version can decrypt with.
+pub(crate) fn is_usable(record: &EncryptionRecord, branch: &str) -> bool {
+    read_parameters(record, branch).is_ok()
+}
+
+/// Whether `first` is the first byte of an encrypted file of this version.
+pub(crate) fn is_stored_version(first: u8) -> bool {
+    first == VERSION
+}
+
 /// Derives the key of the branch `branch` whose record is `record`, from the password. A password that is not in Unicode
 /// normal form C gives a second key, of that form, which is tried when the first one does not open a file.
 pub fn key_for(

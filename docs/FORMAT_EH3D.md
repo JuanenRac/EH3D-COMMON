@@ -410,7 +410,7 @@ Two more modules hold what was repeated between programs.
 
 ## Limits and the strict container
 
-The project container is `eh3d-container` with the strict policy: names in Unicode normal form C, no part ending in a dot or a space, no Windows device names, no duplicate once case and form are ignored, no links, devices or directory entries, no ZIP64, no encryption of ZIP entries, deflate only, flags limited, and no data after the archive. Limits of the preset: at most 50,000 entries, 4 GiB minus one byte in all, 256 MiB for one entry (1 GiB under `cad/`, `3dp/`, `cnc/`, `pnp/`, `laser/` and `manufacturing/`); a record (`project.json`, `branch.json`, an index, the metadata, a conversion report) is read up to 16 MiB; `integrity.json`, the audit log and the central directory up to 64 MiB each. The local header of an entry has the same name, method, flags, CRC and sizes as its record in the central directory (with a data descriptor, the CRC and the sizes of the local header are all zero or all the same, and the descriptor states those of the record); the local records of two entries do not share a byte and none reaches the central directory (`EH3D-PKG-007`). A JSON record that names a member twice in one object, holds half a surrogate pair or a number out of range, or nests deeper than 128 levels, is not a valid record (`EH3D-PKG-015`, `010` for `integrity.json`, `021` for the signature of a lot). The reader reads the central directory first, refuses before it decompresses, and stops at a time and memory budget. The limits are plain data that a program may read from its configuration file.
+The project container is `eh3d-container` with the strict policy: names in Unicode normal form C, no part ending in a dot or a space, no Windows device names, no duplicate once case and form are ignored, no links, devices or directory entries, no ZIP64 (also not in the extra field of a local header), no encryption of ZIP entries, deflate only, flags limited, and no data after the archive. Limits of the preset: at most 50,000 entries, 4 GiB minus one byte in all, 256 MiB for one entry (1 GiB under `cad/`, `3dp/`, `cnc/`, `pnp/`, `laser/` and `manufacturing/`); a record (`project.json`, `branch.json`, an index, the metadata, a conversion report) is read up to 16 MiB; `integrity.json`, the audit log and the central directory up to 64 MiB each. The local header of an entry has the same name, method, flags, CRC and sizes as its record in the central directory (with a data descriptor, the CRC and the sizes of the local header are all zero or all the same, and the descriptor states those of the record); the local records of two entries do not share a byte and none reaches the central directory (`EH3D-PKG-007`). A JSON record that names a member twice in one object, holds half a surrogate pair or a number out of range, or nests deeper than 128 levels, is not a valid record (`EH3D-PKG-015`, `010` for `integrity.json`, `021` for the signature of a lot). The reader reads the central directory first, refuses before it decompresses, and stops at a time and memory budget. The limits are plain data that a program may read from its configuration file.
 
 ## Diagnostic codes
 
@@ -434,8 +434,13 @@ The project container is `eh3d-container` with the strict policy: names in Unico
 | `EH3D-PKG-028` | Records of manufacture that do not agree (a warning) |
 | `EH3D-PKG-029` | The `x-` folders are not those the signature of the project names (a warning) |
 | `EH3D-PKG-030` | The preview picture cannot be used (a warning) |
+| `EH3D-PKG-031` | A branch is encrypted in a way this version cannot open (a warning; decrypting it is refused) |
+| `EH3D-PKG-032` | The parts of an attachment inside are not the content of its identifier (a warning; taking it out is refused) |
+| `EH3D-PKG-033` | Bytes after the end of the compressed data of an entry (a warning; a writer leaves them out) |
 
 A code never changes its meaning and is never reused. A warning never makes a file fail.
+
+A signed record with an integer that no double holds has no canonical form: its signature is invalid and it is not signed. An address of an attachment without a host is read, and a writer does not add one.
 
 ### Names, the preview and the `x-` folders
 

@@ -27,6 +27,7 @@ use eh3d_container::{
 };
 use eh3d_diagnostic::Diagnostic;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::attachments::{AttachmentIndex, INDEX_FILE};
 use crate::branchcrypt::{BranchKey, MAX_ENTRY_BYTES, OVERHEAD};
@@ -288,7 +289,7 @@ pub struct Finding {
 }
 
 impl Finding {
-    /// True when the finding is an error (every code except the warnings, 019 and 027 to 030).
+    /// True when the finding is an error (every code except the warnings, 019 and 027 to 033).
     pub fn is_error(&self) -> bool {
         !self.code.is_warning()
     }
@@ -334,6 +335,9 @@ pub struct Project {
     branches: BTreeMap<String, Branch>,
     audit: Vec<String>,
     integrity: Integrity,
+    /// The records (`project.json`, or the branch of a `branch.json`) with an integer that no double holds: they have
+    /// no canonical form, so they are not signed and a signature on them is invalid.
+    inexact: BTreeSet<String>,
 }
 
 fn parse_json<T: serde::de::DeserializeOwned>(
@@ -501,6 +505,10 @@ impl Project {
                 }
             }
         }
+        let mut inexact = BTreeSet::new();
+        if strictjson::holds_inexact_integer(&raw) {
+            inexact.insert("project.json".to_owned());
+        }
         let mut branches = BTreeMap::new();
         for (id, files) in grouped {
             let hash = branch_content_hash(
@@ -510,6 +518,9 @@ impl Project {
             );
             let (record, problem) = if files.contains_key(BRANCH_FILE) {
                 let bytes = container.read_limited(&entry_name(&id, BRANCH_FILE), MAX_RECORD)?;
+                if strictjson::holds_inexact_integer(&bytes) {
+                    inexact.insert(id.clone());
+                }
                 match parse_json::<BranchRecord>(&bytes, "branch.json") {
                     Ok(r) => (Some(r), None),
                     Err(e) => (None, Some(e)),
@@ -537,6 +548,7 @@ impl Project {
             branches,
             audit,
             integrity,
+            inexact,
         })
     }
 
@@ -765,6 +777,30 @@ impl Project {
             }
         }
 
+        // Bytes after the end of the compressed data of an entry, one finding for each folder that has them. Every entry
+        // is inflated once more, so only in a file that was checked.
+        if self.verified {
+            let names: Vec<String> = self.container.entries().map(|e| e.name.clone()).collect();
+            let mut told = BTreeSet::new();
+            for name in &names {
+                let branch = match classify(name) {
+                    Some(EntryClass::Branch { id, .. }) => Some(id),
+                    _ => None,
+                };
+                if !told.contains(&branch)
+                    && self.container.bytes_after_stream(name).unwrap_or(false)
+                {
+                    told.insert(branch);
+                    add(
+                        PkgCode::BytesAfterStream,
+                        "there are bytes after the end of the compressed data".into(),
+                        branch,
+                        Some(name.clone()),
+                    );
+                }
+            }
+        }
+
         // The index in project.json against what is in the file.
         let indexed: BTreeMap<&str, &BranchIndexEntry> = self
             .record
@@ -834,6 +870,14 @@ impl Project {
                 add(PkgCode::BranchRecord, why, Some(id), Some(record_entry));
                 continue;
             };
+            if record.encryption.is_some() && !self.can_be_decrypted(&branch, record) {
+                add(
+                    PkgCode::EncryptionUnopenable,
+                    "this version cannot open the encryption of the branch".into(),
+                    Some(id),
+                    Some(record_entry.clone()),
+                );
+            }
             let here = |detail: &str| detail.to_owned();
             if record.schema > RECORD_SCHEMA {
                 add(
@@ -989,6 +1033,30 @@ impl Project {
         out
     }
 
+    /// False when no password opens the encrypted branch with the encryption of this version (`031`): the parameters
+    /// of its record cannot be used, or a file has not the shape of an encrypted one.
+    fn can_be_decrypted(&mut self, branch: &Branch, record: &BranchRecord) -> bool {
+        let Some(encryption) = &record.encryption else {
+            return true;
+        };
+        if !crate::branchcrypt::is_usable(encryption, &branch.id) {
+            return false;
+        }
+        branch
+            .files
+            .iter()
+            .filter(|(rel, _)| rel.as_str() != BRANCH_FILE)
+            .all(|(rel, info)| {
+                let mut first = [0u8; 1];
+                info.size >= OVERHEAD as u64
+                    && self
+                        .container
+                        .read_stream(&entry_name(&branch.id, rel))
+                        .is_ok_and(|mut s| s.read_exact(&mut first).is_ok())
+                    && crate::branchcrypt::is_stored_version(first[0])
+            })
+    }
+
     fn check_optional(
         &mut self,
         branch: &Branch,
@@ -1040,7 +1108,17 @@ impl Project {
                                 Some(name.clone()),
                             );
                         }
-                        index.validate(files())
+                        index.validate(files()).map(|()| index)
+                    })
+                    .map(|index| {
+                        if let Some(other) = self.attachment_of_other_content(branch, &index) {
+                            add(
+                                PkgCode::AttachmentDiffers,
+                                format!("the attachment '{}'", visible_name(&other)),
+                                Some(id),
+                                Some(name.clone()),
+                            );
+                        }
                     })
             } else {
                 Err("the index of the attachments is missing".to_owned())
@@ -1058,6 +1136,47 @@ impl Project {
                 add(PkgCode::BranchRecord, why, Some(id), Some(name));
             }
         }
+    }
+
+    /// The name of an attachment inside, in several parts, that together are not the content of its identifier (`032`).
+    /// One part is compared with the identifier by [`AttachmentIndex::validate`]. Only in a file that was checked.
+    fn attachment_of_other_content(
+        &mut self,
+        branch: &Branch,
+        index: &AttachmentIndex,
+    ) -> Option<String> {
+        if !self.verified {
+            return None;
+        }
+        for attachment in index.attachments.iter().filter(|a| !a.is_link()) {
+            let dir = attachment.blob_dir();
+            let parts: Vec<&String> = branch
+                .files
+                .keys()
+                .filter(|r| r.starts_with(&dir))
+                .collect();
+            if parts.len() < 2 {
+                continue;
+            }
+            let mut hash = Sha256::new();
+            let mut buffer = [0u8; 64 * 1024];
+            for rel in parts {
+                let mut stream = self
+                    .container
+                    .read_stream(&entry_name(&branch.id, rel))
+                    .ok()?;
+                loop {
+                    match stream.read(&mut buffer).ok()? {
+                        0 => break,
+                        n => hash.update(&buffer[..n]),
+                    }
+                }
+            }
+            if crate::records::to_hex(&hash.finalize()) != attachment.sha256 {
+                return Some(attachment.name.clone());
+            }
+        }
+        None
     }
 
     /// The records of the branches of manufacture and of a package for a factory (see [`crate::fabrication`]).
@@ -1301,7 +1420,7 @@ impl Project {
         if !self.verified {
             return SignatureStatus::Unchecked;
         }
-        if !self.index_matches() || !self.records_match() {
+        if !self.index_matches() || !self.records_match() || self.inexact.contains("project.json") {
             return SignatureStatus::Invalid;
         }
         match try_signing_message(PROJECT_SIGNATURE_LABEL, &self.record) {
@@ -1330,7 +1449,10 @@ impl Project {
             return SignatureStatus::Unchecked;
         }
         // the signature covers the record, and the record covers the files only through these
-        if record.branch != branch.id || record.content_hash != branch.hash {
+        if record.branch != branch.id
+            || record.content_hash != branch.hash
+            || self.inexact.contains(&branch.id)
+        {
             return SignatureStatus::Invalid;
         }
         // a signed branch that names its project belongs to that project only
@@ -1417,6 +1539,13 @@ impl Project {
             return Err(refuse_at(
                 PkgCode::Sealed,
                 "the branch is sealed read-only",
+                id,
+            ));
+        }
+        if self.inexact.contains(id) {
+            return Err(refuse_at(
+                PkgCode::BranchRecord,
+                "the record has an integer that no double holds, so it is not signed",
                 id,
             ));
         }
@@ -2201,6 +2330,13 @@ impl Project {
             return Err(refuse_at(
                 PkgCode::BranchHash,
                 "the index does not state what the branches hold, so nothing is signed",
+                "project.json",
+            ));
+        }
+        if self.inexact.contains("project.json") {
+            return Err(refuse_at(
+                PkgCode::BranchRecord,
+                "the record has an integer that no double holds, so it is not signed",
                 "project.json",
             ));
         }

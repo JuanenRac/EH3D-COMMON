@@ -3,7 +3,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! The stable codes of the container: `EH3D-PKG-001` to `EH3D-PKG-030`.
+//! The stable codes of the container: `EH3D-PKG-001` to `EH3D-PKG-033`.
 //!
 //! A code never changes its meaning and is never reused. The registry that the user reads lives
 //! in the documentation repository of the suite; a test here keeps the two lists in step when the
@@ -14,7 +14,7 @@
 //! (`.eh3d`, crate `eh3d-project`): branch records, branch hashes, ownership, references between
 //! branches, seals, signatures and encryption. Codes 025 and 026 are refusals of a write that would
 //! lose something nobody agreed to lose: the work another program saved, or a signature. Codes 027 to
-//! 030 are warnings of the project container: what a person should know about a file that is opened.
+//! 033 are warnings of the project container: what a person should know about a file that is opened.
 
 use std::fmt;
 
@@ -86,11 +86,17 @@ pub enum PkgCode {
     ExtensionsDiffer = 29,
     /// 030: the preview picture of the project cannot be used (a warning).
     PreviewUnusable = 30,
+    /// 031: a branch is encrypted in a way this version cannot open (a warning; decrypting it is refused).
+    EncryptionUnopenable = 31,
+    /// 032: the parts of an attachment inside are not the content of its identifier (a warning; taking it out is refused).
+    AttachmentDiffers = 32,
+    /// 033: bytes after the end of the compressed data of an entry (a warning).
+    BytesAfterStream = 33,
 }
 
 impl PkgCode {
     /// Every code, in order.
-    pub const ALL: [PkgCode; 30] = [
+    pub const ALL: [PkgCode; 33] = [
         PkgCode::InvalidName,
         PkgCode::DuplicateName,
         PkgCode::SpecialEntry,
@@ -121,16 +127,19 @@ impl PkgCode {
         PkgCode::ManufactureDisagrees,
         PkgCode::ExtensionsDiffer,
         PkgCode::PreviewUnusable,
+        PkgCode::EncryptionUnopenable,
+        PkgCode::AttachmentDiffers,
+        PkgCode::BytesAfterStream,
     ];
 
-    /// The number part, 1 to 30.
+    /// The number part, 1 to 33.
     pub fn number(self) -> u8 {
         self as u8
     }
 
     /// The code as text, for example `EH3D-PKG-010`.
     pub fn code(self) -> &'static str {
-        const CODES: [&str; 30] = [
+        const CODES: [&str; 33] = [
             "EH3D-PKG-001",
             "EH3D-PKG-002",
             "EH3D-PKG-003",
@@ -161,6 +170,9 @@ impl PkgCode {
             "EH3D-PKG-028",
             "EH3D-PKG-029",
             "EH3D-PKG-030",
+            "EH3D-PKG-031",
+            "EH3D-PKG-032",
+            "EH3D-PKG-033",
         ];
         CODES[self as usize - 1]
     }
@@ -171,7 +183,7 @@ impl PkgCode {
     }
 
     /// True for a code that reports something worth knowing in a file that is valid (019, derived
-    /// data out of date, and 027 to 030); every other code means the operation was refused.
+    /// data out of date, and 027 to 033); every other code means the operation was refused.
     pub fn is_warning(self) -> bool {
         matches!(
             self,
@@ -180,6 +192,9 @@ impl PkgCode {
                 | PkgCode::ManufactureDisagrees
                 | PkgCode::ExtensionsDiffer
                 | PkgCode::PreviewUnusable
+                | PkgCode::EncryptionUnopenable
+                | PkgCode::AttachmentDiffers
+                | PkgCode::BytesAfterStream
         )
     }
 
@@ -216,6 +231,11 @@ impl PkgCode {
             PkgCode::ManufactureDisagrees => "Records of manufacture that do not agree",
             PkgCode::ExtensionsDiffer => "Extensions are not those the project signature names",
             PkgCode::PreviewUnusable => "Preview that cannot be used",
+            PkgCode::EncryptionUnopenable => "Encryption that this version cannot open",
+            PkgCode::AttachmentDiffers => {
+                "Attachment inside whose identifier is not that of its content"
+            }
+            PkgCode::BytesAfterStream => "Bytes after the end of the compressed data of an entry",
         }
     }
 
@@ -261,14 +281,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_thirty_codes_are_numbered_without_gaps() {
+    fn the_codes_are_numbered_without_gaps() {
         for (index, code) in PkgCode::ALL.iter().enumerate() {
             assert_eq!(code.number() as usize, index + 1);
             assert_eq!(code.code(), format!("EH3D-PKG-{:03}", index + 1));
             assert_eq!(PkgCode::from_code(code.code()), Some(*code));
             assert!(!code.title().is_empty());
         }
-        assert_eq!(PkgCode::from_code("EH3D-PKG-031"), None);
+        assert_eq!(PkgCode::from_code("EH3D-PKG-034"), None);
         assert_eq!(PkgCode::from_code("EH3D-PKG-000"), None);
     }
 
@@ -285,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn the_stale_code_and_the_last_four_are_warnings() {
+    fn the_stale_code_and_those_from_027_are_warnings() {
         for code in PkgCode::ALL {
             let d = code.diagnostic("x", None);
             if code == PkgCode::StaleDerived || code.number() >= 27 {

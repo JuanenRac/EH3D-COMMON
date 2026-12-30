@@ -417,7 +417,7 @@ impl Attachment {
         self.storage == Storage::Link
     }
 
-    fn blob_dir(&self) -> String {
+    pub(crate) fn blob_dir(&self) -> String {
         blob_dir(&self.sha256)
     }
 }
@@ -433,7 +433,8 @@ fn check_url(url: &str) -> Result<(), String> {
     let plain = url.len() <= MAX_URL && !url.chars().any(|c| c.is_control() || c.is_whitespace());
     let host = rest.map(|r| r.split(['/', '?', '#']).next().unwrap_or(""));
     match host {
-        Some(host) if plain && !host.is_empty() && !host.contains('@') => Ok(()),
+        // a host that is empty is read; a writer does not add one (see [`AttachRequest`])
+        Some(host) if plain && !host.contains('@') => Ok(()),
         _ => Err(
             "an address starts with https:// or http:// and has no name or password in it".into(),
         ),
@@ -678,6 +679,12 @@ impl AttachRequest {
         }
         if let Some(url) = &self.url {
             check_url(url).map_err(refused)?;
+            let without_host = url
+                .split_once("//")
+                .is_some_and(|(_, rest)| rest.is_empty() || rest.starts_with(['/', '?', '#']));
+            if without_host {
+                return Err(refused("an address a program writes names a host"));
+            }
         }
         Ok(())
     }
