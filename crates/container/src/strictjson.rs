@@ -40,6 +40,49 @@ pub fn from_slice<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
     Ok(value)
 }
 
+/// Whether the text holds an integer, a number written without a point and without an exponent, that no double holds
+/// exactly. A record with one has no canonical form. It has to be asked of the bytes as they are written: a number beyond
+/// 64 bits is rounded to a double when it is read.
+#[must_use]
+pub fn holds_inexact_integer(bytes: &[u8]) -> bool {
+    let (mut at, mut text, mut escaped) = (0usize, false, false);
+    while at < bytes.len() {
+        let byte = bytes[at];
+        at += 1;
+        if text {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => text = false,
+                _ => {}
+            }
+        } else if byte == b'"' {
+            text = true;
+        } else if byte == b'-' || byte.is_ascii_digit() {
+            let start = at - 1;
+            while at < bytes.len()
+                && matches!(bytes[at], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')
+            {
+                at += 1;
+            }
+            let Ok(number) = std::str::from_utf8(&bytes[start..at]) else {
+                continue;
+            };
+            if number.contains(['.', 'e', 'E']) || number == "-0" {
+                continue;
+            }
+            // the nearest double written out in full is the same text only when nothing was rounded
+            if number
+                .parse::<f64>()
+                .is_ok_and(|double| format!("{double:.0}") != number)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Whether the objects and arrays of the text nest deeper than `limit`.
 fn deeper_than(bytes: &[u8], limit: usize) -> bool {
     let (mut depth, mut text, mut escaped) = (0usize, false, false);
@@ -162,6 +205,20 @@ mod tests {
         assert!(read(&nested(100_000)).is_err());
         // brackets inside a text are not levels
         assert!(read(&format!("[\"\\\"{}\"]", "[".repeat(500))).is_ok());
+    }
+
+    #[test]
+    fn an_integer_that_no_double_holds_is_found_in_the_text() {
+        let exact = r#"{"a":[0,-0,9007199254740992,36893488147419103232,9007199254740993.0,1e300],"b":"9007199254740993"}"#;
+        assert!(!holds_inexact_integer(exact.as_bytes()));
+        for rounded in [
+            "9007199254740993",
+            "-9007199254740993",
+            "36893488147419103233",
+            r#"{"a":"\"","b":18446744073709551615}"#,
+        ] {
+            assert!(holds_inexact_integer(rounded.as_bytes()), "{rounded}");
+        }
     }
 
     #[test]

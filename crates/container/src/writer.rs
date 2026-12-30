@@ -258,7 +258,8 @@ impl ContainerWriter {
                 && entry.comment().is_empty()
                 && !entry.encrypted()
         };
-        if !as_written {
+        // bytes after the end of a deflate stream are never written again
+        if !as_written || from.bytes_after_stream(name)? {
             let mut stream = from.read_stream(name)?;
             self.add_stream(name, &mut stream)?;
             if self.entries.get(name).map(Source::record).as_ref() != Some(recorded) {
