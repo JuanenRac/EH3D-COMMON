@@ -149,12 +149,12 @@ fn the_emergency_stop_shuts_klipper_down_and_everything_is_refused_until_it_is_u
     assert_eq!(e.code(), Some(E_SHUTDOWN));
     assert_eq!(c.transport().sent, sent);
     assert!(c.command(Command::Home(vec![])).is_err());
-    // a stop of a machine that is stopped has nothing to do
+    // a stop of a machine that was stopped is sent again: nothing says the first one arrived
     c.command(Command::Stop).unwrap();
     c.command(Command::Unlock).unwrap();
     assert!(!c.halted());
     assert_eq!(c.status().unwrap().state, State::Idle);
-    assert_eq!(device(&c).emergency_stops, 1);
+    assert_eq!(device(&c).emergency_stops, 2);
     assert_eq!(device(&c).restarts, 1);
     // the machine must be homed again
     assert_eq!(
@@ -165,6 +165,64 @@ fn the_emergency_stop_shuts_klipper_down_and_everything_is_refused_until_it_is_u
 
 fn homed_clean() -> Sim {
     homed(Impair::clean())
+}
+
+/// A link that refuses to send the first `failures` messages.
+struct Broken {
+    link: RpcLink<KlipperDevice>,
+    failures: usize,
+}
+
+impl JsonRpcTransport for Broken {
+    fn send(&mut self, text: &str) -> io::Result<()> {
+        if self.failures > 0 {
+            self.failures -= 1;
+            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken"));
+        }
+        self.link.send(text)
+    }
+
+    fn recv(&mut self, timeout: Duration) -> io::Result<Option<String>> {
+        self.link.recv(timeout)
+    }
+}
+
+#[test]
+fn a_stop_is_sent_again_after_an_emergency_stop_that_did_not_leave() {
+    for stop in [Command::Stop, Command::JogStop] {
+        let mut c = KlipperController::new(Broken {
+            link: RpcLink::new(KlipperDevice::new(), Impair::clean()),
+            failures: 2,
+        });
+        let e = c.command(Command::EmergencyStop).unwrap_err();
+        assert!(matches!(e, Error::Link(_)), "{e:?}");
+        assert!(c.halted());
+        // still not through: the stop says so
+        let e = c.command(stop.clone()).unwrap_err();
+        assert!(matches!(e, Error::Link(_)), "{e:?}");
+        assert!(!c.transport().link.device().is_shutdown());
+        c.command(stop).unwrap();
+        assert!(c.transport().link.device().is_shutdown());
+        assert_eq!(c.transport().link.device().emergency_stops, 1);
+    }
+}
+
+#[test]
+fn a_heater_named_in_a_refusal_is_not_a_shutdown() {
+    assert_eq!(
+        klipper::classify("The value 'chamber' is not valid for HEATER"),
+        (klipper::E_OTHER, false)
+    );
+    for text in [
+        "Heater heater_bed not heating at expected rate",
+        "ADC out of range",
+    ] {
+        assert_eq!(
+            klipper::classify(text),
+            (klipper::E_THERMAL, true),
+            "{text}"
+        );
+    }
 }
 
 #[test]

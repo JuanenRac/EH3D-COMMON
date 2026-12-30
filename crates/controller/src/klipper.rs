@@ -119,15 +119,16 @@ pub fn classify(message: &str) -> (u32, bool) {
         (E_UNKNOWN, false)
     } else if m.contains("must home") {
         (E_HOME_FIRST, false)
-    } else if m.contains("out of range") {
-        (E_RANGE, false)
     } else if m.contains("mintemp")
         || m.contains("maxtemp")
         || m.contains("thermal runaway")
         || m.contains("adc out of range")
-        || m.contains("heater")
+        || m.contains("not heating at expected rate")
     {
+        // only the texts Klipper shuts down with: a refusal of one line may name a heater too
         (E_THERMAL, true)
+    } else if m.contains("out of range") {
+        (E_RANGE, false)
     } else if m.contains("shutdown")
         || m.contains("shut down")
         || m.contains("lost communication")
@@ -650,8 +651,9 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
                 moved.and(back)
             }
             Command::JogStop | Command::Stop => {
+                // `halted` says that a stop was asked for, not that it arrived: it is sent again, and a failure to send it is told
                 if self.halted {
-                    return Ok(());
+                    return self.emergency();
                 }
                 // a print that Moonraker knows is cancelled; anything else only the emergency stop can stop
                 match self.call(
