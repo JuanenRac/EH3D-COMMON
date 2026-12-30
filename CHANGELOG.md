@@ -5,6 +5,7 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 - **Firmware base:** the error tables of the client library and of the touch screens have `pnp_head_check_missing` in eight languages.
+- **Marlin: a stop turns the spindle and the coolant off.** `Stop`, a hold and the urgent stop of a job send `M5` and `M9` behind the quick stop `M410`, which only stops the motors. A jog stop leaves the tool as it was.
 
 ## [0.5.6] - Common: signed file and export fixes, reader warnings, shared node base
 

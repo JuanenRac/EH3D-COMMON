@@ -573,14 +573,36 @@ impl<T: LineTransport> MarlinController<T> {
         self.urgent.handles() > 1
     }
 
+    /// Sends `M5` or `M9` behind a stop. A board built without that output does not know the order, and has nothing to turn off.
+    fn tool_off(&mut self, line: &str) -> Result<(), Error> {
+        match self.exchange(line) {
+            Err(e) if e.code() == Some(E_UNKNOWN) => Ok(()),
+            done => done,
+        }
+    }
+
+    /// The stop: `M410` only stops the motors, so the spindle and the coolant are turned off behind it, whatever the answers are.
+    fn stop(&mut self) -> Result<(), Error> {
+        let motors = self.run("M410");
+        let spindle = self.tool_off("M5");
+        if spindle.is_ok() {
+            self.spindle_rpm = 0.0;
+        }
+        let coolant = self.tool_off("M9");
+        motors.and(spindle).and(coolant)
+    }
+
     /// Writes what was asked to go out of turn. `Ok(true)` when it ended the job.
     fn flush_urgent(&mut self) -> Result<bool, Error> {
         let mut ended = false;
         for u in self.urgent.take() {
             let bytes: Option<&[u8]> = match u {
                 // Marlin has no report that can be asked for out of turn, and no hold that can be resumed: a hold is the quick stop, which
-                // is the safe side, and a resume has nothing to resume
-                Urgent::Hold | Urgent::StopJob => Some(b"M410\n"),
+                // is the safe side, and a resume has nothing to resume. The tool goes off behind it, as with `Command::Stop`
+                Urgent::Hold | Urgent::StopJob => {
+                    self.spindle_rpm = 0.0;
+                    Some(b"M410\nM5\nM9\n")
+                }
                 Urgent::Reset => {
                     self.halted = true;
                     Some(b"M112\n")
@@ -888,7 +910,8 @@ impl<T: LineTransport> Controller for MarlinController<T> {
                 }
                 done
             }
-            Command::JogStop | Command::Stop => self.run("M410"),
+            Command::JogStop => self.run("M410"),
+            Command::Stop => self.stop(),
             Command::Home(axes) => {
                 let mut line = String::from("G28");
                 for a in axes {
@@ -1641,6 +1664,58 @@ mod tests {
         assert!(log.contains(&"M8".to_string()) && log.contains(&"M9".to_string()));
     }
 
+    fn spinning(c: &mut MarlinController<WireLink<MarlinDevice>>) {
+        c.command(Command::Spindle {
+            rpm: 10000.0,
+            clockwise: true,
+        })
+        .unwrap();
+        c.command(Command::Coolant(true)).unwrap();
+    }
+
+    #[test]
+    fn a_stop_turns_off_the_spindle_and_the_coolant() {
+        let mut c = marlin(Impair::clean(), false);
+        spinning(&mut c);
+        c.command(Command::Stop).unwrap();
+        let executed = &c.transport().device().executed;
+        assert!(
+            executed.ends_with(&["M410".to_string(), "M5".to_string(), "M9".to_string()]),
+            "{executed:?}"
+        );
+        assert_eq!(c.status().unwrap().spindle_rpm, 0.0);
+    }
+
+    #[test]
+    fn a_jog_stop_leaves_the_tool_as_it_is() {
+        let mut c = marlin(Impair::clean(), false);
+        spinning(&mut c);
+        c.command(Command::JogStop).unwrap();
+        assert_eq!(c.transport().device().executed.last().unwrap(), "M410");
+        assert_eq!(c.status().unwrap().spindle_rpm, 10000.0);
+    }
+
+    #[test]
+    fn a_board_without_spindle_or_coolant_still_stops_well() {
+        let mut dev = MarlinDevice::new();
+        dev.fail
+            .insert(2, "echo:Unknown command: \"M5\"".to_string());
+        dev.fail
+            .insert(3, "echo:Unknown command: \"M9\"".to_string());
+        let mut c = MarlinController::new(WireLink::new(dev, Impair::clean()));
+        assert_eq!(c.command(Command::Stop), Ok(()));
+    }
+
+    #[test]
+    fn a_stop_that_fails_still_asks_for_the_spindle_and_the_coolant_to_stop() {
+        let mut dev = MarlinDevice::new();
+        dev.fail.insert(1, "Error:something is wrong".to_string());
+        let mut c = MarlinController::new(WireLink::new(dev, Impair::clean()));
+        assert!(c.command(Command::Stop).is_err());
+        let heard = c.transport().heard_text();
+        assert!(heard.ends_with("M410\nM5\nM9\n"), "{heard:?}");
+    }
+
     #[test]
     fn silence_is_a_timeout_and_a_move_that_got_no_answer_is_stopped() {
         let mut c = marlin(
@@ -2336,10 +2411,25 @@ mod tests {
             matches!(e, Error::Refused(ref t) if t.contains("urgent")),
             "{e:?}"
         );
-        assert!(c.transport().link.heard_text().ends_with("M410\n"));
+        assert!(c.transport().link.heard_text().ends_with("M410\nM5\nM9\n"));
         // the next exchange reads off what the stop left on the way and works
         c.send_line("G1 X6 F100").unwrap();
         assert_eq!(c.status().unwrap().machine_mm[0], 6.0);
+    }
+
+    #[test]
+    fn an_urgent_stop_of_the_job_turns_off_the_spindle_and_the_coolant() {
+        let mut c = interrupted(Urgent::StopJob);
+        c.transport_mut().armed = false;
+        c.command(Command::Spindle {
+            rpm: 10000.0,
+            clockwise: true,
+        })
+        .unwrap();
+        c.transport_mut().armed = true;
+        assert!(c.send_line("G1 X5 F100").is_err());
+        assert!(c.transport().link.heard_text().ends_with("M410\nM5\nM9\n"));
+        assert_eq!(c.status().unwrap().spindle_rpm, 0.0);
     }
 
     #[test]
