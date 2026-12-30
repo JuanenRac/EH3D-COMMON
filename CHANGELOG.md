@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 - **Firmware base:** the error tables of the client library and of the touch screens have `pnp_head_check_missing` in eight languages.
 - **Marlin: a stop turns the spindle and the coolant off.** `Stop`, a hold and the urgent stop of a job send `M5` and `M9` behind the quick stop `M410`, which only stops the motors. A jog stop leaves the tool as it was.
+- **GRBL and Marlin: nothing follows an urgent stop.** A stop or a reset asked between two lines goes out and the next line or order is no longer written; it returns `interrupted by an urgent stop`.
 
 ## [0.5.6] - Common: signed file and export fixes, reader warnings, shared node base
 

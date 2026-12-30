@@ -619,6 +619,22 @@ impl<T: LineTransport> MarlinController<T> {
         Ok(ended)
     }
 
+    /// Before something new is written: what was asked to go out of turn goes first, and when it ended the job nothing follows it.
+    fn check_urgent(&mut self) -> Result<(), Error> {
+        if self.flush_urgent()? {
+            return Err(Error::Refused(INTERRUPTED.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Sends a line that puts a mode of the program back. It goes out even when a stop came in the way: it moves nothing.
+    fn restore(&mut self, text: &str) -> Result<(), Error> {
+        match self.exchange(text) {
+            Err(Error::Refused(t)) if t == INTERRUPTED => self.exchange(text),
+            done => done,
+        }
+    }
+
     fn read_next(&mut self, left: Duration) -> Result<Option<String>, Error> {
         const POLL: Duration = Duration::from_millis(25);
         if !self.watched() {
@@ -760,7 +776,7 @@ impl<T: LineTransport> MarlinController<T> {
         } else {
             self.timeouts.line
         };
-        self.flush_urgent()?;
+        self.check_urgent()?;
         if self.resync {
             self.drain();
             self.resync = false;
@@ -768,7 +784,12 @@ impl<T: LineTransport> MarlinController<T> {
         if self.numbering && !self.started {
             self.started = true;
             self.next_n = 1;
-            self.send_numbered("M110 N0", 0, limit)?;
+            let numbered = self.send_numbered("M110 N0", 0, limit);
+            if matches!(&numbered, Err(Error::Refused(t)) if t == INTERRUPTED) {
+                // the board may not have had it: the numbers start again with the next line
+                self.started = false;
+            }
+            numbered?;
         }
         self.capture.clear();
         if self.numbering {
@@ -777,6 +798,8 @@ impl<T: LineTransport> MarlinController<T> {
             self.next_n = n.wrapping_add(1);
             return Ok(());
         }
+        // a stop may have come while the old answers were read off
+        self.check_urgent()?;
         self.transport
             .write_all(format!("{text}\n").as_bytes())
             .map_err(Self::link)?;
@@ -793,6 +816,7 @@ impl<T: LineTransport> MarlinController<T> {
         let framed = frame(n, text);
         let mut tries = 0;
         loop {
+            self.check_urgent()?;
             self.transport
                 .write_all(format!("{framed}\n").as_bytes())
                 .map_err(Self::link)?;
@@ -859,6 +883,8 @@ impl<T: LineTransport> Controller for MarlinController<T> {
 
     /// `machine_mm` is the best the controller can say; [`Controller::machine_trusted`] says whether it may be believed.
     fn status(&mut self) -> Result<Status, Error> {
+        // a pending stop goes out first and the question is still asked
+        self.flush_urgent()?;
         let work = self.work_position()?;
         let mut st = Status {
             state: self.motion_state(),
@@ -882,7 +908,15 @@ impl<T: LineTransport> Controller for MarlinController<T> {
     }
 
     fn command(&mut self, command: Command) -> Result<(), Error> {
-        self.flush_urgent()?;
+        // after a stop that was still waiting, only another stop is carried out
+        if self.flush_urgent()?
+            && !matches!(
+                command,
+                Command::JogStop | Command::Stop | Command::EmergencyStop
+            )
+        {
+            return Err(Error::Refused(INTERRUPTED.to_string()));
+        }
         match command {
             Command::Jog {
                 axis,
@@ -900,12 +934,12 @@ impl<T: LineTransport> Controller for MarlinController<T> {
                 let done = self.exchange("G91").and_then(|()| {
                     let moved = self.exchange(&format!("G1 {a}{distance_mm:.3} F{feed_mm_min:.0}"));
                     // the machine never stays in relative mode, whatever happened to the move
-                    let back = self.exchange("G90");
+                    let back = self.restore("G90");
                     moved.and(back)
                 });
                 if inches {
                     // the units of the program come back
-                    let units = self.exchange("G20");
+                    let units = self.restore("G20");
                     return done.and(units);
                 }
                 done
@@ -2430,6 +2464,95 @@ mod tests {
         assert!(c.send_line("G1 X5 F100").is_err());
         assert!(c.transport().link.heard_text().ends_with("M410\nM5\nM9\n"));
         assert_eq!(c.status().unwrap().spindle_rpm, 0.0);
+    }
+
+    #[test]
+    fn a_stop_asked_between_two_lines_goes_out_and_the_line_does_not() {
+        for (what, sent) in [
+            (Urgent::StopJob, "M410\nM5\nM9\n"),
+            (Urgent::Hold, "M410\nM5\nM9\n"),
+            (Urgent::Reset, "M112\n"),
+        ] {
+            let mut c = marlin(Impair::clean(), false);
+            c.urgent_channel().unwrap().send(what);
+            let e = c.send_line("G1 X50 F300").unwrap_err();
+            assert_eq!(e, Error::Refused(INTERRUPTED.to_string()), "{what:?}");
+            assert_eq!(c.transport().heard_text(), sent, "{what:?}");
+        }
+    }
+
+    #[test]
+    fn a_stop_asked_before_an_order_refuses_the_order_but_not_a_stop_or_the_status() {
+        let mut c = marlin(Impair::clean(), false);
+        let channel = c.urgent_channel().unwrap();
+        channel.send(Urgent::StopJob);
+        let order = c.command(Command::Spindle {
+            rpm: 9000.0,
+            clockwise: true,
+        });
+        assert_eq!(order, Err(Error::Refused(INTERRUPTED.to_string())));
+        assert_eq!(c.transport().heard_text(), "M410\nM5\nM9\n");
+        channel.send(Urgent::StopJob);
+        c.command(Command::Stop).unwrap();
+        channel.send(Urgent::StopJob);
+        assert!(c.status().is_ok());
+    }
+
+    #[test]
+    fn a_stop_that_comes_while_old_answers_are_read_off_still_holds_the_line_back() {
+        for numbering in [false, true] {
+            let mut c = interrupted(Urgent::StopJob).with_numbering(numbering);
+            c.resync = true;
+            let e = c.send_line("G1 X5 F100").unwrap_err();
+            assert_eq!(e, Error::Refused(INTERRUPTED.to_string()), "{numbering}");
+            let heard = c.transport().link.heard_text();
+            assert!(!heard.contains("G1 X5"), "{numbering}: {heard:?}");
+            // nothing is left half done: the next line is taken
+            c.send_line("G1 X6 F100").unwrap();
+        }
+    }
+
+    /// A stop that arrives just after the answer to the move of a jog has been read, before the next line is written.
+    struct StopAfterMove {
+        link: WireLink<MarlinDevice>,
+        channel: Option<UrgentChannel>,
+        moving: bool,
+    }
+
+    impl LineTransport for StopAfterMove {
+        fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+            self.moving |= bytes.starts_with(b"G1 ");
+            self.link.write_all(bytes)
+        }
+
+        fn read_line(&mut self, timeout: Duration) -> io::Result<Option<String>> {
+            let line = self.link.read_line(timeout)?;
+            if self.moving && line.as_deref().is_some_and(|l| l.trim() == "ok") {
+                self.moving = false;
+                if let Some(channel) = &self.channel {
+                    channel.send(Urgent::StopJob);
+                }
+            }
+            Ok(line)
+        }
+    }
+
+    #[test]
+    fn a_jog_that_is_stopped_does_not_leave_the_machine_in_relative_mode() {
+        let mut c = MarlinController::new(StopAfterMove {
+            link: WireLink::new(MarlinDevice::new(), Impair::clean()),
+            channel: None,
+            moving: false,
+        });
+        c.transport_mut().channel = c.urgent_channel();
+        // whatever the jog answers, the order that puts absolute mode back is sent
+        let _ = c.command(Command::Jog {
+            axis: 0,
+            distance_mm: 1.0,
+            feed_mm_min: 100.0,
+        });
+        let heard = c.transport().link.heard_text();
+        assert!(heard.ends_with("M410\nM5\nM9\nG90\n"), "{heard:?}");
     }
 
     #[test]

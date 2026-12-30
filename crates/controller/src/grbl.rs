@@ -292,6 +292,14 @@ impl<T: LineTransport> GrblController<T> {
         Ok(ended)
     }
 
+    /// Before something new is written: what was asked to go out of turn goes first, and when it ended the job nothing follows it.
+    fn check_urgent(&mut self) -> Result<(), Error> {
+        if self.flush_urgent()? {
+            return Err(Error::Refused(INTERRUPTED.to_string()));
+        }
+        Ok(())
+    }
+
     /// The next line, waiting at most `left`. When somebody can send urgent bytes the wait is cut in short slices and the channel is looked
     /// at between them, so that an urgent byte goes out within a few milliseconds whatever the line is waiting for; a reset or a stop
     /// that went out ends the wait with an error, because the line will not be answered.
@@ -397,8 +405,10 @@ impl<T: LineTransport> GrblController<T> {
             Kind::Jog => self.timeouts.jog,
         };
         // what was asked to go out of turn goes first
-        self.flush_urgent()?;
+        self.check_urgent()?;
         self.drain_late()?;
+        // a stop may have come while the old answers were read off
+        self.check_urgent()?;
         self.transport
             .write_all(format!("{text}\n").as_bytes())
             .map_err(Self::link)?;
@@ -673,7 +683,15 @@ impl<T: LineTransport> Controller for GrblController<T> {
     }
 
     fn command(&mut self, command: Command) -> Result<(), Error> {
-        self.flush_urgent()?;
+        // after a stop that was still waiting, only what stops or holds is carried out
+        if self.flush_urgent()?
+            && !matches!(
+                command,
+                Command::Pause | Command::JogStop | Command::Stop | Command::EmergencyStop
+            )
+        {
+            return Err(Error::Refused(INTERRUPTED.to_string()));
+        }
         match command {
             Command::Jog {
                 axis,
@@ -1136,7 +1154,72 @@ mod tests {
         let t = MockTransport::with_replies(&["Grbl 1.1h ['$' for help]", "ok"]);
         let mut c = GrblController::new(t);
         c.urgent_channel().unwrap().send(Urgent::Reset);
+        assert!(c.send_line("G0 X1").is_err());
         assert_eq!(c.send_line("G0 X1"), Ok(()));
+    }
+
+    #[test]
+    fn a_stop_asked_between_two_lines_goes_out_and_the_line_does_not() {
+        for what in [Urgent::Reset, Urgent::StopJob] {
+            let mut c = GrblController::new(MockTransport::with_replies(&["<Hold:0>"]));
+            c.urgent_channel().unwrap().send(what);
+            assert_eq!(
+                c.send_line("G1 X50 F300"),
+                Err(Error::Refused(INTERRUPTED.to_string())),
+                "{what:?}"
+            );
+            assert_eq!(c.transport().written.last(), Some(&0x18), "{what:?}");
+            assert!(!c.transport().text().contains("G1"), "{what:?}");
+        }
+        // a hold does not end the job: the line goes in behind it
+        let mut c = GrblController::new(MockTransport::with_replies(&["ok"]));
+        c.urgent_channel().unwrap().send(Urgent::Hold);
+        assert_eq!(c.send_line("G1 X50"), Ok(()));
+        assert_eq!(c.transport().written, b"!G1 X50\n".to_vec());
+    }
+
+    #[test]
+    fn a_stop_asked_before_an_order_refuses_the_order_but_not_a_stop() {
+        let mut c = GrblController::new(MockTransport::default());
+        let channel = c.urgent_channel().unwrap();
+        channel.send(Urgent::Reset);
+        assert_eq!(
+            c.command(Command::Spindle {
+                rpm: 9000.0,
+                clockwise: true
+            }),
+            Err(Error::Refused(INTERRUPTED.to_string()))
+        );
+        assert_eq!(c.transport().written, vec![0x18]);
+        channel.send(Urgent::Reset);
+        assert_eq!(c.command(Command::EmergencyStop), Ok(()));
+    }
+
+    #[test]
+    fn a_stop_that_comes_while_old_answers_are_read_off_still_holds_the_line_back() {
+        struct StopOnRead(MockTransport, Option<crate::urgent::UrgentChannel>);
+        impl LineTransport for StopOnRead {
+            fn write_all(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+                self.0.write_all(bytes)
+            }
+            fn read_line(&mut self, timeout: Duration) -> std::io::Result<Option<String>> {
+                match self.1.take() {
+                    Some(channel) => {
+                        channel.send(Urgent::Reset);
+                        Ok(None)
+                    }
+                    None => self.0.read_line(timeout),
+                }
+            }
+        }
+        let mut c = GrblController::new(StopOnRead(MockTransport::default(), None));
+        c.transport.1 = c.urgent_channel();
+        c.resync = true;
+        assert_eq!(
+            c.send_line("G1 X5"),
+            Err(Error::Refused(INTERRUPTED.to_string()))
+        );
+        assert_eq!(c.transport.0.written, vec![0x18]);
     }
 
     #[test]
