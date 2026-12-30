@@ -6,6 +6,8 @@
 //! HP-GL subset used by the plotter files of the CCD software: `IN`, `DF`, `SP`, `PU`, `PD`, `PA`, `PR`, the arcs and circles (`AA`, `AR`,
 //! `CI`, cut into chords) and the scaling (`SC` with `IP`). `PR` and `PA` set the mode in which the coordinates of the following `PU` and `PD`
 //! are read, until the other one, `IN` or `DF`.
+//! A command ends at a `;` or where the next one starts: a line break is a blank, so a command may go on over several lines, and only a line that
+//! starts with the two letters of a command ends the one before without a `;`. Numbers that belong to no command are counted in [`Plot::ignored`].
 //! One plotter unit is 0.025 mm and the origin is the lower left corner (HP 7475A convention).
 
 use crate::error::{Code, FormatError};
@@ -192,8 +194,11 @@ fn read_plot(text: &str, segments_per_circle: u32) -> Option<Plot> {
         }
     };
 
-    for cmd in text.split([';', '\n', '\r']) {
-        let cmd = cmd.trim();
+    for Command { text: cmd, .. } in commands(text) {
+        if without_command(cmd) {
+            plot.ignored += 1;
+            continue;
+        }
         if cmd.len() < 2 || !cmd.is_char_boundary(2) {
             continue;
         }
@@ -342,27 +347,78 @@ struct Command<'a> {
     column: usize,
 }
 
-/// The commands of a plot, split where [`parse_with`] splits them (a `;` or a line break), each with the place of its first character that is not a blank.
-/// One at a time: a file of nothing but separators would otherwise make a list of many times its size.
-fn commands(text: &str) -> impl Iterator<Item = Command<'_>> {
-    const ENDS: [char; 3] = [';', '\n', '\r'];
-    let (mut line, mut column) = (1usize, 1usize);
-    text.split_inclusive(ENDS).map(move |piece| {
-        let raw = piece.strip_suffix(ENDS).unwrap_or(piece);
-        let blanks = raw.chars().take_while(|c| c.is_whitespace()).count();
-        let command = Command {
-            text: raw.trim(),
-            line,
-            column: column + blanks,
-        };
-        if piece.ends_with('\n') {
-            line += 1;
-            column = 1;
-        } else {
-            column += piece.chars().count();
+/// The length in bytes of the first command of `text`, with what ends it: a `;`, or the line breaks before a line that starts a command (two
+/// letters). A line break on its own ends nothing.
+fn command_end(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while let Some(&b) = bytes.get(i) {
+        i += 1;
+        if b == b';' {
+            return i;
         }
-        command
+        if b == b'\n' || b == b'\r' {
+            // all the blanks are passed at once: many empty lines are looked at only once
+            while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
+                i += 1;
+            }
+            if bytes
+                .get(i..i + 2)
+                .is_some_and(|op| op.iter().all(u8::is_ascii_alphabetic))
+            {
+                return i;
+            }
+        }
+    }
+    bytes.len()
+}
+
+/// Where the character after `c` is, when `c` is at `line` and `column`.
+fn step(c: char, line: &mut usize, column: &mut usize) {
+    if c == '\n' {
+        *line += 1;
+        *column = 1;
+    } else {
+        *column += 1;
+    }
+}
+
+/// The commands of a plot, as both [`parse_with`] and [`diagnose`] read them, each without its `;` and with the place of its first character that is
+/// not a blank. One at a time: a file of nothing but separators would otherwise make a list of many times its size.
+fn commands(text: &str) -> impl Iterator<Item = Command<'_>> {
+    let (mut line, mut column) = (1usize, 1usize);
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let (raw, after) = rest.split_at(command_end(rest));
+        rest = after;
+        let blank = raw.len() - raw.trim_start().len();
+        let (blanks, body) = raw.split_at(blank);
+        blanks.chars().for_each(|c| step(c, &mut line, &mut column));
+        let command = Command {
+            text: body.trim_end().trim_end_matches(';').trim_end(),
+            line,
+            column,
+        };
+        body.chars().for_each(|c| step(c, &mut line, &mut column));
+        Some(command)
     })
+}
+
+/// Whether these are numbers with no command before them: they may be points of the drawing.
+fn without_command(command: &str) -> bool {
+    !command.starts_with(|c: char| c.is_ascii_alphabetic())
+        && command
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .find(|s| !s.is_empty())
+            .is_some_and(|s| s.parse::<f64>().is_ok_and(f64::is_finite))
+}
+
+/// A command written over several lines, told on one.
+fn one_line(command: &str) -> String {
+    command.replace(['\r', '\n'], " ")
 }
 
 /// The commands whose arguments are numbers.
@@ -405,7 +461,8 @@ fn misread_scaling(op: &str, f: &[f64]) -> bool {
 /// What the reader of a plot ([`parse_with`]) drops or does not follow without a word: a number it cannot read (`EH3D-FORMATS-006`, with the column of the
 /// field), the last coordinate of a position command (`PU`, `PD`, `PA`, `PR`) that has no pair (`EH3D-FORMATS-007`, with the column of the command), a command
 /// that changes what is cut and is not followed, such as a rotation (`EH3D-FORMATS-012`), and a scaling that is not applied as written (`EH3D-FORMATS-013`:
-/// an `SC` or `IP` without its arguments, or user units drawn with no `IP` to lay them on). The reading of a file is the same whether or not this is asked;
+/// an `SC` or `IP` without its arguments, or user units drawn with no `IP` to lay them on). Numbers with no command before them are left out and told
+/// with `EH3D-FORMATS-012`. The reading of a file is the same whether or not this is asked;
 /// a clean file gives an empty list. At most [`MAX_FINDINGS`] problems are told.
 pub fn diagnose(text: &str) -> Vec<FormatError> {
     let mut found = Vec::new();
@@ -415,17 +472,21 @@ pub fn diagnose(text: &str) -> Vec<FormatError> {
         if found.len() >= MAX_FINDINGS {
             break;
         }
+        let problem = |code| FormatError {
+            code,
+            line: Some(cmd.line),
+            column: Some(cmd.column),
+            detail: one_line(cmd.text),
+        };
+        if without_command(cmd.text) {
+            found.push(problem(Code::HpglUnsupportedGeometry));
+            continue;
+        }
         if cmd.text.len() < 2 || !cmd.text.is_char_boundary(2) {
             continue;
         }
         let (op, args) = cmd.text.split_at(2);
         let op = op.to_ascii_uppercase();
-        let problem = |code| FormatError {
-            code,
-            line: Some(cmd.line),
-            column: Some(cmd.column),
-            detail: cmd.text.to_string(),
-        };
         if changes_geometry(&op, args) {
             found.push(problem(Code::HpglUnsupportedGeometry));
         }
@@ -438,10 +499,10 @@ pub fn diagnose(text: &str) -> Vec<FormatError> {
             continue;
         }
         let first_bad = found.len();
-        let (mut numbers, mut at) = (0usize, 0usize);
+        let mut numbers = 0usize;
         let mut field = String::new();
-        // the fields are cut at a comma or a blank; `at` is the column (in characters from the start of the command) where the open field began
-        let mut close = |field: &mut String, at: usize, found: &mut Vec<FormatError>| {
+        // the fields are cut at a comma or a blank; `at` is the line and the column where the open field began
+        let mut close = |field: &mut String, at: (usize, usize), found: &mut Vec<FormatError>| {
             if field.is_empty() {
                 return;
             }
@@ -450,22 +511,28 @@ pub fn diagnose(text: &str) -> Vec<FormatError> {
             } else if found.len() < MAX_FINDINGS {
                 found.push(FormatError {
                     code: Code::HpglBadNumber,
-                    line: Some(cmd.line),
-                    column: Some(cmd.column + at),
+                    line: Some(at.0),
+                    column: Some(at.1),
                     detail: field.clone(),
                 });
             }
             field.clear();
         };
-        for (k, c) in args.chars().enumerate() {
-            if c == ',' || c.is_whitespace() {
-                close(&mut field, at, &mut found);
-            } else {
-                if field.is_empty() {
-                    at = k + 2;
+        let (mut line, mut column) = (cmd.line, cmd.column);
+        let mut at = (line, column);
+        for (k, c) in cmd.text.chars().enumerate() {
+            // the first two characters are the command
+            if k >= 2 {
+                if c == ',' || c.is_whitespace() {
+                    close(&mut field, at, &mut found);
+                } else {
+                    if field.is_empty() {
+                        at = (line, column);
+                    }
+                    field.push(c);
                 }
-                field.push(c);
             }
+            step(c, &mut line, &mut column);
         }
         close(&mut field, at, &mut found);
         if found.len() == first_bad && matches!(op.as_str(), "SC" | "IP") {
@@ -494,7 +561,7 @@ pub fn diagnose(text: &str) -> Vec<FormatError> {
                 code: Code::HpglOddCoordinates,
                 line: Some(cmd.line),
                 column: Some(cmd.column),
-                detail: cmd.text.to_string(),
+                detail: one_line(cmd.text),
             });
         }
     }
@@ -651,6 +718,61 @@ warn_lines = 50
         assert_eq!((blanks[0].line, blanks[0].column), (Some(1), Some(3)));
         let windows = diagnose("PU0,0\r\nPD1;");
         assert_eq!((windows[0].line, windows[0].column), (Some(2), Some(1)));
+    }
+
+    #[test]
+    fn an_order_written_over_several_lines_keeps_all_its_points() {
+        let one = parse("PU0,0;PD1000,0,1000,1000,0,1000,0,0;");
+        assert_eq!(one.paths[0].points.len(), 5);
+        for end in ["\n", "\r\n", "\r", "\n\n  "] {
+            let text = format!("PU0,0;PD1000,0,{end}1000,1000,{end}0,1000,0,0;{end}");
+            assert_eq!(parse(&text), one, "{text:?}");
+            assert!(diagnose(&text).is_empty(), "{text:?}");
+            assert_eq!(parse_strict(&text, 72).unwrap(), one, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_line_that_starts_with_a_command_ends_the_one_before() {
+        let text = "IN\nSP1\nPU0,0\nPD400,0\n400,800\nPU5,5";
+        let p = parse(text);
+        assert_eq!(p.paths.len(), 1);
+        assert_eq!(p.paths[0].points, vec![(0, 0), (400, 0), (400, 800)]);
+        assert_eq!(p.ignored, 0);
+        assert!(diagnose(text).is_empty());
+    }
+
+    #[test]
+    fn numbers_with_no_command_are_counted_and_told() {
+        let text = "PD1,1;\n  2,2,\n3,3;\n4";
+        assert_eq!(parse(text).ignored, 2);
+        let found = diagnose(text);
+        let told: Vec<_> = found
+            .iter()
+            .map(|e| (e.code, e.line, e.column, e.detail.as_str()))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                (Code::HpglUnsupportedGeometry, Some(2), Some(3), "2,2, 3,3"),
+                (Code::HpglUnsupportedGeometry, Some(4), Some(1), "4"),
+            ]
+        );
+        assert!(parse_strict(text, 72).is_err());
+    }
+
+    #[test]
+    fn a_problem_on_a_later_line_of_an_order_is_told_where_it_is() {
+        let found = diagnose("PD1000,0,\r\n  1O00,5;");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].code, Code::HpglBadNumber);
+        assert_eq!((found[0].line, found[0].column), (Some(2), Some(3)));
+        assert_eq!(found[0].detail, "1O00");
+        // the order is told where it starts, on one line
+        let odd = diagnose("\n  PD1,2,\r\n3;");
+        assert_eq!(odd[0].code, Code::HpglOddCoordinates);
+        assert_eq!((odd[0].line, odd[0].column), (Some(2), Some(3)));
+        assert_eq!(odd[0].detail, "PD1,2,  3");
     }
 
     #[test]

@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **HP-GL: a command written over several lines keeps all its points (`eh3d-bungard-formats`).** A line break ended the command, so the numbers of a `PU`, `PD`, `PA` or `PR` on the next line were left out and `hpgl::diagnose` and `parse_strict` found nothing to tell. A command now ends at a `;` or where a line starts with the two letters of the next one; `diagnose` gives the line and column of a bad number on a later line, and numbers with no command before them are counted in `ignored` and told with `EH3D-FORMATS-012`.
 - **Firmware base:** the error tables of the client library and of the touch screens have `pnp_head_check_missing` in eight languages.
 - **Marlin: a stop turns the spindle and the coolant off.** `Stop`, a hold and the urgent stop of a job send `M5` and `M9` behind the quick stop `M410`, which only stops the motors. A jog stop leaves the tool as it was.
 - **GRBL and Marlin: nothing follows an urgent stop.** A stop or a reset asked between two lines goes out and the next line or order is no longer written; it returns `interrupted by an urgent stop`.
