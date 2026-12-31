@@ -51,6 +51,9 @@ inline std::string cfg_report(const std::vector<Problem>& problems, Lang l) {
     return out;
 }
 
+/// True when the link to the server goes without TLS: the token, the password and the key of the station travel in the clear on the local network. The screen keeps one fixed mark for it.
+inline bool link_in_clear(const Settings& s) { return !s.server_host.empty() && !s.server_tls; }
+
 // ---- the link to the server ---------------------------------------------------------------------------------------------------------------------
 
 /// What the screen knows about the server: nothing yet, connected, no connection, or an answer that is not the one of the server this screen is set for.
