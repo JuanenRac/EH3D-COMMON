@@ -143,9 +143,20 @@ impl Package {
         self.entries.keys().map(String::as_str)
     }
 
+    /// The text of `project.json` as it is written. A clock set back must not stop a save: the change is then dated as the creation.
+    fn project_json(&self) -> Result<String> {
+        if self.metadata.modified < self.metadata.created {
+            let mut dated = self.metadata.clone();
+            dated.modified = dated.created;
+            dated.to_json()
+        } else {
+            self.metadata.to_json()
+        }
+    }
+
     /// The integrity record that [`Package::write`] stores for the current content.
     pub fn integrity(&self) -> Result<Integrity> {
-        let project = self.metadata.to_json()?;
+        let project = self.project_json()?;
         let entries = std::iter::once((PROJECT_ENTRY, project.as_bytes())).chain(
             self.entries
                 .iter()
@@ -189,14 +200,7 @@ impl Package {
             });
         }
         self.check_references()?;
-        // a clock set back must not stop a save: the change is then dated as the creation
-        let project = if self.metadata.modified < self.metadata.created {
-            let mut dated = self.metadata.clone();
-            dated.modified = dated.created;
-            dated.to_json()?
-        } else {
-            self.metadata.to_json()?
-        };
+        let project = self.project_json()?;
         let integrity = serde_json::to_string_pretty(&self.integrity()?)?;
         if integrity.len() as u64 > MAX_INTEGRITY_BYTES {
             return Err(entry_too_large(INTEGRITY_ENTRY));
