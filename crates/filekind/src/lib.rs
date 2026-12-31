@@ -595,6 +595,10 @@ pub fn classify(name: &str, head: &[u8]) -> Classification {
             kind = Kind::Other;
         }
     }
+    // the macros of a spreadsheet or a presentation of before 2007 cannot be ruled out from outside: each one is asked about
+    if danger.is_none() && OLD_WITH_MACROS.contains(&extension.as_str()) {
+        danger = Some(Danger::Macros);
+    }
     known |= danger.is_some();
     Classification {
         name,
@@ -604,6 +608,9 @@ pub fn classify(name: &str, head: &[u8]) -> Classification {
         known,
     }
 }
+
+/// The binary spreadsheets and presentations of before 2007, and their templates and shows.
+const OLD_WITH_MACROS: [&str; 5] = ["xls", "xlt", "ppt", "pps", "pot"];
 
 /// Why a name and the first bytes of a file say it is dangerous, when they do.
 pub fn danger_of(name: &str, head: &[u8]) -> Option<Danger> {
