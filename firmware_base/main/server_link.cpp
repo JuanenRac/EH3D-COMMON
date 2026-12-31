@@ -100,24 +100,31 @@ bool call_once(const hmi::Settings& s, const hmi::Request& r, hmi::Response& out
     bool ok = false;
     if (esp_http_client_open(c, static_cast<int>(r.body.size())) == ESP_OK) {
         if (r.body.empty() || esp_http_client_write(c, r.body.data(), static_cast<int>(r.body.size())) == static_cast<int>(r.body.size())) {
-            esp_http_client_fetch_headers(c);
+            // negative: no headers in time, or the connection closed before them; the status is then not one of HTTP and nobody has answered
+            const bool heard = esp_http_client_fetch_headers(c) >= 0;
             out.status = esp_http_client_get_status_code(c);
             out.body.clear();
             if (!hmi::etag_ok(etag)) etag.clear();
-            char buf[512];
-            int n;
-            ok = true;
-            while ((n = esp_http_client_read(c, buf, sizeof buf)) > 0) {
-                if (out.body.size() + static_cast<std::size_t>(n) > hmi::answer_limit(r)) {  // 256 KiB; the contract of the settings has 1 MiB
-                    error = hmi::CallError::TooLong;
-                    ok = false;
-                    break;
+            if (heard && out.status >= 100) {
+                char buf[512];
+                int n;
+                ok = true;
+                while ((n = esp_http_client_read(c, buf, sizeof buf)) > 0) {
+                    if (out.body.size() + static_cast<std::size_t>(n) > hmi::answer_limit(r)) {  // 256 KiB; the contract of the settings has 1 MiB
+                        error = hmi::CallError::TooLong;
+                        ok = false;
+                        break;
+                    }
+                    out.body.append(buf, static_cast<std::size_t>(n));
                 }
-                out.body.append(buf, static_cast<std::size_t>(n));
-            }
-            if (n < 0) {
+                // a connection that closes early can end the reading like a whole answer does: all the announced bytes (or the last chunk) must have come
+                if (ok && (n < 0 || !esp_http_client_is_complete_data_received(c))) {
+                    error = hmi::CallError::Broke;
+                    ok = false;
+                }
+            } else {
                 error = hmi::CallError::Broke;
-                ok = false;
+                out.status = 0;
             }
         } else {
             error = hmi::CallError::Send;

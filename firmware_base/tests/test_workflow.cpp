@@ -550,8 +550,8 @@ static void a_job_is_held_and_a_stop_reaches_the_job_of_the_machine() {
     CHECK(stops.size() == 2 && stops[0].path == laser_stop && stops[1].path == "/api/v1/work/jobs/w9/cancel");
     stops = other.stop_requests(plugins, "l2", true);  // a machine of the plugin with no job: only the emergency stop
     CHECK(stops.size() == 1 && stops[0].path == "/api/v1/work/machines/l2/emergency-stop");
-    stops = other.stop_requests(plugins, "l1", false);  // the jobs of the plugins are not the business of a machine that is not a laser
-    CHECK(stops.size() == 1 && stops[0].path == "/api/v1/machines/l1/stop");
+    stops = other.stop_requests(plugins, "l1", false);  // what the server says the machine is counts, whatever the settings of the screen say
+    CHECK(stops.size() == 2 && stops[0].path == laser_stop && stops[1].path == "/api/v1/work/jobs/w9/cancel");
     // the own job of the screen is still cancelled after the emergency stop, and the job of the fleet too
     stops = w.stop_requests(desk, "m1", true);
     CHECK(stops.size() == 3 &&stops[0].path == "/api/v1/work/machines/m1/emergency-stop" && stops[1].path == "/api/v1/jobs/desk7/cancel" && stops[2].path == "/api/v1/jobs/j42/cancel");
@@ -584,6 +584,28 @@ static void a_job_is_held_and_a_stop_reaches_the_job_of_the_machine() {
     bungard.work.push_back(bm);
     stops = other.stop_requests(bungard, "m1", false, true);
     CHECK(stops.size() == 1 && stops[0].path == machine_stop);
+
+    // a pick and place machine has no emergency stop on the server: its job is cancelled, which is what stops it
+    FleetView placer;
+    WorkMachine p1;
+    p1.id = "m1";
+    p1.plugin = "pnp";
+    p1.job = "wj-1";
+    placer.work.push_back(p1);
+    stops = other.stop_requests(placer, "m1");
+    CHECK(stops.size() == 2 && stops[0].path == machine_stop && stops[1].method == "POST" && stops[1].path == "/api/v1/work/jobs/wj-1/cancel");
+    // any other plugin with a job in hand, the same
+    placer.work[0].plugin = "bambu";
+    stops = other.stop_requests(placer, "m1");
+    CHECK(stops.size() == 2 && stops[1].path == "/api/v1/work/jobs/wj-1/cancel");
+    // a 3D printer of its plugin has an emergency stop, and its print is cancelled too
+    placer.work[0].plugin = "printer3d";
+    stops = other.stop_requests(placer, "m1");
+    CHECK(stops.size() == 2 && stops[0].path == "/api/v1/work/machines/m1/emergency-stop" && stops[1].path == "/api/v1/work/jobs/wj-1/cancel");
+    // an answer of that stop that says it did not reach the machine is not a stop
+    std::string lost;
+    CHECK(stop_not_delivered("{\"ok\":false,\"outcome\":\"not_reached\",\"printer_reached\":false,\"detail\":\"look at the machine\"}", lost) && lost == "look at the machine");
+    CHECK(!stop_not_delivered("{\"ok\":true,\"outcome\":\"asked\",\"printer_reached\":true}", lost));
 }
 
 static void a_gcode_program_is_a_job_of_its_own() {
