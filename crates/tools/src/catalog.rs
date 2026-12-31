@@ -154,6 +154,16 @@ impl Catalog {
 
     /// Puts the tools of an import in the catalog: the ones already there are left out, the others get a free identifier.
     pub fn merge(&mut self, tools: Vec<Tool>) -> Result<MergeReport, ToolsError> {
+        // all or nothing: a tool that is refused half way does not leave the ones before it in the catalog
+        let before = self.tools.len();
+        let done = self.merge_each(tools);
+        if done.is_err() {
+            self.tools.truncate(before);
+        }
+        done
+    }
+
+    fn merge_each(&mut self, tools: Vec<Tool>) -> Result<MergeReport, ToolsError> {
         let mut report = MergeReport {
             added: 0,
             duplicates: 0,
@@ -185,6 +195,15 @@ mod tests {
 
     fn tool(name: &str, d: f64) -> Tool {
         Tool::new("import", name, Kind::Drill, d, "test")
+    }
+
+    #[test]
+    fn an_import_that_fails_half_way_adds_nothing() {
+        let mut c = Catalog::empty();
+        assert!(c
+            .merge(vec![tool("good", 0.8), tool("bad", f64::NAN)])
+            .is_err());
+        assert!(c.tools.is_empty());
     }
 
     #[test]

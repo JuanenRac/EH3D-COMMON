@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **ZIP jobs (`eh3d-archive`):** an entry under a password or packed in another way no longer makes the whole file be refused as if it were not a ZIP.
+- **Catalogs (`eh3d-tools`, `eh3d-profiles`):** an import that fails half way adds nothing; two long names that give the same identifier are both taken.
+- **Saving (`eh3d-container`):** saving over a symbolic link writes the file it points at and leaves the link.
+- **Version notice (`eh3d-updatenotice`):** turning it on looks at once, also after a look that failed; its settings are written aside and then put in place.
+- **Auxiliary node (`eh3d-auxnode`):** an answer shorter than the length it says, or larger than 16 MiB, is an error; every address of the name of the node is tried.
+- **Server client (`eh3d-serverclient`):** a whole number of 2^53 or more in an answer is no longer given rounded.
 - **Repository checks (`tools/lessons_lint.py`):** the version of `[workspace.package]` is compared too; a rule that is not one in the settings is a problem; `--precheck` with no base to compare with no longer passes.
 - **Frame of the windows (`eh3d-dock`):** hiding or moving a panel no longer changes which tab of its group is shown.
 - **Inspection (`eh3d-inspect`):** a light ring whose highest level is 0 no longer makes the thread fail; a scale outside 0.5 to 2000 pixels per millimetre is not a calibration; a JPEG larger than 25 million pixels is refused before it is decompressed.

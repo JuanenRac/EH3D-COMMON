@@ -155,7 +155,11 @@ impl Settings {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(path, self.to_text())
+        // aside and then in place: a cut in the middle leaves the settings that were there
+        let mut aside = path.as_os_str().to_owned();
+        aside.push(".tmp");
+        std::fs::write(&aside, self.to_text())?;
+        std::fs::rename(&aside, path)
     }
 
     /// Whether it is time to look again at the time `now`. A last look in the future (a clock that was put back) does not stop the looks.
@@ -336,6 +340,10 @@ impl Notifier {
 
     /// Turns the notice on or off and keeps it. Off, the answer of a look that is under way is not used.
     pub fn set_enabled(&mut self, enabled: bool) -> Result<(), String> {
+        // the person turns it on: look now, whenever the last look was (one that failed counted too)
+        if enabled && !self.settings.enabled {
+            self.settings.last_check = 0;
+        }
         self.settings.enabled = enabled;
         if enabled {
             self.start();
@@ -566,6 +574,15 @@ MP5ybj3XrHMeWyyalsFfXyuNONOP/JdAI=
         );
         assert!(s.latest.is_empty());
         assert_eq!(Settings::parse(&s.to_text()), s);
+    }
+
+    #[test]
+    fn turning_the_notice_on_looks_at_once_whenever_the_last_look_was() {
+        let (channel, _) = serve("v0.9.0", RECORD_TEXT);
+        let mut n = Notifier::with_channel(APP, channel, None);
+        n.settings.last_check = now();
+        let _ = n.set_enabled(true);
+        assert!(n.looking.is_some());
     }
 
     #[test]

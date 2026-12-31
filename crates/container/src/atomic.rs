@@ -97,6 +97,12 @@ where
     F: FnOnce(&mut File) -> Result<(), ContainerError>,
     C: FnMut() -> Result<(), ContainerError>,
 {
+    // a link stays a link: what it points at is what is replaced
+    let pointed = match fs::symlink_metadata(target) {
+        Ok(meta) if meta.file_type().is_symlink() => Some(fs::canonicalize(target)?),
+        _ => None,
+    };
+    let target = pointed.as_deref().unwrap_or(target);
     let temporary = temp_path(target);
     let outcome = write_and_replace(target, &temporary, options, write, &mut check);
     if outcome.is_err() {
@@ -279,6 +285,23 @@ mod tests {
         assert!(leftovers(&dir).is_empty(), "{:?}", leftovers(&dir));
         write_atomic(&target, &options, put(b"new")).unwrap();
         assert_eq!(fs::read(&backup).unwrap(), b"damaged");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_save_over_a_link_writes_what_it_points_at_and_keeps_the_link() {
+        let dir = folder("link");
+        let real = dir.join("real.bin");
+        let link = dir.join("link.bin");
+        fs::write(&real, b"old").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        write_atomic(&link, &AtomicOptions::default(), put(b"new")).unwrap();
+        assert!(fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(fs::read(&real).unwrap(), b"new");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

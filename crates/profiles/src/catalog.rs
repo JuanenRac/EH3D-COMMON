@@ -122,6 +122,16 @@ impl Catalog {
 
     /// Puts the profiles of an import in the catalog: one whose name and kind are already there is left out, the others get a free identifier.
     pub fn merge(&mut self, profiles: Vec<Profile>) -> Result<MergeReport, ProfError> {
+        // all or nothing: a profile that is refused half way does not leave the ones before it in the catalog
+        let before = self.profiles.len();
+        let done = self.merge_each(profiles);
+        if done.is_err() {
+            self.profiles.truncate(before);
+        }
+        done
+    }
+
+    fn merge_each(&mut self, profiles: Vec<Profile>) -> Result<MergeReport, ProfError> {
         let mut report = MergeReport {
             added: 0,
             duplicates: 0,
@@ -146,7 +156,10 @@ impl Catalog {
             let mut id = base.clone();
             let mut n = 2;
             while self.get(&id).is_some() {
-                id = format!("{base}-{n}");
+                // an identifier has 64 characters at most, the number included
+                let number = format!("-{n}");
+                let kept = base.len().min(64 - number.len());
+                id = format!("{}{number}", &base[..kept]);
                 n += 1;
             }
             profile.id = id;
@@ -164,6 +177,20 @@ mod tests {
 
     fn profile(name: &str, kind: Kind) -> Profile {
         Profile::new("import", name, kind, "test")
+    }
+
+    #[test]
+    fn two_long_names_with_one_identifier_are_both_taken() {
+        let mut c = Catalog::empty();
+        let long = "a".repeat(63);
+        let report = c
+            .merge(vec![
+                profile(&format!("{long}!"), Kind::Machine),
+                profile(&format!("{long}?"), Kind::Machine),
+            ])
+            .unwrap();
+        assert_eq!(report.added, 2);
+        assert!(c.profiles.iter().all(|p| p.id.len() <= 64));
     }
 
     #[test]

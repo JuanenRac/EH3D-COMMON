@@ -169,7 +169,8 @@ impl Archive {
         }
         let mut entries = Vec::new();
         for i in 0..zip.len() {
-            let f = zip.by_index(i).map_err(|e| ArchiveError::Zip {
+            // raw: listing does not decompress, so an entry under a password or packed another way does not refuse the whole file
+            let f = zip.by_index_raw(i).map_err(|e| ArchiveError::Zip {
                 path: path.display().to_string(),
                 detail: e.to_string(),
             })?;
@@ -302,6 +303,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         Scratch(d)
+    }
+
+    #[test]
+    fn an_entry_that_cannot_be_unpacked_does_not_refuse_the_others() {
+        let d = scratch("method");
+        let f = d.join("job.zip");
+        make(&f, &[("holes.ncd", b"M48"), ("note.txt", b"text")]);
+        // the second entry says it is packed in a way that is not known, in its own header and in the directory
+        let mut bytes = std::fs::read(&f).unwrap();
+        for (mark, at) in [(b"PK\x03\x04", 8), (b"PK\x01\x02", 10)] {
+            let found: Vec<usize> = (0..bytes.len() - 4)
+                .filter(|&i| &bytes[i..i + 4] == mark)
+                .collect();
+            bytes[found[1] + at] = 97;
+        }
+        std::fs::write(&f, bytes).unwrap();
+        let mut zip = Archive::open(&f).unwrap();
+        assert_eq!(zip.entries.len(), 2);
+        assert_eq!(zip.read("holes.ncd").unwrap(), b"M48");
+        assert!(zip.read("note.txt").is_err());
     }
 
     /// A ZIP with the given (name, bytes) entries.
