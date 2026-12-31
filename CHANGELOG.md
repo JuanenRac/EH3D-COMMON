@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **File window (`eh3d-filedialog`):** a folder that cannot be read is told apart from an empty one (`read_error`), and dates say they are in UTC.
+- **Server client (`eh3d-serverclient`):** the search of the network listens a little after the first server, so that a second one is found too.
+- **Console programs (`eh3d-cli-kit`):** an interrupted write is no longer a failed result, and marks that turn the reading direction are not printed.
+- **Numeric fields (`eh3d-dock`):** a decimal comma and a plus sign are read, dragging keeps the decimals typed, and drawing a slider no longer cuts a value out of its range.
 - Recent files: on Windows the same path with other capitals is listed once, and a list that could not be written is tried again instead of being taken as saved.
 - Workspaces: the workspace in use stays the same when an earlier one of the settings file cannot be read.
 - Panels: a move that would pass the limit of floating windows or of nested divisions is refused, instead of being cut down at the next start.

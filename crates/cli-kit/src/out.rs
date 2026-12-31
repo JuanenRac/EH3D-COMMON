@@ -22,15 +22,24 @@ impl<'a> CheckedOut<'a> {
 
     /// The first error of a write, or the error of the last flush; nothing when the whole result was written.
     pub fn finish(mut self) -> io::Result<()> {
-        match self.error.take() {
-            Some(error) => Err(error),
-            None => self.inner.flush(),
+        if let Some(error) = self.error.take() {
+            return Err(error);
+        }
+        loop {
+            match self.inner.flush() {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                result => return result,
+            }
         }
     }
 
     fn keep<T>(&mut self, result: io::Result<T>) -> io::Result<T> {
         result.map_err(|error| {
             let kind = error.kind();
+            // an interrupted write is tried again by the caller: it is not a failure
+            if kind == io::ErrorKind::Interrupted {
+                return error;
+            }
             self.error.get_or_insert(error);
             io::Error::from(kind)
         })
@@ -92,6 +101,41 @@ mod tests {
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
         }
+    }
+
+    /// An output whose first write is interrupted.
+    struct Interrupted {
+        once: bool,
+        taken: Vec<u8>,
+    }
+
+    impl Write for Interrupted {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if !self.once {
+                self.once = true;
+                return Err(io::Error::from(io::ErrorKind::Interrupted));
+            }
+            self.taken.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_interrupted_write_is_not_a_result_cut_short() {
+        let mut out = Interrupted {
+            once: false,
+            taken: Vec::new(),
+        };
+        let mut err = Vec::new();
+        let code = run_checked(&mut out, &mut err, 1, |o| {
+            let _ = writeln!(o, "fine");
+            0
+        });
+        assert_eq!((code, out.taken.as_slice()), (0, b"fine\n".as_slice()));
     }
 
     #[test]
