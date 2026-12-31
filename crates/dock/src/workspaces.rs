@@ -303,11 +303,14 @@ impl Workspaces {
             }
             return (w, warnings);
         }
+        // the number is the place in the file: a workspace left out before it would move the list, so it is looked for by its name
         let current = get("dock.current")
             .and_then(|v| v.trim().parse::<usize>().ok())
+            .and_then(|at| get(&format!("dock.ws.{at}.name")))
+            .and_then(|name| items.iter().position(|x| x.name == name))
             .unwrap_or(0);
         w.items = items;
-        w.current = if current < w.items.len() { current } else { 0 };
+        w.current = current;
         (w, warnings)
     }
 }
@@ -454,6 +457,21 @@ mod tests {
         );
         w.restore_all();
         assert_eq!(w, Workspaces::new(factory()));
+    }
+
+    #[test]
+    fn the_workspace_in_use_stays_the_same_when_an_earlier_one_cannot_be_read() {
+        let mut w = Workspaces::new(factory());
+        w.switch("Review").unwrap();
+        let mut pairs = w.to_pairs();
+        for (k, v) in &mut pairs {
+            if k == "dock.ws.0.name" {
+                *v = String::new();
+            }
+        }
+        let (read, warnings) = Workspaces::from_pairs(&pairs, factory(), &KNOWN);
+        assert!(!warnings.is_empty());
+        assert_eq!(read.current_name(), "Review");
     }
 
     #[test]

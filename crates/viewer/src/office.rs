@@ -290,16 +290,22 @@ fn column_of(reference: &str) -> Option<usize> {
     Some(number - 1)
 }
 
-fn shared_strings(xml: &str, max: u64) -> Result<Vec<String>, ViewerError> {
+/// The shared texts of a workbook, at most `max` of them, and whether some were left out.
+fn shared_strings(xml: &str, max: u64) -> Result<(Vec<String>, bool), ViewerError> {
     let mut reader = Reader::new(xml);
     let mut out = Vec::new();
     let mut current = String::new();
     let mut in_text = false;
     // the phonetic readings of East Asian text are not part of the value
     let mut phonetic = false;
+    let mut cut = false;
     while let Some(piece) = reader.next_piece()? {
         if out.len() as u64 >= max {
-            break;
+            if matches!(&piece, Piece::Start { name, .. } if local(name) == "si") {
+                cut = true;
+                break;
+            }
+            continue;
         }
         match piece {
             Piece::Start { name, empty, .. } => match local(&name) {
@@ -318,7 +324,7 @@ fn shared_strings(xml: &str, max: u64) -> Result<Vec<String>, ViewerError> {
             },
         }
     }
-    Ok(out)
+    Ok((out, cut))
 }
 
 /// Puts a value at a column of a row.
@@ -399,7 +405,13 @@ fn xlsx(
     let workbook = package.required("xl/workbook.xml")?;
     let targets = relationships(package, "xl/_rels/workbook.xml.rels", "xl/")?;
     let strings = match package.part("xl/sharedStrings.xml")? {
-        Some(xml) => shared_strings(&xml, limits.max_cells)?,
+        Some(xml) => {
+            let (strings, cut) = shared_strings(&xml, limits.max_cells)?;
+            if cut {
+                builder.truncate();
+            }
+            strings
+        }
         None => Vec::new(),
     };
     let mut sheets = Vec::new();
@@ -590,6 +602,21 @@ const RTF_SKIPPED: &[&str] = &[
     "xmlnstbl",
 ];
 
+/// The character of a byte of Windows-1252, the set an RTF file writes with `\'xx`.
+fn windows_1252(byte: u8) -> char {
+    const HIGH: [char; 32] = [
+        '\u{20ac}', '\u{81}', '\u{201a}', '\u{192}', '\u{201e}', '\u{2026}', '\u{2020}',
+        '\u{2021}', '\u{2c6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8d}', '\u{17d}',
+        '\u{8f}', '\u{90}', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{2022}', '\u{2013}',
+        '\u{2014}', '\u{2dc}', '\u{2122}', '\u{161}', '\u{203a}', '\u{153}', '\u{9d}', '\u{17e}',
+        '\u{178}',
+    ];
+    match byte {
+        0x80..=0x9f => HIGH[usize::from(byte - 0x80)],
+        _ => char::from(byte),
+    }
+}
+
 fn rtf(data: &[u8], builder: &mut Builder) -> Result<(), ViewerError> {
     if !data.starts_with(b"{\\rtf") {
         return Err(ViewerError::Damaged("RTF: no header".into()));
@@ -601,6 +628,8 @@ fn rtf(data: &[u8], builder: &mut Builder) -> Result<(), ViewerError> {
     let mut at = 0;
     // characters to leave out after \u, written for programs that do not read it
     let mut fallback = 0usize;
+    // the first half of a character written as two \u
+    let mut high: Option<u16> = None;
     while at < data.len() && !builder.full() {
         let byte = data[at];
         at += 1;
@@ -645,8 +674,23 @@ fn rtf(data: &[u8], builder: &mut Builder) -> Result<(), ViewerError> {
                         "tab" | "cell" => shown = Some('\t'),
                         "u" => {
                             // the number is signed: values above 32767 are written negative
-                            shown = number
-                                .map(|n| char::from_u32(u32::from(n as u16)).unwrap_or('\u{fffd}'));
+                            match number.map(|n| n as u16) {
+                                Some(first @ 0xd800..=0xdbff) => high = Some(first),
+                                Some(second @ 0xdc00..=0xdfff) => {
+                                    shown = Some(
+                                        high.take()
+                                            .and_then(|first| {
+                                                char::decode_utf16([first, second]).next()?.ok()
+                                            })
+                                            .unwrap_or('\u{fffd}'),
+                                    );
+                                }
+                                unit => {
+                                    shown = unit.map(|u| {
+                                        char::from_u32(u32::from(u)).unwrap_or('\u{fffd}')
+                                    });
+                                }
+                            }
                             fallback = 1;
                         }
                         "bin" => {
@@ -670,7 +714,7 @@ fn rtf(data: &[u8], builder: &mut Builder) -> Result<(), ViewerError> {
                             if fallback > 0 {
                                 fallback -= 1;
                             } else {
-                                shown = hex.map(char::from);
+                                shown = hex.map(windows_1252);
                             }
                         }
                         b'\\' | b'{' | b'}' => shown = Some(char::from(next)),

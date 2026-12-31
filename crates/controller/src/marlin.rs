@@ -1082,10 +1082,10 @@ impl<T: LineTransport> Controller for MarlinController<T> {
             let mut feed = None;
             for &(letter, number) in &words {
                 match (letter, number) {
-                    ('G', Some(n)) if n == 20.0 => self.inches = true,
-                    ('G', Some(n)) if n == 21.0 => self.inches = false,
-                    ('G', Some(n)) if n == 90.0 => self.relative = false,
-                    ('G', Some(n)) if n == 91.0 => self.relative = true,
+                    ('G', Some(20.0)) => self.inches = true,
+                    ('G', Some(21.0)) => self.inches = false,
+                    ('G', Some(90.0)) => self.relative = false,
+                    ('G', Some(91.0)) => self.relative = true,
                     ('F', Some(n)) => feed = Some(n),
                     _ => {}
                 }

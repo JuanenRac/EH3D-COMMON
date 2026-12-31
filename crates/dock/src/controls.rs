@@ -284,9 +284,12 @@ pub fn split_unit(text: &str) -> Option<(f64, &str)> {
     let text = text.trim();
     let end = text
         .char_indices()
-        .find(|(i, c)| !(c.is_ascii_digit() || *c == '.' || (*c == '-' && *i == 0)))
+        .find(|(i, c)| {
+            !(c.is_ascii_digit() || *c == '.' || *c == ',' || (matches!(c, '-' | '+') && *i == 0))
+        })
         .map_or(text.len(), |(i, _)| i);
-    let value = text.get(..end)?.parse::<f64>().ok()?;
+    // a decimal comma is read as a point
+    let value = text.get(..end)?.replace(',', ".").parse::<f64>().ok()?;
     let unit = text.get(end..)?.trim();
     unit.chars()
         .all(|c| c.is_alphabetic() || c == '%')
@@ -309,6 +312,16 @@ pub fn join_unit(value: f64, unit: &str, decimals: usize) -> String {
     }
 }
 
+/// The decimals a dragged number is written with: the ones that were typed, and never less than three.
+fn decimals_of(text: &str) -> usize {
+    text.trim()
+        .split_once(['.', ','])
+        .map_or(0, |(_, rest)| {
+            rest.chars().take_while(char::is_ascii_digit).count()
+        })
+        .clamp(3, 9)
+}
+
 /// A field for a quantity: it is typed freely (formulas too) and, when it holds a plain number, dragging the mark beside it changes it. The unit of the text is
 /// kept; `unit` is what an empty field gets. The answer is whether the text changed.
 pub fn unit_field(ui: &mut Ui, text: &mut String, unit: &str, step: f64, width: f32) -> bool {
@@ -328,7 +341,7 @@ pub fn unit_field(ui: &mut Ui, text: &mut String, unit: &str, step: f64, width: 
                 .speed(step)
                 .custom_formatter(|_, _| "\u{2195}".to_string());
             if ui.add(drag).changed() {
-                *text = join_unit(value, &own, 3);
+                *text = join_unit(value, &own, decimals_of(text));
                 changed = true;
             }
         }
@@ -349,8 +362,13 @@ pub fn slider(
     } else {
         format!(" {unit}")
     };
-    ui.add(egui::Slider::new(value, range).suffix(suffix))
-        .changed()
+    // a value out of the range is left as it is until the person moves the slider
+    ui.add(
+        egui::Slider::new(value, range)
+            .clamping(egui::SliderClamping::Edits)
+            .suffix(suffix),
+    )
+    .changed()
 }
 
 /// A list to choose one of `values` from, shown with their `names`. `open` keeps it unfolded (for a picture of the window). The answer is whether it changed.
@@ -561,5 +579,30 @@ mod tests {
         assert_eq!(group_width(3, 0.0), 3.0 * TOOL + 2.0 * GAP);
         assert_eq!(group_width(1, 200.0), 200.0);
         assert!(NOT_AVAILABLE.0.iter().all(|words| !words.is_empty()));
+    }
+}
+
+#[cfg(test)]
+mod quantity_tests {
+    use super::*;
+
+    #[test]
+    fn a_decimal_comma_and_a_plus_sign_are_a_number() {
+        assert_eq!(split_unit("2,5 mm"), Some((2.5, "mm")));
+        assert_eq!(split_unit("+3"), Some((3.0, "")));
+        assert_eq!((decimals_of("0.00005 mm"), decimals_of("15")), (5, 3));
+    }
+
+    #[test]
+    fn drawing_a_slider_does_not_change_a_value_out_of_its_range() {
+        let ctx = egui::Context::default();
+        let mut value = 15.0;
+        for _ in 0..2 {
+            let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                slider(ui, &mut value, 0.0..=10.0, "");
+            });
+            out.drop_without_applying_deltas();
+        }
+        assert_eq!(value, 15.0);
     }
 }

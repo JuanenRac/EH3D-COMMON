@@ -430,6 +430,20 @@
           }
         },
         {
+          "name": "test.sh  test.bat",
+          "tree_name": "test.sh test.bat",
+          "desc": {
+            "en": "the checks of the Rust CI, run by hand",
+            "es": "las comprobaciones de la CI de Rust, a mano",
+            "de": "die Prüfungen der Rust-CI, von Hand",
+            "fr": "les vérifications de la CI Rust, à la main",
+            "it": "i controlli della CI di Rust, a mano",
+            "ja": "Rust の CI の検査を手元で実行",
+            "zh": "手动运行 Rust CI 的检查",
+            "pt": "as verificações da CI de Rust, à mão"
+          }
+        },
+        {
           "name": "CHANGELOG.md",
           "desc": {
             "en": "what changed in each version",

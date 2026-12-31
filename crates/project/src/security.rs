@@ -11,9 +11,9 @@
 //! algorithm of the suite, Ed25519, is in [`crate::ed25519`]. A program may implement the traits
 //! with other cryptography without changing the file format.
 //!
-//! Encryption of a branch and the sealing of a branch are designed in `docs/FORMAT_EH3D.md`.
+//! Encryption of a branch and the sealing of a branch are described in `docs/FORMAT_EH3D.md`.
 //! A sealed branch is refused for writing (`EH3D-PKG-020`) and an encrypted branch is refused
-//! for reading when no key is at hand (`EH3D-PKG-023`); the encryption itself is pending.
+//! for reading when no key is at hand (`EH3D-PKG-023`); the encryption is in [`crate::branchcrypt`].
 
 use std::collections::BTreeMap;
 use std::fmt;

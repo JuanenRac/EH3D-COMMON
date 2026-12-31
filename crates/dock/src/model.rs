@@ -750,12 +750,22 @@ impl Layout {
                 *zone = Zone::Center;
             }
         }
+        let before = self.clone();
         self.detach(id);
         if !self.place(id, &target) {
             // never lose a panel: if the target vanished while tidying, the panel goes to the hidden ones
             self.hidden.push(id.to_string());
         }
         self.normalize();
+        // what a later reading would cut down is refused now, while the person sees it
+        let depth = |l: &Layout| l.root.as_ref().map_or(0, Node::depth);
+        let too_many =
+            self.floating.len() > MAX_FLOATING && self.floating.len() > before.floating.len();
+        let too_deep = depth(self) > MAX_DEPTH && depth(self) > depth(&before);
+        if too_many || too_deep {
+            *self = before;
+            return Err(DockError::NoSuchTarget);
+        }
         Ok(())
     }
 
@@ -1392,6 +1402,40 @@ mod tests {
                 || p.iter().any(|x| matches!(x, Problem::DuplicatePanel(_)))
         );
         assert!(l.root.as_ref().unwrap().depth() <= MAX_DEPTH);
+    }
+
+    #[test]
+    fn a_move_past_the_limits_of_floating_windows_and_depth_is_refused() {
+        let names: Vec<String> = (0..MAX_FLOATING + 2).map(|i| format!("p{i}")).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut l = Layout::with_root(Node::tabs(&refs));
+        for name in &names[..MAX_FLOATING] {
+            l.float(name, None).unwrap();
+        }
+        let before = l.clone();
+        assert_eq!(
+            l.float(&names[MAX_FLOATING], None),
+            Err(DockError::NoSuchTarget)
+        );
+        assert_eq!(l, before);
+
+        let mut l = Layout::with_root(Node::tabs(&refs));
+        let split = |l: &mut Layout, i: usize| {
+            l.move_panel(
+                &names[i],
+                DropTarget::OnGroup {
+                    anchor: names[i - 1].clone(),
+                    zone: Zone::Left,
+                    index: None,
+                },
+            )
+        };
+        for i in 1..=MAX_DEPTH {
+            split(&mut l, i).unwrap();
+        }
+        let before = l.clone();
+        assert_eq!(split(&mut l, MAX_DEPTH + 1), Err(DockError::NoSuchTarget));
+        assert_eq!(l, before);
     }
 
     #[test]

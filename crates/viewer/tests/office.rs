@@ -289,3 +289,38 @@ fn damaged_documents_never_stop_the_reader() {
         let _ = read(OfficeKind::Docx, &[("word/document.xml", &xml[..end])]);
     }
 }
+
+#[test]
+fn the_characters_of_rtf_are_those_of_windows() {
+    let data = br"{\rtf1 5 \'80 \u-10179?\u-8704?}";
+    let got = preview(OfficeKind::Rtf, data, &ViewerLimits::default()).unwrap();
+    assert_eq!(got.blocks, vec![paragraph("5 \u{20ac} \u{1f600}")]);
+}
+
+#[test]
+fn a_workbook_with_more_shared_texts_than_are_read_says_it_was_cut() {
+    let workbook = br#"<workbook><sheets><sheet name="S" r:id="a"/></sheets></workbook>"#;
+    let rels =
+        br#"<Relationships><Relationship Id="a" Target="worksheets/sheet1.xml"/></Relationships>"#;
+    let strings = br#"<sst><si><t>a</t></si><si><t>b</t></si></sst>"#;
+    let sheet =
+        br#"<worksheet><sheetData><row><c t="s"><v>0</v></c></row></sheetData></worksheet>"#;
+    let entries: [(&str, &[u8]); 4] = [
+        ("xl/workbook.xml", workbook),
+        ("xl/_rels/workbook.xml.rels", rels),
+        ("xl/sharedStrings.xml", strings),
+        ("xl/worksheets/sheet1.xml", sheet),
+    ];
+    let limits = ViewerLimits {
+        max_cells: 1,
+        ..ViewerLimits::default()
+    };
+    let got = preview(OfficeKind::Xlsx, &zip_of(&entries), &limits).unwrap();
+    assert!(got.truncated);
+    let limits = ViewerLimits {
+        max_cells: 2,
+        ..ViewerLimits::default()
+    };
+    let got = preview(OfficeKind::Xlsx, &zip_of(&entries), &limits).unwrap();
+    assert!(!got.truncated);
+}

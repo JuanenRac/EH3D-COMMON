@@ -46,10 +46,15 @@ fn showing_an_attachment_writes_nothing_and_starts_nothing() {
     ));
     open(&mut viewer, "a.mp4", b"film");
     assert!(matches!(viewer.content(), Content::Outside(None)));
-    open(&mut viewer, "a.xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1");
+    open(&mut viewer, "a.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1");
     assert!(matches!(
         viewer.content(),
         Content::Outside(Some(ViewerError::Unsupported))
+    ));
+    open(&mut viewer, "a.xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1");
+    assert!(matches!(
+        viewer.content(),
+        Content::Withheld { has_preview: false }
     ));
     open(&mut viewer, "a.png", b"broken");
     assert!(matches!(

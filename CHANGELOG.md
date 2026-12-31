@@ -6,6 +6,20 @@ All notable changes to this project are documented here.
 
 - **Auxiliary node (`eh3d-auxnode`):** a node written `https://host` is reached over TLS with its certificate pinned (`Link::with_certificate`); the token is sent only after the node showed that certificate. A node that keeps the connection open after its answer is read up to the length it says. `Link::open_stream` now returns `NodeStream`, and `Link` has the fields `tls` and `certificate`.
 - **Server client (`eh3d-serverclient`):** the pinned handshake of HTTPS is public (`tls::secure`) for the other clients of the suite.
+- **Frame of the windows (`eh3d-dock`):** a workspace name that cannot be saved has its own message, in the eight languages, instead of the one about shortcuts.
+- **Documentation:** the firmware base guide, the catalog and project list documents and the manifest say what uses what today.
+- **Projects (`.eh3dproj`):** a clock set back no longer stops a save; the temporary file has a name of its own and is removed when the save fails.
+- **Repository:** `test.sh` and `test.bat` run the same checks as the Rust CI; the check of the error codes of packages no longer passes without the documentation beside it.
+- **Attachments (`eh3d-filekind`):** every spreadsheet and presentation of before 2007 (`xls`, `xlt`, `ppt`, `pps`, `pot`) is now asked about like a file with macros, whatever it holds.
+- **Previews (`eh3d-viewer`):** RTF reads `\\'xx` as Windows-1252 and joins the two halves of a character; a workbook with more shared texts than are read says it was cut; two underscores inside a name stay.
+- **Themes (`eh3d-view`):** reading the colours of Windows no longer flashes a console window.
+- **File window (`eh3d-filedialog`):** a folder that cannot be read is told apart from an empty one (`read_error`), and dates say they are in UTC.
+- **Server client (`eh3d-serverclient`):** the search of the network listens a little after the first server, so that a second one is found too.
+- **Console programs (`eh3d-cli-kit`):** an interrupted write is no longer a failed result, and marks that turn the reading direction are not printed.
+- **Numeric fields (`eh3d-dock`):** a decimal comma and a plus sign are read, dragging keeps the decimals typed, and drawing a slider no longer cuts a value out of its range.
+- Recent files: on Windows the same path with other capitals is listed once, and a list that could not be written is tried again instead of being taken as saved.
+- Workspaces: the workspace in use stays the same when an earlier one of the settings file cannot be read.
+- Panels: a move that would pass the limit of floating windows or of nested divisions is refused, instead of being cut down at the next start.
 - **Frame of the windows (`eh3d-dock`):** the menu entries with Ctrl+C, Ctrl+X and Ctrl+V act when no text box is being written in.
 - **Server client (`eh3d-serverclient`):** a value that waited offline is dropped when a newer one for the same path reaches the server; the settings are read with a byte order mark in front; a machine name that the file would cut at ` #` is refused.
 - **ZIP jobs (`eh3d-archive`):** an entry under a password or packed in another way no longer makes the whole file be refused as if it were not a ZIP.

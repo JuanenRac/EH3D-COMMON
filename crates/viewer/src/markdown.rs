@@ -54,6 +54,15 @@ fn inline(text: &str) -> String {
                 continue;
             }
         }
+        // two underscores inside a word are part of the name, not a mark
+        if rest.starts_with("__")
+            && out.ends_with(char::is_alphanumeric)
+            && rest[2..].starts_with(char::is_alphanumeric)
+        {
+            out.push_str("__");
+            rest = &rest[2..];
+            continue;
+        }
         if rest.starts_with("**") || rest.starts_with("__") || rest.starts_with("~~") {
             rest = &rest[2..];
             continue;
@@ -177,6 +186,14 @@ pub fn preview(data: &[u8], limits: &ViewerLimits) -> Preview {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn two_underscores_inside_a_name_stay() {
+        assert_eq!(
+            super::inline("mi__fichero and __bold__"),
+            "mi__fichero and bold"
+        );
+    }
+
     use super::*;
 
     #[test]
