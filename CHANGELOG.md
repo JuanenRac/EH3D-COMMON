@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Frame of the windows (`eh3d-dock`):** a workspace name that cannot be saved has its own message, in the eight languages, instead of the one about shortcuts.
+- **Documentation:** the firmware base guide, the catalog and project list documents and the manifest say what uses what today.
 - **Projects (`.eh3dproj`):** a clock set back no longer stops a save; the temporary file has a name of its own and is removed when the save fails.
 - **Repository:** `test.sh` and `test.bat` run the same checks as the Rust CI; the check of the error codes of packages no longer passes without the documentation beside it.
 - **Attachments (`eh3d-filekind`):** every spreadsheet and presentation of before 2007 (`xls`, `xlt`, `ppt`, `pps`, `pot`) is now asked about like a file with macros, whatever it holds.
