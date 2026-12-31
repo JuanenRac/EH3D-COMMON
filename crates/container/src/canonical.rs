@@ -123,10 +123,14 @@ fn number_string(n: &Number) -> Result<String, CanonicalError> {
     }
 }
 
-/// An integer is written as the double it equals; one that no double equals is refused.
+/// The largest integer that a double and its digits keep whole (2^53).
+const EXACT_INTEGER: i128 = 1 << 53;
+
+/// An integer is written as the double it equals; one past 2^53 is refused: its shortest digits are those of another integer, which would not be
+/// read back.
 fn integer_string(n: i128) -> Result<String, CanonicalError> {
     let f = n as f64;
-    if f as i128 != n {
+    if n.unsigned_abs() > EXACT_INTEGER.unsigned_abs() {
         return Err(CanonicalError::IntegerNotRepresentable(n.to_string()));
     }
     es_number_string(f)
@@ -315,11 +319,11 @@ mod tests {
             Err(CanonicalError::IntegerNotRepresentable(_))
         ));
         assert_eq!(canonical_string(&json!(-5)).unwrap(), "-5");
-        // 2^60 is a double: written as the double is written, so a re-read gives the same text.
-        assert_eq!(
-            canonical_string(&json!(1_u64 << 60)).unwrap(),
-            "1152921504606847000"
-        );
+        // 2^60 is a double, but its short digits are another integer: a file written with them could not be written again
+        assert!(matches!(
+            canonical_string(&json!(1_u64 << 60)),
+            Err(CanonicalError::IntegerNotRepresentable(_))
+        ));
         assert!(canonical_string(&json!((1_u64 << 60) + 1)).is_err());
     }
 

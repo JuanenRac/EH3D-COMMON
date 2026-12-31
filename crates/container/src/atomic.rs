@@ -133,19 +133,41 @@ where
 
     // before the backup too: a refused write leaves the backup that was there
     check()?;
-    if options.keep_backup && target.is_file() {
-        let mut backup = target.as_os_str().to_owned();
-        backup.push(".bak");
-        fs::copy(target, PathBuf::from(backup))?;
+    // the copy of the old file is made aside and takes the place of the backup only once the save went through: a save that fails leaves the
+    // backup that was there, and one that is cut leaves no half backup
+    let backup = (options.keep_backup && target.is_file()).then(|| {
+        let mut name = target.as_os_str().to_owned();
+        name.push(".bak");
+        let name = PathBuf::from(name);
+        (temp_path(&name), name)
+    });
+    if let Some((aside, _)) = &backup {
+        fs::copy(target, aside)?;
     }
+    let replaced = replace(target, temporary, options, check);
+    if let Some((aside, name)) = &backup {
+        if replaced.is_err() || fs::rename(aside, name).is_err() {
+            let _ = fs::remove_file(aside);
+        }
+    }
+    replaced?;
+    sync_folder(target);
+    Ok(())
+}
 
+fn replace(
+    target: &Path,
+    temporary: &Path,
+    options: &AtomicOptions,
+    check: &mut dyn FnMut() -> Result<(), ContainerError>,
+) -> Result<(), ContainerError> {
     let mut waited = Duration::ZERO;
     let mut delay = Duration::from_millis(10);
     let limit = Duration::from_millis(options.retry_millis);
     loop {
         check()?;
         match fs::rename(temporary, target) {
-            Ok(()) => break,
+            Ok(()) => return Ok(()),
             Err(e) if is_retryable(&e) && waited < limit => {
                 let pause = delay.min(limit - waited);
                 thread::sleep(pause);
@@ -161,8 +183,6 @@ where
             }
         }
     }
-    sync_folder(target);
-    Ok(())
 }
 
 /// Syncs the folder so the rename itself is durable, where the platform lets a folder be synced.
@@ -231,6 +251,34 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .filter(|n| n.ends_with(TEMP_SUFFIX))
             .collect()
+    }
+
+    #[test]
+    fn a_save_that_fails_leaves_the_backup_that_was_there() {
+        let dir = folder("backup_kept");
+        let target = dir.join("p.bin");
+        let backup = dir.join("p.bin.bak");
+        fs::write(&target, b"damaged").unwrap();
+        fs::write(&backup, b"the good one").unwrap();
+        let options = AtomicOptions {
+            keep_backup: true,
+            ..AtomicOptions::default()
+        };
+        let mut asked = 0;
+        let refused = write_atomic_checked(&target, &options, put(b"new"), || {
+            asked += 1;
+            if asked == 1 {
+                Ok(())
+            } else {
+                Err(io::Error::other("changed meanwhile").into())
+            }
+        });
+        assert!(refused.is_err());
+        assert_eq!(fs::read(&backup).unwrap(), b"the good one");
+        assert_eq!(fs::read(&target).unwrap(), b"damaged");
+        assert!(leftovers(&dir).is_empty(), "{:?}", leftovers(&dir));
+        write_atomic(&target, &options, put(b"new")).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), b"damaged");
     }
 
     #[test]

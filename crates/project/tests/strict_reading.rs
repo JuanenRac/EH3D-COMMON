@@ -334,3 +334,29 @@ fn an_elf_image_of_a_package_has_no_symbols() {
         assert_eq!(findings(&path), wanted);
     }
 }
+
+#[test]
+fn a_copy_taken_from_a_source_branch_is_a_source_of_the_package() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("taken.eh3d");
+    for (file, word) in [
+        ("taken/cad/case.step", "cad"),
+        ("taken/code/src/main.c", "code"),
+        ("taken/mesh3d/origin/part.f3d", "origin"),
+    ] {
+        for (marked, ok) in [(&[][..], false), (&[word][..], true)] {
+            let pcb = vec![(file, b"source".to_vec())];
+            made(
+                &path,
+                &[("common", release("ems", marked)), ("pcb", pcb)],
+                json!({}),
+            );
+            let wanted = if ok {
+                vec![]
+            } else {
+                vec![found(PkgCode::BranchRecord, "common")]
+            };
+            assert_eq!(findings(&path), wanted, "{file} {marked:?}");
+        }
+    }
+}

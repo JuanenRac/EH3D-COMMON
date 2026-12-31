@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 - **ZIP jobs:** two names that differ only in case no longer land on the same file, device names and names ending in a dot or a blank are left out, and a file is written aside and then put in place.
 - **Readers of fabrication files:** a Gerber flash ends the stroke; an HP-GL number that cannot be read drops its command and is counted; a DXF with an unknown unit, a bad measure or an entity that cannot be followed is refused (`EH3D-FORMATS-017` to `019`), its paper space, hidden and switched-off layers are left out and mirrored arcs are mirrored; positions of a drill file are no longer rounded at each step; the data folder can hold blanks; rewriting a tool table keeps the lines and comments it does not change.
 - **Inspection:** a check with holes out of view, no expected holes or no milling samples is not passed; copper left across a milled channel is reported.
+- **Containers and projects:** an integer beyond 2^53 is refused; the `.bak` copy changes only after the new file is in place; a file of a newer minor version is not written over; manufacturing files are not exported from an encrypted branch; taken copies of sources are told as sources; the summary of a job says when a dry run was not checked.
 
 ## [0.5.7] - Stops that are honest: Klipper, Marlin and the touch screens
 
