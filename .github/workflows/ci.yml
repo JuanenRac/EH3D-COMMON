@@ -93,6 +93,11 @@ jobs:
           /tmp/test_factory_button
           g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -O1 -DEH3D_BOARD_P4_ETH=1 -Ifirmware_base/tests/stub -o /tmp/test_factory_button_p4 firmware_base/tests/test_factory_button.cpp
           /tmp/test_factory_button_p4
+          # the flow of a job of the screens (what a stop asks for) and the link to the server, with a stand-in for the HTTP client of ESP-IDF
+          g++ -std=c++17 -Wall -Wextra -O1 -Ifirmware_base/tests/stub_link/inc -o /tmp/test_workflow firmware_base/tests/test_workflow.cpp
+          /tmp/test_workflow
+          g++ -std=c++17 -Wall -Wextra -O1 -Ifirmware_base/tests/stub_link/inc -o /tmp/test_server_link firmware_base/tests/test_server_link.cpp
+          /tmp/test_server_link
       - name: Tests of the tool that keeps the copies
         run: python3 -I -m unittest discover -s tools -p test_sync_firmware_base.py
 
