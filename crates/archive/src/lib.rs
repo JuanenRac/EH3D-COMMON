@@ -40,6 +40,19 @@ pub fn kind_of(name: &str) -> Kind {
     }
 }
 
+/// A `.gbr` whose name does not call it the profile, the edge or the outline of the board.
+fn unsure_gerber(name: &str) -> bool {
+    let file = name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(name)
+        .to_ascii_lowercase();
+    file.ends_with(".gbr")
+        && !["profile", "edge", "outline"]
+            .iter()
+            .any(|w| file.contains(w))
+}
+
 /// The name a file of an archive is given when it is extracted: only its last part, and never one that could point out of the folder.
 pub fn safe_name(name: &str) -> Option<String> {
     let name = name.replace('\\', "/");
@@ -175,9 +188,14 @@ impl Archive {
         Ok(Archive { zip, entries })
     }
 
-    /// The first file of a kind, in the order of the archive.
+    /// The first file of a kind, in the order of the archive. A `.gbr` may be any layer of a board, so one whose name does not call it the outline
+    /// is given only when there is nothing else of the kind: a copper layer does not hide the outline that is beside it.
     pub fn first(&self, kind: Kind) -> Option<&Entry> {
-        self.entries.iter().find(|e| e.kind == kind)
+        let sure = self
+            .entries
+            .iter()
+            .find(|e| e.kind == kind && !unsure_gerber(&e.name));
+        sure.or_else(|| self.entries.iter().find(|e| e.kind == kind))
     }
 
     /// The bytes of a file, at most `limit` of them (more is an error, whatever the header of the archive says).

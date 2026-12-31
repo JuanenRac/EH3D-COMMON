@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Programs start in the language of the person on Windows (`eh3d-i18n`)** when no language variable is set.
+- **Manufacturing export: an ELF of ESP-IDF or Rust with their neutral paths (`/IDF/`, `/rustc/`) is accepted.** Paths of a person or of a disk are still refused.
+- **ZIP jobs: a copper layer does not hide the outline.** A `.gbr` whose name does not call it the profile or the edge is taken only when there is no other routing file.
+- **Frame of the windows (`eh3d-dock`): Ctrl+Z and the other editing keys stay with the text box that is being written in**, and reaching into the frame (`core_mut`) no longer gives the floating windows a new identity, so they can be dragged and resized.
 - **Auxiliary node: a status from a node with a speed sensor and no speed is an error**, not a stopped spindle.
 - **Marlin: the speed of the spindle follows the program** (`M3`, `M4`, `M5` sent as lines) and goes to zero with an emergency stop.
 - **GRBL: an unknown zero of the work is not shown as zero, and a report with a bad number is refused (`eh3d-controller`).** `Status` has a new field, `work_known`, false until the controller reports its work offset; a report with a number that cannot be read is dropped whole instead of moving the axes after it one place. A dwell (`G4 P`) is waited for as long as it asks. Tried with the simulator and test doubles only.

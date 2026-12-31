@@ -304,6 +304,14 @@ fn rewrite(data: &[u8]) -> Option<Result<Vec<u8>, &'static str>> {
 pub(crate) fn holds_source_path(bytes: &[u8]) -> bool {
     const HOMES: [&str; 4] = ["/home/", "/users/", "\\users\\", ":/users/"];
     const SOURCES: [&str; 8] = [".c", ".h", ".cpp", ".hpp", ".cc", ".rs", ".s", ".ino"];
+    // what ESP-IDF and Rust put in place of the folders of the computer that built: they name no person and no disk
+    const NEUTRAL: [&str; 5] = [
+        "/idf/",
+        "/idf_project/",
+        "/toolchain/",
+        "/component_",
+        "/rustc/",
+    ];
     bytes
         .split(|&b| !(0x20..0x7f).contains(&b))
         .filter(|run| run.len() > 3)
@@ -314,7 +322,7 @@ pub(crate) fn holds_source_path(bytes: &[u8]) -> bool {
             }
             let drive = text.as_bytes().get(1) == Some(&b':')
                 && matches!(text.as_bytes().get(2), Some(b'/' | b'\\'));
-            (drive || text.starts_with('/'))
+            (drive || (text.starts_with('/') && !NEUTRAL.iter().any(|p| text.starts_with(p))))
                 && SOURCES.iter().any(|s| {
                     text.split([':', ' '])
                         .any(|part| part.len() > s.len() && part.ends_with(s))

@@ -96,22 +96,53 @@ impl Lang {
         Lang::ALL.into_iter().find(|l| l.code() == two)
     }
 
-    /// The language of the person from the variables of the system (`LC_ALL`, `LC_MESSAGES`, `LANG`, the first one that is set); English when it is none of the eight.
+    /// The language of the person from the variables of the system (`LC_ALL`, `LC_MESSAGES`, `LANG`, the first one that is set) and, when none is
+    /// set, from the language of the user of Windows; English when it is none of the eight.
     pub fn from_env() -> Lang {
-        for var in ["LC_ALL", "LC_MESSAGES", "LANG"] {
-            if let Ok(value) = std::env::var(var) {
-                if !value.is_empty() {
-                    return Lang::from_code(&value).unwrap_or(Lang::En);
-                }
-            }
-        }
-        Lang::En
+        let variables = ["LC_ALL", "LC_MESSAGES", "LANG"].map(|v| std::env::var(v).ok());
+        Lang::from_settings(&variables, system_locale)
+    }
+
+    fn from_settings(
+        variables: &[Option<String>],
+        system: impl FnOnce() -> Option<String>,
+    ) -> Lang {
+        variables
+            .iter()
+            .flatten()
+            .find(|value| !value.is_empty())
+            .cloned()
+            .or_else(system)
+            .and_then(|code| Lang::from_code(&code))
+            .unwrap_or(Lang::En)
     }
 
     /// The text of a table of words in this language.
     pub fn pick(self, words: &[&'static str; COUNT]) -> &'static str {
         words[self.index()]
     }
+}
+
+/// The name of the locale of the user (`es-ES`), which Windows keeps outside the environment.
+#[cfg(windows)]
+#[allow(unsafe_code)] // the only way to ask for it is one call of kernel32, which writes into a buffer of this function
+fn system_locale() -> Option<String> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserDefaultLocaleName(name: *mut u16, length: i32) -> i32;
+    }
+    // LOCALE_NAME_MAX_LENGTH
+    let mut name = [0u16; 85];
+    // SAFETY: the pointer and the length are those of `name`, and the call writes no more than that
+    let written = unsafe { GetUserDefaultLocaleName(name.as_mut_ptr(), name.len() as i32) };
+    // the count includes the final zero
+    let length = usize::try_from(written).ok()?.checked_sub(1)?;
+    name.get(..length).map(String::from_utf16_lossy)
+}
+
+#[cfg(not(windows))]
+fn system_locale() -> Option<String> {
+    None
 }
 
 /// Puts the values in the places `{0}`, `{1}`... of a text. The template is read once: a value that holds `{1}` (a file name can) is never filled again,
@@ -273,5 +304,16 @@ mod tests {
         assert!(check_table(&[row, row])
             .unwrap_err()
             .contains("listed twice"));
+    }
+
+    #[test]
+    fn the_language_of_the_system_is_used_when_no_variable_is_set() {
+        let none = [None, Some(String::new()), None];
+        let spanish = || Some("es-ES".to_string());
+        assert_eq!(Lang::from_settings(&none, spanish), Lang::Es);
+        assert_eq!(Lang::from_settings(&none, || None), Lang::En);
+        // a variable that is set says it, whatever the system says
+        let german = [None, None, Some("de_DE.UTF-8".to_string())];
+        assert_eq!(Lang::from_settings(&german, spanish), Lang::De);
     }
 }
