@@ -1491,3 +1491,52 @@ fn every_failure_of_the_transport_reads_back_as_its_number_and_has_its_words_in_
     assert!(!httprpc::is_http_code(208) && !httprpc::is_http_code(220));
     assert_eq!(count.load(Ordering::SeqCst), 1);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// a stop is done only when Moonraker says so
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_stop_to_a_moonraker_that_cannot_be_reached_is_an_error_and_not_a_success() {
+    let port = {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let mut conf = HttpConfig::new("127.0.0.1", port);
+    conf.set_number("klipper.connect_timeout_ms", 300).unwrap();
+    let mut c = klipper_controller(conf).unwrap();
+    for stop in [Command::EmergencyStop, Command::Stop, Command::JogStop] {
+        let e = c.command(stop.clone()).expect_err("told as done");
+        assert!(matches!(e, Error::Link(_)), "{stop:?}: {e:?}");
+        assert_eq!(e.code(), Some(E_HTTP_UNREACHABLE), "{stop:?}");
+        assert!(c.halted());
+    }
+    // a stop asked for from another thread is told in the same way, and the line does not pass for stopped
+    let channel = c.urgent_channel().unwrap();
+    channel.send(Urgent::StopJob);
+    let e = c.send_line("G1 X5 F600").unwrap_err();
+    assert_eq!(e.code(), Some(E_HTTP_UNREACHABLE), "{e:?}");
+}
+
+#[test]
+fn a_stop_that_is_not_confirmed_is_sent_three_times_before_it_is_given_up() {
+    let f = Fake::start(|_| Act::Close);
+    let mut c = klipper_controller(cfg(&f)).unwrap();
+    let e = c.command(Command::EmergencyStop).expect_err("told as done");
+    assert_eq!(e.code(), Some(E_HTTP_CLOSED), "{e:?}");
+    assert_eq!(f.methods(), ["printer.emergency_stop"; 3]);
+}
+
+#[test]
+fn a_stop_that_fails_once_is_sent_again_and_is_done_when_moonraker_answers() {
+    let f = Fake::start(|s| {
+        if s.n == 0 {
+            Act::Raw(http("503 Service Unavailable", &[], b"{}"))
+        } else {
+            Act::Raw(ok(&result(&s.id(), json!("ok"))))
+        }
+    });
+    let mut c = klipper_controller(cfg(&f)).unwrap();
+    c.command(Command::EmergencyStop).unwrap();
+    assert_eq!(f.methods(), ["printer.emergency_stop"; 2]);
+}

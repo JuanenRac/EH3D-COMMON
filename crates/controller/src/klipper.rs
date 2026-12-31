@@ -95,6 +95,12 @@ pub const E_OTHER: u32 = 208;
 /// never the line; the real limit is the busy limit, in time).
 pub const MAX_PROBES: u32 = 4096;
 
+/// How many times an emergency stop is sent while the machine does not confirm it.
+pub const STOP_TRIES: u32 = 3;
+
+/// The longest one try of an emergency stop waits for its confirmation (less when the time of a line is shorter).
+const STOP_WAIT: Duration = Duration::from_secs(2);
+
 /// What a line that was cut short by an urgent stop says (as the GRBL and Marlin controllers of the suite say it).
 const INTERRUPTED: &str = "interrupted by an urgent stop";
 
@@ -248,13 +254,60 @@ impl<T: JsonRpcTransport> KlipperController<T> {
         self.transport.send(&msg.to_string()).map_err(Self::link)
     }
 
-    /// Stops the machine at once, without waiting for an answer: the only order of Klipper that goes ahead of its queue.
+    /// Stops the machine at once with the only order of Klipper that goes ahead of its queue. It is done only when Klipper says so: a
+    /// link may take the order and fail afterwards, so it is sent up to [`STOP_TRIES`] times and the last failure is what is returned.
     fn emergency(&mut self) -> Result<(), Error> {
         self.halted = true;
         self.resync = true;
         self.homed = [false; KLIPPER_AXES];
+        let mut done = Ok(());
+        for _ in 0..STOP_TRIES {
+            done = self.try_stop();
+            if done.is_ok() {
+                break;
+            }
+        }
+        done
+    }
+
+    /// Sends one emergency stop and waits a short time for its answer, or for the notice that Klipper shut down.
+    fn try_stop(&mut self) -> Result<(), Error> {
+        // what already came in belongs to other orders: an old failure is not taken for the failure of the stop
+        for _ in 0..256 {
+            if matches!(self.transport.recv(Duration::ZERO), Ok(None)) {
+                break;
+            }
+        }
         let id = self.take_id();
-        self.send("printer.emergency_stop", &json!({}), id)
+        self.send("printer.emergency_stop", &json!({}), id)?;
+        let end = Instant::now() + self.timeouts.line.min(STOP_WAIT);
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(Error::Timeout);
+            }
+            let Some(text) = self.transport.recv(left).map_err(Self::link)? else {
+                return Err(Error::Timeout);
+            };
+            let Ok(msg) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            match msg.get("id") {
+                Some(Value::Number(n)) if n.as_u64() == Some(id) => {
+                    return self.answer(&msg).map(|_| ());
+                }
+                // an error that could not be numbered can only be about this order
+                Some(Value::Null) if msg.get("error").is_some() => {
+                    return self.answer(&msg).map(|_| ());
+                }
+                None if msg.get("method").and_then(Value::as_str)
+                    == Some("notify_klippy_shutdown") =>
+                {
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Writes what was asked to go out of turn. `Ok(true)` when it ended the job.

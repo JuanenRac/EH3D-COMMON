@@ -121,7 +121,9 @@ The `homed_axes` of Klipper can only take trust away, never give it: an axis tha
 
 ## Safe when a controller goes silent
 
-The controllers of this crate stop what moves when the answers stop coming, and they do not send the order again.
+On Klipper an emergency stop (also the one behind `Stop`, `JogStop`, a hold or a stop asked through the `UrgentChannel`, and a move that got no answer) is reported as done only when Klipper confirms it: by its answer or by the notice that it shut down. Each try waits up to 2 seconds (less if `klipper.line_timeout_ms` is shorter), there are up to three tries (`klipper::STOP_TRIES`) and the failure of the last one is returned, so the call can block for about 6 seconds when Moonraker cannot be reached. An error means that the machine may still be moving: use its own stop.
+
+The controllers of this crate stop what moves when the answers stop coming, and they do not send a line again.
 
 * GRBL holds the machine by the kind of line (a homing is reset, a jog cancelled, anything else held). What arrives late is read off before the next line, so that an old `ok` is not taken for its answer.
 * Marlin sends the quick stop `M410` after a move that got no answer.
