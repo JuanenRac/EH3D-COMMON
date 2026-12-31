@@ -118,6 +118,10 @@ fn number_string(n: &Number) -> Result<String, CanonicalError> {
         return integer_string(i128::from(u));
     }
     match n.as_f64() {
+        // below 1e21 such a number is written with digits alone and read back as an integer, which the rule above refuses
+        Some(f) if f.abs() > EXACT_INTEGER as f64 && f.abs() < 1e21 => Err(
+            CanonicalError::IntegerNotRepresentable(es_number_string(f)?),
+        ),
         Some(f) => es_number_string(f),
         None => Err(CanonicalError::NotFinite),
     }
@@ -325,6 +329,8 @@ mod tests {
             Err(CanonicalError::IntegerNotRepresentable(_))
         ));
         assert!(canonical_string(&json!((1_u64 << 60) + 1)).is_err());
+        assert!(canonical_string(&json!(5e20)).is_err());
+        assert_eq!(canonical_string(&json!(1e21)).unwrap(), "1e+21");
     }
 
     #[test]
@@ -386,7 +392,9 @@ mod tests {
             3 => {
                 let mantissa = (rng.next_u64() % 1_000_000_000) as f64 / 1000.0;
                 let exp = (rng.next_u64() % 60) as i32 - 30;
-                json!(mantissa * 10f64.powi(exp))
+                let x = mantissa * 10f64.powi(exp);
+                // whole numbers past 2^53 are refused (tested on their own)
+                json!(if x > 9e15 && x < 1e21 { x / 1e12 } else { x })
             }
             4 => {
                 let alphabet = [
