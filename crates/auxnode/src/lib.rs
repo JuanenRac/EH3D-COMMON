@@ -475,7 +475,8 @@ impl Link {
         }
     }
 
-    /// The same link taking the certificate with this SHA-256 fingerprint (the panel of the node shows it); it counts for an `https://` host.
+    /// The same link taking the certificate with this SHA-256 fingerprint (the panel of the node shows it), or one of several separated by commas; it counts for an
+    /// `https://` host.
     pub fn with_certificate(mut self, certificate: &str) -> Link {
         self.certificate = certificate.trim().to_string();
         self
@@ -531,13 +532,17 @@ impl Link {
         if !self.tls {
             return Ok(Box::new(s));
         }
-        let pins = match self.certificate.as_str() {
-            "" => Vec::new(),
-            text => vec![normalize_tls_pin(text).ok_or_else(|| {
-                "the certificate of the node is not a SHA-256 fingerprint; nothing was sent"
-                    .to_string()
-            })?],
-        };
+        // one fingerprint, or several separated by commas as `server_tls_pin` holds them for a certificate that is being replaced
+        let pins = self
+            .certificate
+            .split(',')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(normalize_tls_pin)
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| {
+                "the certificate to take is not a SHA-256 fingerprint; nothing was sent".to_string()
+            })?;
         let authority = format!("{}:{}", self.host, self.port);
         let tls = eh3d_serverclient::tls::secure(s, &authority, &pins, true)
             .map_err(|e| e.to_string())?;
@@ -817,6 +822,24 @@ mod tests {
         let status = link.with_certificate(&fingerprint).status().unwrap();
         assert_eq!(status.node, "head-1");
         assert!(seen.lock().unwrap()[0].contains("Authorization: Bearer headtoken12\r\n"));
+    }
+
+    #[test]
+    fn a_list_of_pins_takes_any_of_them_and_refuses_a_word_among_them() {
+        let (port, fingerprint, seen) = tls_node(2);
+        let link = Link::new("https://127.0.0.1", port, "headtoken12");
+        let why = link
+            .clone()
+            .with_certificate(&format!("{fingerprint},word"))
+            .status()
+            .unwrap_err();
+        assert!(why.contains("nothing was sent"), "{why}");
+        let status = link
+            .with_certificate(&format!("{}, {fingerprint}", "a".repeat(64)))
+            .status()
+            .unwrap();
+        assert_eq!(status.node, "head-1");
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     #[test]
