@@ -13,6 +13,12 @@
 //! numbering is a choice of the program that drives it (`with_numbering`). The emergency stop is `M112`; a halted Marlin refuses everything but
 //! `M999`. Nothing here has run on a real Marlin: the evidence is the simulator.
 //!
+//! **When the numbers are lost.** A board that restarted, or an answer that never came, leaves the program and the board on different numbers.
+//! So after any numbered line that failed the next one is preceded by `M110 N0` again. A board that asks for another line than the one that
+//! was just sent (it restarted and its greeting was not heard) gets that line refused with the error 102 and not sent again, and nothing is
+//! trusted until a homing. The stop orders (`M410`, `M5` and `M9` of a stop, `M999`, `M112`) go without a number: Marlin takes them whatever
+//! line it is waiting for.
+//!
 //! **The machine position.** `M114` reports the position in the coordinates in force and Marlin does not say how far they are from the
 //! machine, so the controller follows it: around every line that changes them without moving (`G92` and `G92.1`, `G53` to `G59.3` on a line of
 //! their own, `G10 L`, `M206`, `M428`, `M501`, `M502`) it asks for the position before and after. [`Controller::machine_trusted`] is `true`
@@ -452,6 +458,8 @@ impl<T: LineTransport> MarlinController<T> {
         self.spindle_rpm = 0.0;
         // the settings of the soft endstops may not be the same after a start: they are read again
         self.travel = None;
+        // and the board waits for line 1 again
+        self.started = false;
     }
 
     /// The machine is no longer where it was thought to be (a homing finds it again).
@@ -575,7 +583,7 @@ impl<T: LineTransport> MarlinController<T> {
 
     /// Sends `M5` or `M9` behind a stop. A board built without that output does not know the order, and has nothing to turn off.
     fn tool_off(&mut self, line: &str) -> Result<(), Error> {
-        match self.exchange(line) {
+        match self.exchange_bare(line) {
             Err(e) if e.code() == Some(E_UNKNOWN) => Ok(()),
             done => done,
         }
@@ -583,13 +591,19 @@ impl<T: LineTransport> MarlinController<T> {
 
     /// The stop: `M410` only stops the motors, so the spindle and the coolant are turned off behind it, whatever the answers are.
     fn stop(&mut self) -> Result<(), Error> {
-        let motors = self.run("M410");
+        let motors = self.quick_stop();
         let spindle = self.tool_off("M5");
         if spindle.is_ok() {
             self.spindle_rpm = 0.0;
         }
         let coolant = self.tool_off("M9");
         motors.and(spindle).and(coolant)
+    }
+
+    /// The quick stop: the queue of the board is emptied and the place of the machine is lost.
+    fn quick_stop(&mut self) -> Result<(), Error> {
+        self.lose_place();
+        self.exchange_bare("M410")
     }
 
     /// Writes what was asked to go out of turn. `Ok(true)` when it ended the job.
@@ -761,7 +775,16 @@ impl<T: LineTransport> MarlinController<T> {
 
     /// Sends one line and waits for its end. A link that failed leaves nothing certain behind it.
     fn exchange(&mut self, text: &str) -> Result<(), Error> {
-        let done = self.transmit(text);
+        self.exchange_as(text, self.numbering)
+    }
+
+    /// [`Self::exchange`] without a number, also when the lines are numbered: a stop must not depend on which line the board waits for.
+    fn exchange_bare(&mut self, text: &str) -> Result<(), Error> {
+        self.exchange_as(text, false)
+    }
+
+    fn exchange_as(&mut self, text: &str, numbered: bool) -> Result<(), Error> {
+        let done = self.transmit(text, numbered);
         if matches!(done, Err(Error::Link(_))) {
             self.lose_place();
             self.lose_offset();
@@ -770,7 +793,7 @@ impl<T: LineTransport> MarlinController<T> {
     }
 
     /// Sends one line and waits for its end, asking for it again when it arrived spoiled.
-    fn transmit(&mut self, text: &str) -> Result<(), Error> {
+    fn transmit(&mut self, text: &str, numbered: bool) -> Result<(), Error> {
         let limit = if text.trim().to_ascii_uppercase().starts_with("G28") {
             self.timeouts.homing
         } else {
@@ -781,23 +804,15 @@ impl<T: LineTransport> MarlinController<T> {
             self.drain();
             self.resync = false;
         }
-        if self.numbering && !self.started {
-            self.started = true;
-            self.next_n = 1;
-            let numbered = self.send_numbered("M110 N0", 0, limit);
-            if matches!(&numbered, Err(Error::Refused(t)) if t == INTERRUPTED) {
-                // the board may not have had it: the numbers start again with the next line
+        if numbered {
+            let done = self.transmit_numbered(text, limit);
+            if done.is_err() {
+                // nobody knows which line the board waits for now: the numbers are set again before the next one
                 self.started = false;
             }
-            numbered?;
+            return done;
         }
         self.capture.clear();
-        if self.numbering {
-            let n = self.next_n;
-            self.send_numbered(text, n, limit)?;
-            self.next_n = n.wrapping_add(1);
-            return Ok(());
-        }
         // a stop may have come while the old answers were read off
         self.check_urgent()?;
         self.transport
@@ -806,10 +821,24 @@ impl<T: LineTransport> MarlinController<T> {
         let done = self.wait_reply(limit).and_then(|r| match r {
             Reply::Done => Ok(()),
             Reply::Resend(_) => Err(Error::Refused(format!(
-                "error {E_LINE_NUMBER}: the controller asked for a line again, and the lines are not numbered"
+                "error {E_LINE_NUMBER}: the controller asked for a line again, and this line has no number"
             ))),
         });
         self.after(text, done)
+    }
+
+    /// The next numbered line, with `M110` in front of it when the numbers are not set.
+    fn transmit_numbered(&mut self, text: &str, limit: Duration) -> Result<(), Error> {
+        if !self.started {
+            self.send_numbered("M110 N0", 0, limit)?;
+            self.started = true;
+            self.next_n = 1;
+        }
+        self.capture.clear();
+        let n = self.next_n;
+        self.send_numbered(text, n, limit)?;
+        self.next_n = n.wrapping_add(1);
+        Ok(())
     }
 
     fn send_numbered(&mut self, text: &str, n: u32, limit: Duration) -> Result<(), Error> {
@@ -823,8 +852,17 @@ impl<T: LineTransport> MarlinController<T> {
             match self.wait_reply(limit) {
                 Ok(Reply::Done) => return Ok(()),
                 Ok(Reply::Resend(r)) => {
+                    // `M110` is taken whatever its number is, so it is only sent again. Any other line the board does not ask for by its
+                    // own number means that the board is elsewhere (it restarted): that line is not run on it
+                    if n != 0 && r != n {
+                        self.lose_place();
+                        self.lose_offset();
+                        return Err(Error::Refused(format!(
+                            "error {E_LINE_NUMBER}: the controller asked for line {r} and this was line {n}: it may have restarted, home again"
+                        )));
+                    }
                     tries += 1;
-                    if r != n || tries > MAX_RESENDS {
+                    if tries > MAX_RESENDS {
                         return Err(Error::Refused(format!(
                             "error {E_CHECKSUM}: the line did not arrive after {tries} tries"
                         )));
@@ -944,7 +982,7 @@ impl<T: LineTransport> Controller for MarlinController<T> {
                 }
                 done
             }
-            Command::JogStop => self.run("M410"),
+            Command::JogStop => self.quick_stop(),
             Command::Stop => self.stop(),
             Command::Home(axes) => {
                 let mut line = String::from("G28");
@@ -963,7 +1001,7 @@ impl<T: LineTransport> Controller for MarlinController<T> {
                 self.transport.write_all(b"M112\n").map_err(Self::link)
             }
             Command::Unlock => {
-                self.exchange("M999")?;
+                self.exchange_bare("M999")?;
                 self.halted = false;
                 Ok(())
             }
@@ -1878,6 +1916,100 @@ mod tests {
                 .count();
         }
         assert!(wrong > 0, "no spoiled line was ever executed");
+    }
+
+    /// Numbered, and the answer to the `lost`th line written is never heard (the first one is `M110`).
+    fn numbered_losing(lost: usize) -> Marlin {
+        marlin(
+            Impair {
+                mute_from: Some(lost),
+                mute_lines: 1,
+                ..Impair::clean()
+            },
+            true,
+        )
+    }
+
+    #[test]
+    fn a_lost_ok_of_a_numbered_line_does_not_block_the_orders_that_follow() {
+        let mut c = numbered_losing(4);
+        lines(&mut c, &["G1 X1 F100", "G1 X2 F100"]);
+        assert_eq!(c.send_line("G1 X3 F100"), Err(Error::Timeout));
+        // the board is one line ahead of what the program counted
+        c.send_line("G1 X4 F100").unwrap();
+        c.command(Command::Stop).unwrap();
+        c.send_line("G1 X5 F100").unwrap();
+        assert_eq!(c.status().unwrap().machine_mm[0], 5.0);
+    }
+
+    #[test]
+    fn a_lost_answer_to_the_line_that_sets_the_numbers_does_not_block_either() {
+        let mut c = numbered_losing(1);
+        assert_eq!(c.send_line("G1 X1 F100"), Err(Error::Timeout));
+        c.send_line("G1 X2 F100").unwrap();
+        assert_eq!(c.status().unwrap().machine_mm[0], 2.0);
+    }
+
+    #[test]
+    fn a_line_the_board_refuses_does_not_leave_the_numbers_behind() {
+        let mut c = marlin(Impair::clean(), true);
+        assert!(c.send_line("M9999").is_err());
+        c.send_line("G1 X1 F100").unwrap();
+        assert_eq!(c.status().unwrap().machine_mm[0], 1.0);
+    }
+
+    #[test]
+    fn after_a_restart_with_its_greeting_the_numbers_start_again() {
+        let mut c = marlin(Impair::clean(), true);
+        lines(&mut c, &["G1 X1 F100", "G1 X2 F100"]);
+        c.transport_mut().device_mut().restart();
+        let greeting: Vec<u8> = MarlinDevice::greeting().to_vec();
+        c.transport_mut().push_unsolicited(&greeting);
+        let e = c.send_line("G1 X3 F100").unwrap_err();
+        assert!(e.to_string().contains("restarted"), "{e:?}");
+        c.send_line("G1 X4 F100").unwrap();
+        c.command(Command::Stop).unwrap();
+        assert_eq!(c.status().unwrap().machine_mm[0], 4.0);
+    }
+
+    #[test]
+    fn a_restart_nobody_heard_refuses_one_line_and_the_next_one_goes() {
+        let mut c = marlin(Impair::clean(), true);
+        c.command(Command::Home(vec![])).unwrap();
+        lines(&mut c, &["G1 X1 F100"]);
+        assert_eq!(trusted(&c), ALL);
+        c.transport_mut().device_mut().restart();
+        let e = c.send_line("G1 X3 F100").unwrap_err();
+        assert_eq!(e.code(), Some(E_LINE_NUMBER), "{e:?}");
+        // the move did not run on a board that no longer knows where it is, and the position is not believed
+        assert_eq!(c.transport().device().position()[0], 0.0);
+        assert_eq!(trusted(&c), NONE);
+        c.send_line("G1 X4 F100").unwrap();
+        assert_eq!(c.status().unwrap().machine_mm[0], 4.0);
+    }
+
+    #[test]
+    fn the_line_that_sets_the_numbers_is_sent_again_whatever_line_is_asked_for() {
+        let mut c = marlin(Impair::clean(), true);
+        // what a board says when `M110` itself reached it spoiled
+        c.transport_mut().push_unsolicited(b"Resend: 1\nok\n");
+        c.send_line("G1 X1 F100").unwrap();
+        assert_eq!(c.status().unwrap().machine_mm[0], 1.0);
+    }
+
+    #[test]
+    fn stops_and_the_unlock_go_without_a_number() {
+        let mut c = marlin(Impair::clean(), true);
+        lines(&mut c, &["G1 X1 F100"]);
+        c.transport_mut().device_mut().restart();
+        c.command(Command::Stop).unwrap();
+        assert!(c.transport().heard_text().ends_with("\nM410\nM5\nM9\n"));
+        c.command(Command::JogStop).unwrap();
+        assert!(c.transport().heard_text().ends_with("\nM410\n"));
+        c.command(Command::EmergencyStop).unwrap();
+        c.command(Command::Unlock).unwrap();
+        assert!(c.transport().heard_text().ends_with("\nM999\n"));
+        c.send_line("G1 X2 F100").unwrap();
     }
 
     const NONE: [bool; 3] = [false; 3];
