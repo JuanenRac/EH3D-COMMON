@@ -28,6 +28,7 @@ use rustls::crypto::{verify_tls12_signature, verify_tls13_signature, WebPkiSuppo
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
     ClientConfig, ClientConnection, DigitallySignedStruct, Error as TlsError, SignatureScheme,
+    StreamOwned,
 };
 
 use crate::errors::TransportError;
@@ -229,6 +230,48 @@ fn server_name(host: &str) -> Result<ServerName<'static>, TransportError> {
     }
 }
 
+/// The handshake of TLS over a socket already connected to `authority` (`host:port`), taking only a certificate that answers to one of `pins` (any with `pinning`
+/// off). Nothing of a request is written here: with another certificate, or no pin, the refusal says the fingerprint that was shown and the caller has sent nothing.
+pub fn secure(
+    mut socket: TcpStream,
+    authority: &str,
+    pins: &[String],
+    pinning: bool,
+) -> Result<StreamOwned<ClientConnection, TcpStream>, TransportError> {
+    let bad = |m: String| TransportError::Connect(m);
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let shown = Arc::new(Mutex::new(None));
+    let verifier = Arc::new(PinVerifier {
+        pins: pins.to_vec(),
+        pinning,
+        authority: authority.to_string(),
+        shown: shown.clone(),
+        algorithms: provider.signature_verification_algorithms,
+    });
+    let config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| bad(format!("TLS cannot be set up: {e}")))?
+        .dangerous()
+        .with_custom_certificate_verifier(verifier)
+        .with_no_client_auth();
+    let mut conn = ClientConnection::new(Arc::new(config), server_name(host_of(authority))?)
+        .map_err(|e| bad(format!("TLS cannot be set up: {e}")))?;
+    while conn.is_handshaking() {
+        if let Err(e) = conn.complete_io(&mut socket) {
+            let seen = shown.lock().ok().and_then(|g| g.clone());
+            return Err(match seen {
+                Some((seen, false)) => {
+                    bad(format!(
+                        "{authority}: the certificate of the server is not a pinned one (it shows the fingerprint {seen}); nothing was sent"
+                    ))
+                }
+                _ => bad(format!("{authority}: the TLS handshake failed: {e}")),
+            });
+        }
+    }
+    Ok(StreamOwned::new(conn, socket))
+}
+
 impl Transport for TlsTransport {
     fn send(&self, request: &Request) -> Result<Reply, TransportError> {
         self.send_full(request).map(FullReply::into_reply)
@@ -258,25 +301,8 @@ impl Transport for TlsTransport {
             .map_err(|e| bad(format!("{authority}: {e}")))?
             .next()
             .ok_or_else(|| bad(format!("{authority}: no address")))?;
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let shown = Arc::new(Mutex::new(None));
-        let verifier = Arc::new(PinVerifier {
-            pins: self.pins.clone(),
-            pinning: self.pinning,
-            authority: authority.clone(),
-            shown: shown.clone(),
-            algorithms: provider.signature_verification_algorithms,
-        });
-        let config = ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .map_err(|e| bad(format!("TLS cannot be set up: {e}")))?
-            .dangerous()
-            .with_custom_certificate_verifier(verifier)
-            .with_no_client_auth();
-        let mut conn = ClientConnection::new(Arc::new(config), server_name(host_of(&authority))?)
-            .map_err(|e| bad(format!("TLS cannot be set up: {e}")))?;
         let connect_limit = request.timeout.min(Duration::from_secs(5));
-        let mut socket = TcpStream::connect_timeout(&target, connect_limit)
+        let socket = TcpStream::connect_timeout(&target, connect_limit)
             .map_err(|e| bad(format!("{authority}: {e}")))?;
         let io = |e: std::io::Error| match e.kind() {
             std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {
@@ -289,20 +315,7 @@ impl Transport for TlsTransport {
             .set_write_timeout(Some(request.timeout))
             .map_err(io)?;
         // the handshake ends before the request is written: a certificate that is not pinned stops here and nothing of the request has left
-        while conn.is_handshaking() {
-            if let Err(e) = conn.complete_io(&mut socket) {
-                let seen = shown.lock().ok().and_then(|g| g.clone());
-                return Err(match seen {
-                    Some((seen, false)) => {
-                        bad(format!(
-                            "{authority}: the certificate of the server is not a pinned one (it shows the fingerprint {seen}); nothing was sent"
-                        ))
-                    }
-                    _ => bad(format!("{authority}: the TLS handshake failed: {e}")),
-                });
-            }
-        }
-        let mut stream = rustls::Stream::new(&mut conn, &mut socket);
+        let mut stream = secure(socket, &authority, &self.pins, self.pinning)?;
         let payload = request.payload();
         let head = request_head(request, &authority, payload.len());
         let mut wire = head.into_bytes();
@@ -334,7 +347,7 @@ impl Transport for TlsTransport {
 mod tests {
     use super::*;
     use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
-    use rustls::{ServerConfig, ServerConnection, StreamOwned};
+    use rustls::{ServerConfig, ServerConnection};
     use std::net::TcpListener;
     use std::thread;
 

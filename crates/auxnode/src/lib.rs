@@ -7,11 +7,15 @@
 //! (`POST /api/measure`) and the camera as MJPEG (`GET /stream`). The words are the ones the node builds in `core/protocol.hpp`. This crate reads them into
 //! types, builds the requests, cuts the MJPEG stream into pictures and has a small blocking HTTP client on the standard library, so every program that talks to the
 //! node does it the same way. Reaching the node through EH3D-SERVER uses the same types: the server hands over the same JSON.
+//!
+//! A host written `https://name` is spoken to over TLS with the certificate pinned by its fingerprint ([`Link::with_certificate`], the pinned TLS of
+//! `eh3d-serverclient`): the request, and with it the token, is written only after the handshake showed that certificate, and there is no fall back to plain HTTP.
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
+use eh3d_serverclient::settings::normalize_tls_pin;
 use serde_json::Value;
 
 /// How hot the spindle is, as the node judges it.
@@ -341,17 +345,88 @@ fn whole_body(bytes: &[u8]) -> Result<(), String> {
     let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") else {
         return Ok(());
     };
-    let said = String::from_utf8_lossy(&bytes[..end])
-        .lines()
-        .filter_map(|l| l.split_once(':'))
-        .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
-        .and_then(|(_, value)| value.trim().parse::<usize>().ok());
+    let said = said_length(&bytes[..end]);
     match said {
         Some(n) if bytes.len() - end - 4 < n => {
             Err("the answer of the node was cut short".to_string())
         }
         _ => Ok(()),
     }
+}
+
+/// What a connection to the node is read from and written to.
+trait Wire: Read + Write + Send {}
+
+impl<T: Read + Write + Send> Wire for T {}
+
+/// A TLS connection that a node may close without the closing message of TLS: what arrived is the answer, and its length is judged apart.
+struct Closing<T>(T);
+
+impl<T: Read> Read for Closing<T> {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        match self.0.read(into) {
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(0),
+            other => other,
+        }
+    }
+}
+
+impl<T: Write> Write for Closing<T> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+/// The camera stream of the node, ready to be read (see [`Link::open_stream`]).
+pub struct NodeStream(Box<dyn Wire>);
+
+impl std::fmt::Debug for NodeStream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("NodeStream")
+    }
+}
+
+impl Read for NodeStream {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(into)
+    }
+}
+
+/// An answer: up to the length it says (a node may keep the connection open), or else up to the close of the connection.
+fn read_answer(stream: &mut dyn Read) -> Result<Vec<u8>, String> {
+    let mut all = Vec::new();
+    let mut chunk = [0u8; 16 * 1024];
+    loop {
+        let n = stream.read(&mut chunk).map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Ok(all);
+        }
+        all.extend_from_slice(&chunk[..n]);
+        if all.len() as u64 > MAX_ANSWER_BYTES {
+            return Err("the answer of the node is too large".to_string());
+        }
+        if let Some(end) = all.windows(4).position(|w| w == b"\r\n\r\n") {
+            if let Some(length) = said_length(&all[..end]) {
+                if all.len() - end - 4 >= length {
+                    all.truncate(end + 4 + length);
+                    return Ok(all);
+                }
+            }
+        }
+    }
+}
+
+/// The `Content-Length` of the headers of an answer.
+fn said_length(head: &[u8]) -> Option<usize> {
+    String::from_utf8_lossy(head)
+        .lines()
+        .filter_map(|l| l.split_once(':'))
+        .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
 }
 
 /// The node (or the server in front of it) at an address, with its token.
@@ -363,17 +438,39 @@ pub struct Link {
     pub timeout: Duration,
     /// Through EH3D-SERVER: the id of the machine whose node it is. Empty: the node itself.
     pub machine: String,
+    /// Over TLS: the host was written `https://`.
+    pub tls: bool,
+    /// The SHA-256 fingerprint of the certificate that is taken over TLS (or a pairing code). Empty: nothing is sent over TLS.
+    pub certificate: String,
 }
 
 impl Link {
     pub fn new(host: &str, port: u16, token: &str) -> Link {
+        let trimmed = host.trim();
+        let tls = trimmed
+            .get(..8)
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"));
+        let host = if tls {
+            trimmed[8..].trim_end_matches('/')
+        } else {
+            host
+        };
         Link {
             host: host.to_string(),
-            port,
+            // 80 is what a program fills in when the address says no port
+            port: if tls && port == 80 { 443 } else { port },
+            tls,
+            certificate: String::new(),
             token: token.to_string(),
             timeout: Duration::from_millis(2500),
             machine: String::new(),
         }
+    }
+
+    /// The same link taking the certificate with this SHA-256 fingerprint (the panel of the node shows it); it counts for an `https://` host.
+    pub fn with_certificate(mut self, certificate: &str) -> Link {
+        self.certificate = certificate.trim().to_string();
+        self
     }
 
     /// The node of a machine through EH3D-SERVER: the address and the token are the server's (a login or the token of a program), and the server holds the node's own.
@@ -407,7 +504,7 @@ impl Link {
         }
     }
 
-    fn connect(&self) -> Result<TcpStream, String> {
+    fn connect(&self) -> Result<Box<dyn Wire>, String> {
         let addresses = (self.host.as_str(), self.port)
             .to_socket_addrs()
             .map_err(|e| format!("{}: {e}", self.host))?;
@@ -423,21 +520,28 @@ impl Link {
         let s = found?;
         let _ = s.set_read_timeout(Some(self.timeout));
         let _ = s.set_write_timeout(Some(self.timeout));
-        Ok(s)
+        if !self.tls {
+            return Ok(Box::new(s));
+        }
+        let pins = match self.certificate.as_str() {
+            "" => Vec::new(),
+            text => vec![normalize_tls_pin(text).ok_or_else(|| {
+                "the certificate of the node is not a SHA-256 fingerprint; nothing was sent"
+                    .to_string()
+            })?],
+        };
+        let authority = format!("{}:{}", self.host, self.port);
+        let tls = eh3d_serverclient::tls::secure(s, &authority, &pins, true)
+            .map_err(|e| e.to_string())?;
+        Ok(Box::new(Closing(tls)))
     }
 
     fn call(&self, method: &str, path: &str) -> Result<(u16, Vec<u8>), String> {
         let mut s = self.connect()?;
         s.write_all(request_text(method, &self.host, &self.path(path), &self.token).as_bytes())
+            .and_then(|()| s.flush())
             .map_err(|e| e.to_string())?;
-        let mut all = Vec::new();
-        (&mut s)
-            .take(MAX_ANSWER_BYTES + 1)
-            .read_to_end(&mut all)
-            .map_err(|e| e.to_string())?;
-        if all.len() as u64 > MAX_ANSWER_BYTES {
-            return Err("the answer of the node is too large".to_string());
-        }
+        let all = read_answer(&mut s)?;
         whole_body(&all)?;
         parse_response(&all)
     }
@@ -513,9 +617,10 @@ impl Link {
         request.push_str("\r\n");
         request.push_str(json);
         let mut s = self.connect()?;
-        s.write_all(request.as_bytes()).map_err(|e| e.to_string())?;
-        let mut all = Vec::new();
-        s.read_to_end(&mut all).map_err(|e| e.to_string())?;
+        s.write_all(request.as_bytes())
+            .and_then(|()| s.flush())
+            .map_err(|e| e.to_string())?;
+        let all = read_answer(&mut s)?;
         match parse_response(&all)?.0 {
             200 => Ok(()),
             401 | 403 => Err("the server refused the login".to_string()),
@@ -536,9 +641,10 @@ impl Link {
     }
 
     /// Opens the camera stream: the connection is returned after the headers, ready to be read with an [`MjpegSplitter`].
-    pub fn open_stream(&self) -> Result<TcpStream, String> {
+    pub fn open_stream(&self) -> Result<NodeStream, String> {
         let mut s = self.connect()?;
         s.write_all(request_text("GET", &self.host, &self.path("/stream"), &self.token).as_bytes())
+            .and_then(|()| s.flush())
             .map_err(|e| e.to_string())?;
         // the headers are read one byte at a time, so that nothing of the video is taken with them
         let started = std::time::Instant::now();
@@ -554,7 +660,7 @@ impl Link {
             head.push(byte[0]);
         }
         match parse_response(&head)?.0 {
-            200 => Ok(s),
+            200 => Ok(NodeStream(s)),
             401 => Err("the node refused the token".to_string()),
             503 => Err("the node has no camera working".to_string()),
             c => Err(format!("the node answered {c}")),
@@ -608,7 +714,10 @@ impl MjpegSplitter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+    use rustls::{ServerConfig, ServerConnection, StreamOwned};
     use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
 
     const STATUS: &str = r#"{"node":"head-1","version":"0.0.1","camera":true,"camera_model":"ov5640","laser":true,"rpm_sensor":true,"rpm":23998,"temp_c":41.3,"heat":"ok","protect_open":false,"uptime_s":90}"#;
     const MEASURE: &str = r#"{"ok":true,"why":"ok","distance_mm":100.012,"sigma_mm":0.021,"asked":7,"used":6,"rejected":1}"#;
@@ -629,6 +738,83 @@ mod tests {
         let why = Link::new("127.0.0.1", port, "t").call("GET", "/api/snapshot");
         assert!(why.unwrap_err().contains("cut short"));
         server.join().unwrap();
+    }
+
+    /// A node over TLS with a certificate of its own that answers each request with the status and keeps the connection open: its port, the fingerprint and what
+    /// reached it.
+    fn tls_node(connections: usize) -> (u16, String, Arc<Mutex<Vec<String>>>) {
+        let made = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+        let der = made.cert.der().clone();
+        let fingerprint = eh3d_serverclient::tls::fingerprint(der.as_ref());
+        let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(made.key_pair.serialize_der()));
+        let config = Arc::new(
+            ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![der], key)
+                .unwrap(),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for _ in 0..connections {
+                let Ok((socket, _)) = listener.accept() else {
+                    return;
+                };
+                let mut tls =
+                    StreamOwned::new(ServerConnection::new(config.clone()).unwrap(), socket);
+                let mut buf = [0u8; 2048];
+                let n = tls.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    continue;
+                }
+                log.lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&buf[..n]).to_string());
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{STATUS}",
+                    STATUS.len()
+                );
+                let _ = tls.write_all(reply.as_bytes());
+                let _ = tls.flush();
+                // open until the client leaves
+                let _ = tls.read(&mut buf);
+            }
+        });
+        (port, fingerprint, seen)
+    }
+
+    #[test]
+    fn over_tls_the_node_with_the_saved_certificate_is_asked_and_no_other() {
+        let (port, fingerprint, seen) = tls_node(3);
+        let link = Link::new("https://127.0.0.1", port, "headtoken12");
+        assert!(link.tls && link.host == "127.0.0.1");
+        for certificate in ["".to_string(), "a".repeat(64)] {
+            let why = link
+                .clone()
+                .with_certificate(&certificate)
+                .status()
+                .unwrap_err();
+            assert!(why.contains(&fingerprint), "{why}");
+        }
+        assert!(seen.lock().unwrap().is_empty(), "nothing was sent");
+        let status = link.with_certificate(&fingerprint).status().unwrap();
+        assert_eq!(status.node, "head-1");
+        assert!(seen.lock().unwrap()[0].contains("Authorization: Bearer headtoken12\r\n"));
+    }
+
+    #[test]
+    fn an_https_host_has_its_own_port() {
+        let link = Link::new("HTTPS://head.local/", 80, "");
+        assert_eq!(
+            (link.host.as_str(), link.port, link.tls),
+            ("head.local", 443, true)
+        );
+        assert_eq!(Link::new("https://head.local", 8443, "").port, 8443);
+        assert!(!Link::new("head.local", 80, "").tls);
     }
 
     #[test]

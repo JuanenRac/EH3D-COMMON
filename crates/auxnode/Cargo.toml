@@ -10,6 +10,13 @@ repository.workspace = true
 
 [dependencies]
 serde_json = "1"
+# the pinned TLS of a node written `https://` (the handshake of the server client of the suite: rustls with the ring backend)
+eh3d-serverclient = { path = "../serverclient" }
+
+[dev-dependencies]
+# the test of the TLS link makes a certificate for itself and answers as a node
+rcgen = "=0.13.2"
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 
 [lints]
 workspace = true
