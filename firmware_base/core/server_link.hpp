@@ -341,17 +341,18 @@ inline Request work_emergency_stop_request(const std::string& machine) { return 
 /// The cancel of the job of a machine of a plugin (`POST /work/jobs/:id/cancel`): the backup of the emergency stop for a server that has no such route.
 inline Request work_job_cancel_request(const std::string& id) { return {"POST", "/api/v1/work/jobs/" + path_id(id) + "/cancel", "{}"}; }
 /// What the answer of an emergency stop says of the controller of the machine: true when it says the stop did NOT get there (`controller.sent` is false); `detail` then holds the words of the
-/// server about why (cut to 200 bytes at a whole character, empty when it gives none). False when the answer says nothing of the kind (a plugin that does not tell, a server from before the
+/// server about why (cut to 200 bytes at a whole character, empty when it gives none). A 3D printer has no `controller`: it says it with `outcome` = `not_reached`, the word every kind of
+/// machine shares. False when the answer says nothing of the kind (a plugin that does not tell, a server from before the
 /// field, a text that is not JSON) or when the stop got there.
 inline bool stop_not_delivered(const std::string& body, std::string& detail) {
     detail.clear();
     Json j;
     if (!parse_json(body, j) || j.type != Json::Type::Object) return false;
     const Json* controller = j.get("controller");
-    if (!controller || controller->type != Json::Type::Object) return false;
-    const Json* sent = controller->get("sent");
-    if (!sent || sent->type != Json::Type::Bool || sent->b) return false;
-    detail = controller->str("detail");
+    const Json* sent = controller && controller->type == Json::Type::Object ? controller->get("sent") : nullptr;
+    if (sent && sent->type == Json::Type::Bool && !sent->b) detail = controller->str("detail");
+    else if (j.str("outcome") == "not_reached") detail = j.str("detail");
+    else return false;
     if (detail.size() > 200) {
         std::size_t cut = 200;
         while (cut > 0 && (static_cast<unsigned char>(detail[cut]) & 0xC0u) == 0x80u) --cut;  // never in the middle of a character

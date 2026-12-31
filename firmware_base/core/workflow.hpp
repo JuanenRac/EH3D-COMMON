@@ -270,22 +270,24 @@ public:
     /// A laser (`laser` true) is stopped with the emergency stop of its plugin on the server, with or without a job (the machine id is that of `GET /work/machines`): the job ends, a real
     /// controller gets the feed hold and the soft reset, and the machine latches. The cancel of the job the plugin shows on the machine follows as the backup for a server from before that route
     /// (it answers 404 or 501), and then the cancels of the other kinds as for any machine.
-    /// A CNC machine of the `cnc` plugin has no stop of a machine either (the server answers 404): it gets the same emergency stop, which ends its job and latches it, so that a move by hand
-    /// cannot go on. When nobody has told yet what the machine is (no reading of the fleet) and the screen drives a CNC machine (`cnc`), both stops are sent.
+    /// A CNC machine of the `cnc` plugin and a 3D printer of the `printer3d` plugin have no stop of a machine either (the server answers 404): they get the same emergency stop, which ends their
+    /// job and latches them, so that a move by hand cannot go on. A laser is one of these whatever the settings of the screen say. The job a machine of ANY plugin has in hand is cancelled
+    /// too: for a plugin without an emergency stop (a pick and place machine) that cancel is what stops it. When nobody has told yet what the machine is (no reading of the fleet) and the screen drives a CNC machine (`cnc`), both stops are sent.
     std::vector<Request> stop_requests(const FleetView& f, const std::string& machine, bool laser = false, bool cnc = false) const {
         std::vector<Request> out;
-        bool plugin_cnc = false, told = false;  // told: a reading of the fleet has said what the machine is
-        for (const WorkMachine& w : f.work)
-            if (w.id == machine) { told = true; plugin_cnc = plugin_cnc || w.plugin == "cnc"; }
+        bool plugin_stop = false, told = false;  // told: a reading of the fleet has said what the machine is
+        std::string plugin_job;                  // the job of the queue of its plugin
+        for (const WorkMachine& w : f.work) {
+            if (w.id != machine) continue;
+            told = true;
+            plugin_stop = plugin_stop || w.plugin == "cnc" || w.plugin == "laser" || w.plugin == "printer3d";  // the plugins with an emergency stop
+            if (!w.job.empty()) plugin_job = w.job;
+        }
         for (const MachineRow& m : f.machines)
             if (m.id == machine) told = true;
-        const bool emergency = laser || plugin_cnc;
+        const bool emergency = laser || plugin_stop;
         if (!machine.empty()) out.push_back(emergency ? work_emergency_stop_request(machine) : machine_stop_request(machine));
         if (!machine.empty() && !emergency && cnc && !told) out.push_back(work_emergency_stop_request(machine));
-        std::string plugin_job;
-        if (emergency)
-            for (const WorkMachine& w : f.work)
-                if (w.id == machine && !w.job.empty()) plugin_job = w.job;
         if (!plugin_job.empty()) out.push_back(work_job_cancel_request(plugin_job));
         std::string on_machine;
         for (const MachineRow& m : f.machines)
