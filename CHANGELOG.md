@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Previews (`eh3d-viewer`):** RTF reads `\\'xx` as Windows-1252 and joins the two halves of a character; a workbook with more shared texts than are read says it was cut; two underscores inside a name stay.
+- **Themes (`eh3d-view`):** reading the colours of Windows no longer flashes a console window.
 - **File window (`eh3d-filedialog`):** a folder that cannot be read is told apart from an empty one (`read_error`), and dates say they are in UTC.
 - **Server client (`eh3d-serverclient`):** the search of the network listens a little after the first server, so that a second one is found too.
 - **Console programs (`eh3d-cli-kit`):** an interrupted write is no longer a failed result, and marks that turn the reading direction are not printed.

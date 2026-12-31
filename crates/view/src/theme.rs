@@ -518,10 +518,14 @@ pub fn accent_from_dword(v: u32) -> Rgb {
 
 #[cfg(windows)]
 fn read_windows_colours() -> (bool, Option<Rgb>) {
+    use std::os::windows::process::CommandExt;
     use std::process::Command;
+    /// The process gets no console window: none is seen to blink over the program.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let query = |key: &str, name: &str| -> Option<u32> {
         let out = Command::new("reg")
             .args(["query", key, "/v", name])
+            .creation_flags(CREATE_NO_WINDOW)
             .output()
             .ok()?;
         parse_reg_dword(&String::from_utf8_lossy(&out.stdout), name)
