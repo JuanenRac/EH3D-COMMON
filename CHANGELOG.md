@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Auxiliary node (`eh3d-auxnode`):** `refused_certificate` reads, from the error of a refused `https://` link, the fingerprint the node showed, so that a program can say that the certificate is missing or has changed.
 - **Auxiliary node (`eh3d-auxnode`):** a node written `https://host` is reached over TLS with its certificate pinned (`Link::with_certificate`); the token is sent only after the node showed that certificate. A node that keeps the connection open after its answer is read up to the length it says. `Link::open_stream` now returns `NodeStream`, and `Link` has the fields `tls` and `certificate`.
 - **Server client (`eh3d-serverclient`):** the pinned handshake of HTTPS is public (`tls::secure`) for the other clients of the suite.
 - **Frame of the windows (`eh3d-dock`):** the menu entries with Ctrl+C, Ctrl+X and Ctrl+V act when no text box is being written in.

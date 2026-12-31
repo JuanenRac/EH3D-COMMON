@@ -429,6 +429,14 @@ fn said_length(head: &[u8]) -> Option<usize> {
         .and_then(|(_, value)| value.trim().parse::<usize>().ok())
 }
 
+/// The fingerprint the node showed, when a [`Link`] refused it: `why` is the error of a request of an `https://` link whose certificate is not the saved one, or
+/// that has none saved. `None` for any other failure.
+pub fn refused_certificate(why: &str) -> Option<&str> {
+    let (_, after) = why.split_once("(it shows the fingerprint ")?;
+    let (shown, _) = after.split_once(')')?;
+    (shown.len() == 64 && shown.bytes().all(|b| b.is_ascii_hexdigit())).then_some(shown)
+}
+
 /// The node (or the server in front of it) at an address, with its token.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Link {
@@ -799,6 +807,11 @@ mod tests {
                 .status()
                 .unwrap_err();
             assert!(why.contains(&fingerprint), "{why}");
+            assert_eq!(
+                refused_certificate(&why),
+                Some(fingerprint.as_str()),
+                "{why}"
+            );
         }
         assert!(seen.lock().unwrap().is_empty(), "nothing was sent");
         let status = link.with_certificate(&fingerprint).status().unwrap();
