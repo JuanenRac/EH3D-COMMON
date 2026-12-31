@@ -103,7 +103,6 @@ impl Scene {
         done as f64 / total as f64
     }
 
-    /// The box that holds every hole and every point: (min x, min y, max x, max y). `None` for an empty scene.
     /// The scene copied over a panel: `columns` by `rows`, each copy `pitch` from the next (X to the right, Y upwards).
     pub fn panelized(&self, columns: u32, rows: u32, pitch: (f64, f64)) -> Scene {
         let mut out = Scene::new(self.table);
@@ -143,6 +142,7 @@ impl Scene {
         )
     }
 
+    /// The box that holds every hole and every point: (min x, min y, max x, max y). `None` for an empty scene.
     pub fn bounds(&self) -> Option<(f64, f64, f64, f64)> {
         let pts = self
             .holes

@@ -809,13 +809,8 @@ fn the_legacy_name_rule_is_the_same_as_the_old_function() {
     }
 }
 
-#[test]
-fn the_codes_of_the_registry_in_the_documentation_match_when_it_is_next_to_this_checkout() {
-    let registry =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../EH3D-DOCS/registry/EH3D-PKG.md");
-    let Ok(text) = std::fs::read_to_string(registry) else {
-        return; // CI checks out this repository alone
-    };
+/// Every code of the reader has its row, with its title, and no row is left over.
+fn check_registry(text: &str) {
     for code in PkgCode::ALL {
         let row = text
             .lines()
@@ -832,6 +827,17 @@ fn the_codes_of_the_registry_in_the_documentation_match_when_it_is_next_to_this_
         .filter(|l| l.starts_with("| EH3D-PKG-"))
         .count();
     assert_eq!(listed, PkgCode::ALL.len());
+}
+
+#[test]
+fn the_codes_of_the_registry_match() {
+    // the copy kept here is always checked; the registry itself too when EH3D-DOCS is next to this checkout
+    check_registry(include_str!("data/registry_pkg.md"));
+    let registry =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../EH3D-DOCS/registry/EH3D-PKG.md");
+    if let Ok(text) = std::fs::read_to_string(registry) {
+        check_registry(&text);
+    }
 }
 
 /// Writes a package again with every entry taken by `keep`; says how many were copied as stored.
