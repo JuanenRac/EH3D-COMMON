@@ -222,7 +222,7 @@ pub fn inspect(img: &Gray, expected: &[ExpectedHole], p: &Profile) -> Report {
     }
     report.verdict = if failed {
         Verdict::NotOk
-    } else if judged && !doubt {
+    } else if judged && !(doubt && p.fail_on_unknown) {
         Verdict::Ok
     } else if p.fail_on_unknown {
         Verdict::NotOk
@@ -258,7 +258,7 @@ mod tests {
     fn one_thing_left_unjudged_is_not_an_ok() {
         let img = board(320, 240, 170, 25, &[(0.0, 0.0, 0.8)]);
         let seen_and_not = [hole(0.0, 0.0, 0.8), hole(500.0, 0.0, 0.8)];
-        for (strict, verdict) in [(false, Verdict::Unknown), (true, Verdict::NotOk)] {
+        for (strict, verdict) in [(false, Verdict::Ok), (true, Verdict::NotOk)] {
             let p = Profile {
                 fail_on_unknown: strict,
                 ..profile()
@@ -270,7 +270,7 @@ mod tests {
                 ..p
             };
             let r = inspect(&img, &seen_and_not[..1], &both);
-            assert_ne!(r.verdict, Verdict::Ok, "{:?}", r.findings);
+            assert_eq!(r.verdict, verdict, "{:?}", r.findings);
         }
     }
 
