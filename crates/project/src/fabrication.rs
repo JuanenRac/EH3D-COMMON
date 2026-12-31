@@ -797,13 +797,13 @@ pub(crate) fn check_release(
         .into_iter()
         .filter(|word| there(word) || there(&format!("docs/{word}")))
         .collect();
-    let imported = branches
-        .values()
-        .filter(|b| !b.is_extension())
-        .any(|b| b.files.keys().any(|f| f.starts_with("origin/")));
-    if imported {
-        present.insert("origin");
-    }
+    present.extend(
+        branches
+            .values()
+            .filter(|b| !b.is_extension())
+            .flat_map(|b| b.files.keys())
+            .filter_map(|f| crate::project::export::source_word(f)),
+    );
     let marked: BTreeSet<&str> = items(&release, "marked")
         .iter()
         .filter_map(Value::as_str)

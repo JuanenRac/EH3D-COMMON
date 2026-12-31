@@ -70,28 +70,55 @@ pub fn parse(text: &str) -> Vec<Tool> {
     parse_report(text).0
 }
 
-/// The text of a tool table file: the 19 comment lines of `original` followed by one line per tool.
+/// The line of one tool in the format of the file.
+fn line_of(t: &Tool) -> String {
+    // one decimal as in the file's own format, two when the stroke needs them
+    let stroke = if ((t.extra_stroke_mm * 10.0).round() - t.extra_stroke_mm * 10.0).abs() < 1e-6 {
+        format!("{:.1}", t.extra_stroke_mm)
+    } else {
+        format!("{:.2}", t.extra_stroke_mm)
+    };
+    format!(
+        "{:02} {stroke} {:04} {:05}\r\n",
+        t.number, t.feed_mm_min, t.spindle_rpm
+    )
+}
+
+/// The text of a tool table file: `original` with the lines of the tools brought up to date. The 19 lines of comments, the notes, the empty lines and
+/// the lines that cannot be read stay as they are, and so does a tool that did not change; a tool that is no longer in `tools` loses its line, and a
+/// new one is added at the end.
 pub fn rewrite(original: &str, tools: &[Tool]) -> String {
-    let mut out: String = original.split_inclusive('\n').take(19).collect();
+    let mut out = String::with_capacity(original.len() + 64);
+    let mut written = vec![false; tools.len()];
+    for (i, line) in original.split_inclusive('\n').enumerate() {
+        let old = (i >= 19 && !is_blank(line))
+            .then(|| read_line(line))
+            .flatten();
+        let Some(old) = old else {
+            out.push_str(line);
+            continue;
+        };
+        let new = (0..tools.len()).find(|&k| !written[k] && tools[k].number == old.number);
+        if let Some(k) = new {
+            written[k] = true;
+            if tools[k] == old {
+                out.push_str(line);
+            } else {
+                out.push_str(&line_of(&tools[k]));
+            }
+        }
+    }
     if !out.is_empty() && !out.ends_with('\n') {
-        out.push('\n');
+        out.push_str("\r\n");
     }
     // the data starts on line 20: a file with fewer comment lines (or none) is filled up to it, or the tools would be read back as comments
     for _ in out.lines().count()..19 {
         out.push_str(";\r\n");
     }
-    for t in tools {
-        // one decimal as in the file's own format, two when the stroke needs them
-        let stroke = if ((t.extra_stroke_mm * 10.0).round() - t.extra_stroke_mm * 10.0).abs() < 1e-6
-        {
-            format!("{:.1}", t.extra_stroke_mm)
-        } else {
-            format!("{:.2}", t.extra_stroke_mm)
-        };
-        out.push_str(&format!(
-            "{:02} {stroke} {:04} {:05}\r\n",
-            t.number, t.feed_mm_min, t.spindle_rpm
-        ));
+    for (t, written) in tools.iter().zip(written) {
+        if !written {
+            out.push_str(&line_of(t));
+        }
     }
     out
 }
@@ -152,5 +179,25 @@ at all
         }];
         let text = rewrite("", &tools);
         assert_eq!(parse(&text), tools);
+    }
+
+    #[test]
+    fn saving_the_table_keeps_the_lines_that_are_not_tools_it_knows() {
+        let original = format!(
+            "{}; drills of the shop\r\n05 0.5 1200 24000\r\n\r\nBROKEN line\r\n; after\r\n",
+            ";\r\n".repeat(19)
+        );
+        let tools = parse(&original);
+        assert_eq!(rewrite(&original, &tools), original);
+        let mut changed = tools.clone();
+        changed[0].spindle_rpm = 12_000;
+        let out = rewrite(&original, &changed);
+        for kept in ["; drills of the shop", "BROKEN line", "; after"] {
+            assert!(out.contains(kept), "{out}");
+        }
+        assert_eq!(parse(&out), changed);
+        // a tool taken out loses its line only
+        let without = rewrite(&original, &[]);
+        assert!(parse(&without).is_empty() && without.contains("BROKEN line"));
     }
 }

@@ -160,9 +160,12 @@ pub fn inspect(img: &Gray, expected: &[ExpectedHole], p: &Profile) -> Report {
     }
     let mut failed = false;
     let mut judged = false;
+    // something that was asked for and could not be judged
+    let mut doubt = false;
     if wants_holes {
         if expected.is_empty() {
             findings.push(finding("no_expected_holes", None, 0.0, 0.0, false));
+            doubt = true;
         } else {
             judged = true;
             report.holes = check_holes(img, expected, p);
@@ -181,6 +184,10 @@ pub fn inspect(img: &Gray, expected: &[ExpectedHole], p: &Profile) -> Report {
                     failed |= fails;
                 }
             }
+            doubt |= report
+                .holes
+                .iter()
+                .any(|h| h.issues.contains(&crate::holes::HoleIssue::OutOfView));
             if report
                 .holes
                 .iter()
@@ -208,12 +215,14 @@ pub fn inspect(img: &Gray, expected: &[ExpectedHole], p: &Profile) -> Report {
         }
         if m.samples > 0 {
             judged = true;
+        } else {
+            doubt = true;
         }
         report.milling = Some(m);
     }
     report.verdict = if failed {
         Verdict::NotOk
-    } else if judged {
+    } else if judged && !(doubt && p.fail_on_unknown) {
         Verdict::Ok
     } else if p.fail_on_unknown {
         Verdict::NotOk
@@ -242,6 +251,26 @@ mod tests {
             x_mm: x,
             y_mm: y,
             dia_mm: d,
+        }
+    }
+
+    #[test]
+    fn one_thing_left_unjudged_is_not_an_ok() {
+        let img = board(320, 240, 170, 25, &[(0.0, 0.0, 0.8)]);
+        let seen_and_not = [hole(0.0, 0.0, 0.8), hole(500.0, 0.0, 0.8)];
+        for (strict, verdict) in [(false, Verdict::Ok), (true, Verdict::NotOk)] {
+            let p = Profile {
+                fail_on_unknown: strict,
+                ..profile()
+            };
+            assert_eq!(inspect(&img, &seen_and_not, &p).verdict, verdict);
+            // good holes, and a milling that was asked for and has no channel
+            let both = Profile {
+                check_milling: true,
+                ..p
+            };
+            let r = inspect(&img, &seen_and_not[..1], &both);
+            assert_eq!(r.verdict, verdict, "{:?}", r.findings);
         }
     }
 

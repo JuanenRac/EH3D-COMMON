@@ -267,12 +267,21 @@ pub struct Measure {
 impl Measure {
     pub fn from_json(text: &str) -> Result<Measure, String> {
         let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let ok = v
+            .get("ok")
+            .and_then(Value::as_bool)
+            .ok_or("no `ok` in the measure")?;
+        // a measure the node accepts has its numbers: one that is missing is not zero millimetres
+        if ok {
+            for k in ["distance_mm", "sigma_mm", "asked", "used", "rejected"] {
+                if v.get(k).and_then(Value::as_f64).is_none() {
+                    return Err(format!("no `{k}` in the measure"));
+                }
+            }
+        }
         let num = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         Ok(Measure {
-            ok: v
-                .get("ok")
-                .and_then(Value::as_bool)
-                .ok_or("no `ok` in the measure")?,
+            ok,
             why: v
                 .get("why")
                 .and_then(Value::as_str)
@@ -491,7 +500,25 @@ impl Link {
         let mut s = self.connect()?;
         s.write_all(request_text("GET", &self.host, &self.path("/stream"), &self.token).as_bytes())
             .map_err(|e| e.to_string())?;
-        Ok(s)
+        // the headers are read one byte at a time, so that nothing of the video is taken with them
+        let started = std::time::Instant::now();
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            if head.len() > 8 * 1024 || started.elapsed() > self.timeout {
+                return Err("the node did not finish its answer".to_string());
+            }
+            if s.read(&mut byte).map_err(|e| e.to_string())? == 0 {
+                return Err("the node closed before the video".to_string());
+            }
+            head.push(byte[0]);
+        }
+        match parse_response(&head)?.0 {
+            200 => Ok(s),
+            401 => Err("the node refused the token".to_string()),
+            503 => Err("the node has no camera working".to_string()),
+            c => Err(format!("the node answered {c}")),
+        }
     }
 }
 
@@ -603,6 +630,29 @@ mod tests {
             String::from_utf8_lossy(&got).to_string()
         });
         (port, handle)
+    }
+
+    #[test]
+    fn an_incomplete_measure_is_not_zero_millimetres() {
+        assert!(Measure::from_json(r#"{"ok":true}"#).is_err());
+        assert!(Measure::from_json(r#"{"ok":false,"why":"no_readings"}"#).is_ok());
+    }
+
+    #[test]
+    fn the_video_is_not_open_when_the_node_refuses_it() {
+        let (port, node) = fake_node("HTTP/1.0 401 Unauthorized\r\n\r\n".to_string());
+        assert!(Link::new("127.0.0.1", port, "wrong")
+            .open_stream()
+            .unwrap_err()
+            .contains("token"));
+        node.join().unwrap();
+
+        let (port, node) = fake_node("HTTP/1.0 200 OK\r\n\r\nvideo".to_string());
+        let mut s = Link::new("127.0.0.1", port, "").open_stream().unwrap();
+        node.join().unwrap();
+        let mut body = Vec::new();
+        s.read_to_end(&mut body).unwrap();
+        assert_eq!(body, b"video");
     }
 
     #[test]

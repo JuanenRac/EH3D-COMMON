@@ -28,7 +28,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::error::{Error, Result};
-use crate::project::{read_metadata, ProjectMetadata, DATA_FOLDERS};
+use crate::project::{read_metadata, ProjectMetadata, DATA_FOLDERS, FORMAT_VERSION};
 
 // The integrity record and the name rule are shared with the other container formats; they live
 // in `eh3d-container` and keep their shape and behaviour here.
@@ -156,9 +156,7 @@ impl Package {
     /// Writes the package. The result does not depend on the clock: the same content gives the
     /// same bytes, so two copies of a project can be compared by hash.
     pub fn write<W: Write + Seek>(&self, writer: W) -> Result<()> {
-        self.check_references()?;
-        let project = self.metadata.to_json()?;
-        let integrity = serde_json::to_string_pretty(&self.integrity()?)?;
+        let (project, integrity) = self.checked(MAX_TOTAL_BYTES)?;
         let options = SimpleFileOptions::default()
             .compression_method(CompressionMethod::Deflated)
             .system(zip::System::Unix)
@@ -176,6 +174,37 @@ impl Package {
         Ok(())
     }
 
+    /// The two records of the package, once it is known that what would be written can be read again: nothing is written that [`Package::read`]
+    /// would refuse, and a project of a newer version of the format is not written again, which would drop what this version does not know.
+    fn checked(&self, max_total: u64) -> Result<(String, String)> {
+        let version = &self.metadata.format_version;
+        if version.major == FORMAT_VERSION.major && version.minor > FORMAT_VERSION.minor {
+            return Err(Error::UnsupportedFormat {
+                found: version.to_string(),
+                supported: format!(
+                    "{}.{} to write it again",
+                    FORMAT_VERSION.major, FORMAT_VERSION.minor
+                ),
+            });
+        }
+        self.check_references()?;
+        let project = self.metadata.to_json()?;
+        let integrity = serde_json::to_string_pretty(&self.integrity()?)?;
+        if integrity.len() as u64 > MAX_INTEGRITY_BYTES {
+            return Err(entry_too_large(INTEGRITY_ENTRY));
+        }
+        let total = self.entries.values().map(|b| b.len() as u64).fold(
+            (project.len() + integrity.len()) as u64,
+            u64::saturating_add,
+        );
+        if total > max_total {
+            return Err(Error::TooLarge(format!(
+                "the package is larger than {max_total} bytes"
+            )));
+        }
+        Ok((project, integrity))
+    }
+
     /// The whole package as bytes.
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
         let mut cursor = Cursor::new(Vec::new());
@@ -185,6 +214,8 @@ impl Package {
 
     /// Writes the package to `path` through a temporary file, so a crash never leaves half a project.
     pub fn write_to_path(&self, path: &Path) -> Result<()> {
+        // refused before a file is made
+        self.checked(MAX_TOTAL_BYTES)?;
         let temporary = path.with_extension(format!("{EXTENSION}.tmp"));
         {
             let file = File::create(&temporary)?;
@@ -295,5 +326,29 @@ impl Package {
     /// Reads and checks the package at `path`.
     pub fn read_from_path(path: &Path) -> Result<Self> {
         Self::read(File::open(path)?)
+    }
+}
+
+#[cfg(test)]
+mod written_tests {
+    use super::*;
+
+    #[test]
+    fn what_could_not_be_read_again_is_not_written() {
+        let mut package = Package::new(ProjectMetadata::new("board"));
+        package.add_entry("layers/top.gbr", vec![0; 4096]).unwrap();
+        assert!(package.checked(MAX_TOTAL_BYTES).is_ok());
+        assert!(matches!(package.checked(4096), Err(Error::TooLarge(_))));
+    }
+
+    #[test]
+    fn a_project_of_a_newer_minor_version_is_read_only() {
+        let mut package = Package::new(ProjectMetadata::new("board"));
+        package.metadata.format_version.minor += 1;
+        let refused = package.to_bytes().unwrap_err();
+        assert!(
+            matches!(refused, Error::UnsupportedFormat { .. }),
+            "{refused}"
+        );
     }
 }

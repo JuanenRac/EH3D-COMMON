@@ -291,12 +291,12 @@ struct Format {
 
 impl Format {
     /// A coordinate in the unit of the file as a whole number of mils.
-    fn mils(&self, text: &str) -> Option<i32> {
+    fn mils(&self, text: &str) -> Option<f64> {
         let metric = match (self.metric, self.unit_said) {
             (Some(metric), _) => metric,
             // a number with a point is a value in the unit the header says: it is never a count of mils
             (None, Some(metric)) if text.contains('.') => metric,
-            _ => return text.parse().ok(),
+            _ => return text.parse::<i32>().ok().map(f64::from),
         };
         let (negative, body) = match text.strip_prefix('-') {
             Some(r) => (true, r),
@@ -322,8 +322,9 @@ impl Format {
         } else {
             value * 1000.0
         };
-        let mils = if negative { -mils } else { mils }.round();
-        (mils.abs() < i32::MAX as f64).then_some(mils as i32)
+        // not rounded here: increments are added as they are written and only the place reached is rounded
+        let mils = if negative { -mils } else { mils };
+        (mils.abs() < f64::from(i32::MAX)).then_some(mils)
     }
 
     /// The format with what the file does not say taken from `chosen`; `None` when the choice cannot be what the header says.
@@ -447,7 +448,7 @@ impl Format {
 }
 
 /// Parses `X..Y..` where either axis may be omitted (modal, keeps the previous value).
-fn parse_coord(s: &str, fmt: &Format, x: &mut i32, y: &mut i32) -> Option<()> {
+fn parse_coord(s: &str, fmt: &Format, x: &mut f64, y: &mut f64) -> Option<()> {
     let mut rest = s;
     let mut seen = false;
     while let Some(c) = rest.chars().next() {
@@ -458,7 +459,7 @@ fn parse_coord(s: &str, fmt: &Format, x: &mut i32, y: &mut i32) -> Option<()> {
         let end = body
             .find(|d: char| !(d.is_ascii_digit() || d == '-' || d == '+' || d == '.'))
             .unwrap_or(body.len());
-        let v: i32 = fmt.mils(&body[..end])?;
+        let v = fmt.mils(&body[..end])?;
         if c == 'X' {
             *x = v;
         } else {
@@ -471,19 +472,19 @@ fn parse_coord(s: &str, fmt: &Format, x: &mut i32, y: &mut i32) -> Option<()> {
 }
 
 /// [`parse_coord`] for a file whose coordinates may be increments of the last position (`G91`, `ICI,ON`).
-fn move_to(s: &str, fmt: &Format, incremental: bool, x: &mut i32, y: &mut i32) -> Option<()> {
+fn move_to(s: &str, fmt: &Format, incremental: bool, x: &mut f64, y: &mut f64) -> Option<()> {
     if !incremental {
         return parse_coord(s, fmt, x, y);
     }
-    let (mut dx, mut dy) = (0, 0);
+    let (mut dx, mut dy) = (0.0, 0.0);
     parse_coord(s, fmt, &mut dx, &mut dy)?;
-    *x = x.saturating_add(dx);
-    *y = y.saturating_add(dy);
+    *x += dx;
+    *y += dy;
     Some(())
 }
 
 /// Keeps the position of the head through a line that is not a hole (a routed move), so that a later hole that leaves an axis out is where the machine would drill it.
-fn follow(line: &str, fmt: &Format, incremental: bool, x: &mut i32, y: &mut i32) {
+fn follow(line: &str, fmt: &Format, incremental: bool, x: &mut f64, y: &mut f64) {
     if let Some(at) = line.find(['X', 'Y']) {
         let tail = &line[at..];
         let end = tail
@@ -621,7 +622,7 @@ fn parse_unchecked(
 ) -> Result<(DrillFile, Option<FormatError>), ParseError> {
     let mut out = DrillFile::default();
     let mut supposed = None::<FormatError>;
-    let (mut tool, mut x, mut y) = (None::<u8>, 0, 0);
+    let (mut tool, mut x, mut y) = (None::<u8>, 0.0_f64, 0.0_f64);
     let mut in_header = false;
     // increments (`G91`, `ICI,ON`), the tool down in a routed move (`M15` to `M16`/`M17`) and the end of the program (`M30`)
     let (mut incremental, mut down, mut ended) = (false, false, false);
@@ -822,8 +823,9 @@ fn parse_unchecked(
         }
         out.holes.push(Hole {
             tool: t,
-            x_mil: x,
-            y_mil: y,
+            // `as` keeps to the range of the type
+            x_mil: x.round() as i32,
+            y_mil: y.round() as i32,
         });
     }
     Ok((out, supposed))
@@ -832,6 +834,20 @@ fn parse_unchecked(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metric_increments_do_not_add_up_their_rounding() {
+        for (step, end_mm) in [("2.5", 100.0), ("0.5", 20.0)] {
+            let holes = format!("X{step}Y0.0\n").repeat(40);
+            let f = parse(&format!("M48\nMETRIC\nT1C0.8\n%\nG91\nT1\n{holes}M30\n")).unwrap();
+            let last = f.holes.last().unwrap();
+            assert!(
+                (last.x_mm() - end_mm).abs() < 0.0254,
+                "{step}: {}",
+                last.x_mm()
+            );
+        }
+    }
 
     #[test]
     fn a_header_with_inches_and_four_decimals_gives_the_right_position() {

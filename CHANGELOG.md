@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Controllers: a line with a character no controller reads is refused (GRBL, Marlin, Klipper).** A typographic minus sign was left out and `Z-5` went as `Z5`. Comments may hold any text.
+- **Controllers: a jog gives the program its `G90` or `G91` back (Marlin, Klipper)**, also when the first order of the jog got no answer. **GRBL:** after an alarm or a restart, an `ok` still on its way no longer answers the next line.
+- **Auxiliary node:** an accepted measure with numbers missing is an error, not zero millimetres; `open_stream` reads the answer of the node and returns its refusal.
+- **ZIP jobs:** two names that differ only in case no longer land on the same file, device names and names ending in a dot or a blank are left out, and a file is written aside and then put in place.
+- **Readers of fabrication files:** a Gerber flash ends the stroke; an HP-GL number that cannot be read drops its command and is counted; a DXF with an unknown unit, a bad measure or an entity that cannot be followed is refused (`EH3D-FORMATS-017` to `019`), its paper space, hidden and switched-off layers are left out and mirrored arcs are mirrored; positions of a drill file are no longer rounded at each step; the data folder can hold blanks; rewriting a tool table keeps the lines and comments it does not change.
+- **Inspection:** with `fail_on_unknown`, a check with holes out of view, no expected holes or no milling samples is not passed; copper left across a milled channel is reported.
+- **Containers and projects:** an integer beyond 2^53 is refused; the `.bak` copy changes only after the new file is in place; a file of a newer minor version is not written over; manufacturing files are not exported from an encrypted branch; taken copies of sources are told as sources; the summary of a job says when a dry run was not checked.
+
 ## [0.5.7] - Stops that are honest: Klipper, Marlin and the touch screens
 
 - **Firmware base: an order that waited in the screen is not sent after a stop (touch screens; not tried on a screen or a machine).** The stop latch counts the stops, the link gives a request up between its tries when one was asked, and the screens do not send a start, a resume or a "tool changed" older than a stop.

@@ -5,8 +5,10 @@
 // =============================================================================
 //! The drawing of a board in a DXF file (the text form, as every drawing program writes it) turned into the routing paths of a plot: the
 //! lines (`LINE`), the polylines of the light kind (`LWPOLYLINE`, with their arcs given as bulges), the arcs (`ARC`) and the circles
-//! (`CIRCLE`). Strokes that meet end to end are joined into one path so that the router does not lift between them. The layers, the colours
-//! and the text mean nothing for a cut and are skipped.
+//! (`CIRCLE`). Strokes that meet end to end are joined into one path so that the router does not lift between them. The colours and the text mean
+//! nothing for a cut and are skipped. What the drawing does not show is left out and counted: the paper space, the invisible entities and the layers
+//! that are off or frozen. A shape that would be cut and is not followed (a spline, an ellipse, an old polyline, a block put in place) refuses the file:
+//! half an outline must not be cut.
 
 use crate::error::{Code, FormatError};
 use crate::hpgl::{
@@ -33,18 +35,37 @@ struct Entity {
     end: f64,
     /// The vertices of a light polyline with the bulge of the stroke that leaves each one.
     vertices: Vec<(f64, f64, f64)>,
+    layer: String,
+    /// In the paper space (group 67) or invisible (group 60).
+    hidden: bool,
+    /// The drawing plane is looked at from below (group 230 negative): the X of an arc, a circle or a light polyline is the other way round.
+    mirrored: bool,
+    /// The line of its name in the file, and the first measure of it that is not a number (its line and text).
+    line: usize,
+    bad: Option<(usize, String)>,
 }
 
-/// The millimetres of a drawing unit (`$INSUNITS`); a drawing that does not say is taken to be in millimetres.
-fn unit_mm(code: i64) -> f64 {
-    match code {
+/// The entities that draw a shape and are not followed.
+const NOT_FOLLOWED: [&str; 11] = [
+    "POLYLINE", "SPLINE", "ELLIPSE", "INSERT", "MLINE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
+    "HELIX",
+];
+
+/// The millimetres of a drawing unit (`$INSUNITS`); a drawing that does not say is taken to be in millimetres. `None` for a unit that is not known.
+fn unit_mm(code: i64) -> Option<f64> {
+    Some(match code {
+        0 | 4 => 1.0,
         1 => 25.4,
         2 => 304.8,
-        4 => 1.0,
         5 => 10.0,
         6 => 1000.0,
-        _ => 1.0,
-    }
+        8 => 0.000_025_4,
+        9 => 0.0254,
+        10 => 914.4,
+        13 => 0.001,
+        14 => 100.0,
+        _ => return None,
+    })
 }
 
 /// The strokes of an entity, each as a list of points in the drawing's own unit; `None` when it has more than `room` points.
@@ -145,19 +166,38 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
     let mut section_open = false;
     let mut cur: Option<Entity> = None;
     let mut done: Vec<Entity> = Vec::new();
+    // the layers of the table that are off (a negative colour) or frozen (flag 1)
+    let mut off_layers: Vec<String> = Vec::new();
+    let mut layer: Option<(String, bool)> = None;
     let mut i = 0;
     while i < pairs.len() {
         let (code, value) = pairs[i];
         i += 1;
         if code == 9 && value.eq_ignore_ascii_case("$INSUNITS") {
             if let Some((70, v)) = pairs.get(i) {
-                mm = unit_mm(v.parse::<i64>().unwrap_or(4));
+                mm = v
+                    .parse::<i64>()
+                    .ok()
+                    .and_then(unit_mm)
+                    .ok_or_else(|| FormatError {
+                        code: Code::DxfUnit,
+                        line: Some(2 * i + 2),
+                        column: None,
+                        detail: (*v).to_string(),
+                    })?;
             }
             continue;
         }
         if code == 0 {
             if let Some(e) = cur.take() {
                 done.push(e);
+            }
+            if let Some((name, true)) = layer.take() {
+                off_layers.push(name);
+            }
+            if value == "LAYER" && !in_entities {
+                layer = Some((String::new(), false));
+                continue;
             }
             match value {
                 "SECTION" => section_open = true,
@@ -169,6 +209,7 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
                 other if in_entities => {
                     cur = Some(Entity {
                         kind: other.to_string(),
+                        line: 2 * i,
                         ..Default::default()
                     })
                 }
@@ -180,9 +221,26 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
             in_entities = true;
             continue;
         }
+        if let Some((name, off)) = layer.as_mut() {
+            match code {
+                2 => *name = value.to_lowercase(),
+                62 => *off |= value.parse::<i64>().is_ok_and(|colour| colour < 0),
+                70 => *off |= value.parse::<i64>().is_ok_and(|flags| flags & 1 == 1),
+                _ => {}
+            }
+        }
         let Some(e) = cur.as_mut() else { continue };
-        let num = value.parse::<f64>().unwrap_or(0.0);
+        let num = value.parse::<f64>().ok().filter(|v| v.is_finite());
+        if num.is_none() && matches!(code, 10 | 11 | 20 | 21 | 40 | 42 | 50 | 51) && e.bad.is_none()
+        {
+            e.bad = Some((2 * i, value.to_string()));
+        }
+        let num = num.unwrap_or(0.0);
         match code {
+            8 => e.layer = value.to_lowercase(),
+            60 => e.hidden |= num as i64 == 1,
+            67 => e.hidden |= num as i64 == 1,
+            230 => e.mirrored = num < 0.0,
             10 => {
                 if e.kind == "LWPOLYLINE" {
                     e.vertices.push((num, 0.0, 0.0));
@@ -220,10 +278,38 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
     // the strokes, joined where one ends where the next begins
     let mut paths: Vec<Vec<(f64, f64)>> = Vec::new();
     let mut total = 0usize;
+    let mut ignored = 0usize;
     for e in &done {
+        if e.hidden || off_layers.contains(&e.layer) {
+            ignored += 1;
+            continue;
+        }
+        if NOT_FOLLOWED.contains(&e.kind.as_str()) {
+            return Err(FormatError {
+                code: Code::DxfUnsupported,
+                line: Some(e.line),
+                column: None,
+                detail: e.kind.clone(),
+            });
+        }
+        let followed = matches!(e.kind.as_str(), "LINE" | "CIRCLE" | "ARC" | "LWPOLYLINE");
+        if let Some((line, text)) = e.bad.as_ref().filter(|_| followed) {
+            return Err(FormatError {
+                code: Code::DxfBadNumber,
+                line: Some(*line),
+                column: None,
+                detail: text.clone(),
+            });
+        }
+        // the ends of a line are written in the coordinates of the drawing, the other entities in their own plane
+        let flip = if e.mirrored && e.kind != "LINE" {
+            -mm
+        } else {
+            mm
+        };
         for s in strokes(e, chord, MAX_POINTS - total).ok_or_else(too_many_points)? {
             total += s.len();
-            let s: Vec<(f64, f64)> = s.into_iter().map(|(x, y)| (x * mm, y * mm)).collect();
+            let s: Vec<(f64, f64)> = s.into_iter().map(|(x, y)| (x * flip, y * mm)).collect();
             let (Some(first), Some(_)) = (s.first().copied(), s.last()) else {
                 continue;
             };
@@ -255,7 +341,7 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
                 points: p.into_iter().map(|(x, y)| (units(x), units(y))).collect(),
             })
             .collect(),
-        ignored: 0,
+        ignored,
     })
 }
 
@@ -297,6 +383,81 @@ mod tests {
         // a line that does not meet the others is a path of its own
         let e2 = [line(0.0, 0.0, 10.0, 0.0), line(20.0, 0.0, 30.0, 0.0)].concat();
         assert_eq!(outline_default(&dxf(None, &e2)).unwrap().paths.len(), 2);
+    }
+
+    #[test]
+    fn the_units_of_a_drawing_are_taken_or_refused() {
+        let end = |units: i64, x: f64| {
+            outline_default(&dxf(Some(units), &line(0.0, 0.0, x, 0.0)))
+                .map(|p| p.paths[0].points[1])
+        };
+        // thousandths of an inch and microns
+        assert_eq!(end(9, 1000.0), Ok((1016, 0)));
+        assert_eq!(end(13, 25_400.0), Ok((1016, 0)));
+        assert_eq!(end(0, 25.4), Ok((1016, 0)));
+        for unknown in [3, 7, 99, -1] {
+            let e = end(unknown, 1.0).unwrap_err();
+            assert!(e.starts_with("EH3D-FORMATS-017"), "{unknown}: {e}");
+        }
+    }
+
+    #[test]
+    fn a_measure_that_is_not_a_number_refuses_the_drawing() {
+        for bad in ["1O", "nan", "inf", ""] {
+            let entity = format!("0\nLINE\n10\n0\n20\n0\n11\n{bad}\n21\n0\n");
+            let e = outline_checked(&dxf(Some(4), &entity), 72).unwrap_err();
+            assert_eq!((e.code.number(), e.line.is_some()), (18, true), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_shape_that_is_not_followed_refuses_the_drawing() {
+        for kind in ["POLYLINE", "SPLINE", "ELLIPSE", "INSERT"] {
+            let entities = format!("{}0\n{kind}\n8\n0\n", line(0.0, 0.0, 1.0, 0.0));
+            let e = outline_checked(&dxf(Some(4), &entities), 72).unwrap_err();
+            assert_eq!((e.code.number(), e.detail.as_str()), (19, kind));
+        }
+    }
+
+    #[test]
+    fn what_the_drawing_does_not_show_is_left_out_and_counted() {
+        let layer = |name: &str, colour: i32, flags: i32| {
+            format!("0\nLAYER\n2\n{name}\n70\n{flags}\n62\n{colour}\n")
+        };
+        let tables = format!(
+            "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n{}{}{}0\nENDTAB\n0\nENDSEC\n",
+            layer("cut", 7, 0),
+            layer("Off", -7, 0),
+            layer("ice", 7, 1)
+        );
+        let on = |layer: &str, extra: &str, y: i32| {
+            format!("0\nLINE\n8\n{layer}\n{extra}10\n0\n20\n{y}\n11\n10\n21\n{y}\n")
+        };
+        let entities = [
+            on("cut", "", 0),
+            on("cut", "67\n1\n", 10),
+            on("cut", "60\n1\n", 20),
+            on("off", "", 30),
+            on("ICE", "", 40),
+            "0\nSPLINE\n8\noff\n".to_string(),
+        ]
+        .concat();
+        let file = format!("{tables}{}", dxf(None, &entities));
+        let p = outline_default(&file).unwrap();
+        assert_eq!(p.paths.len(), 1);
+        assert_eq!(p.paths[0].points, vec![(0, 0), (400, 0)]);
+        assert_eq!(p.ignored, 5);
+    }
+
+    #[test]
+    fn an_entity_seen_from_below_is_mirrored() {
+        let circle = "0\nCIRCLE\n10\n5\n20\n0\n40\n1\n230\n-1\n";
+        let p = outline_default(&dxf(Some(4), circle)).unwrap();
+        let b = p.bounds_mm().unwrap();
+        assert!(
+            (b.0 + 6.0).abs() < 0.05 && (b.2 + 4.0).abs() < 0.05,
+            "{b:?}"
+        );
     }
 
     #[test]

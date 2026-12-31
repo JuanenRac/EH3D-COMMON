@@ -183,6 +183,21 @@ fn source_of(id: &str) -> Option<&str> {
     (of == "code" || of == "cad").then_some(of)
 }
 
+/// The source word of a file of a branch that is one: an imported original (`origin/`), or a copy taken from `cad`, from `code` or from the
+/// originals of another branch (`taken/<branch>/...`).
+pub(crate) fn source_word(rel: &str) -> Option<&'static str> {
+    if rel.starts_with("origin/") {
+        return Some("origin");
+    }
+    let (from, inside) = rel
+        .strip_prefix(crate::appbranch::TAKEN_DIR)?
+        .split_once('/')?;
+    if inside.starts_with("origin/") {
+        return Some("origin");
+    }
+    SOURCES.into_iter().find(|w| *w == from && *w != "origin")
+}
+
 fn invalid(detail: impl Into<String>, entry: &str) -> ContainerError {
     refuse_at(PkgCode::BranchRecord, detail, entry)
 }
@@ -295,10 +310,14 @@ pub fn plan(project: &mut Project, options: &ExportOptions) -> Result<Package> {
         let encrypted = branch.is_encrypted();
         let mut replaced: BTreeMap<String, Vec<u8>> = BTreeMap::new();
         let mut removed: Vec<String> = Vec::new();
-        if !every_origin && !branch.is_extension() {
+        if !developer && !branch.is_extension() {
+            // the originals of the branch, and the copies a program took from a source branch, leave only as the source they are
             removed = held
                 .keys()
-                .filter(|rel| rel.starts_with("origin/"))
+                .filter(|rel| {
+                    source_word(rel).is_some_and(|word| !options.marked.contains(word))
+                        && !(every_origin && rel.starts_with("origin/"))
+                })
                 .cloned()
                 .collect();
         }

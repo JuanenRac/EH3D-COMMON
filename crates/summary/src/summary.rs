@@ -198,9 +198,14 @@ impl Summary {
         }
     }
 
-    /// Whether the exact plan stays inside the course of the machine.
+    /// Whether the exact plan stays inside the course of the machine (nothing to stay inside when [`Summary::course_checked`] is false).
     pub fn within_course(&self) -> bool {
         self.dry.within_course()
+    }
+
+    /// Whether there was a course to check the plan against: without the machine file there is none, and nothing may be said to fit.
+    pub fn course_checked(&self) -> bool {
+        self.course.x_mm.is_finite() || self.course.y_mm.is_finite() || self.course.z_mm.is_finite()
     }
 
     /// The lines of the summary, ready to show: the facts, the reach of the axes, the verdict of the dry run and the warnings.
@@ -237,7 +242,9 @@ impl Summary {
             mm(a.2),
             mm(b.2)
         ));
-        if self.within_course() {
+        if !self.course_checked() {
+            out.push(tr(lang, Text::DryUnchecked).to_string());
+        } else if self.within_course() {
             out.push(tr(lang, Text::DryOk).to_string());
         }
         for w in &self.warnings {
@@ -398,6 +405,22 @@ pub(crate) mod tests {
             y_mm: 100.0,
             z_mm: 20.0,
         }
+    }
+
+    #[test]
+    fn without_the_machine_file_the_plan_is_not_said_to_fit() {
+        let far = [(10_000.0, 10_000.0)];
+        let s = build(None, &limits(), far.into_iter(), 1, 1, |c, _| {
+            assert!(c.x_mm.is_infinite());
+            dry(vec![])
+        });
+        assert!(!s.course_checked());
+        let lines = s.lines(Lang::En);
+        assert!(
+            !lines.contains(&tr(Lang::En, Text::DryOk).to_string()),
+            "{lines:?}"
+        );
+        assert!(lines.contains(&tr(Lang::En, Text::DryUnchecked).to_string()));
     }
 
     #[test]
