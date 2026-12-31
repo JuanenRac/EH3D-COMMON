@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Auxiliary node: a status from a node with a speed sensor and no speed is an error**, not a stopped spindle.
+- **Marlin: the speed of the spindle follows the program** (`M3`, `M4`, `M5` sent as lines) and goes to zero with an emergency stop.
+- **GRBL: an unknown zero of the work is not shown as zero, and a report with a bad number is refused (`eh3d-controller`).** `Status` has a new field, `work_known`, false until the controller reports its work offset; a report with a number that cannot be read is dropped whole instead of moving the axes after it one place. A dwell (`G4 P`) is waited for as long as it asks. Tried with the simulator and test doubles only.
 - **Inspection: from the factory, what could not be judged is not ok (`eh3d-inspect`).** `fail_on_unknown` is now on in the default profile and in the three presets (`standard`, `fine_pitch`, `prototype`), and a check with no scale of the picture follows it too. A profile already saved keeps the value written in it; `"fail_on_unknown": false` gives the old answer, "cannot judge". Programs that use this crate and change conduct: EH3D-BUNGARD-GUI and EH3D-SERVER.
 - **Controllers: a line with a character no controller reads is refused (GRBL, Marlin, Klipper).** A typographic minus sign was left out and `Z-5` went as `Z5`. Comments may hold any text.
 - **Controllers: a jog gives the program its `G90` or `G91` back (Marlin, Klipper)**, also when the first order of the jog got no answer. **GRBL:** after an alarm or a restart, an `ok` still on its way no longer answers the next line.

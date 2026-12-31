@@ -100,6 +100,19 @@ impl Kind {
     }
 }
 
+/// How long a dwell (`G4 P<seconds>`) holds its answer back; zero for any other line.
+fn dwell_of(text: &str) -> Duration {
+    let words = crate::marlin::gcode_words(text);
+    if !words.contains(&('G', Some(4.0))) {
+        return Duration::ZERO;
+    }
+    words
+        .iter()
+        .find_map(|&(letter, n)| n.filter(|_| letter == 'P'))
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map_or(Duration::ZERO, |s| Duration::from_secs_f64(s.min(3600.0)))
+}
+
 pub struct GrblController<T: LineTransport> {
     transport: T,
     family: Family,
@@ -135,7 +148,8 @@ impl<T: LineTransport> GrblController<T> {
             transport,
             family: Family::Grbl,
             timeouts: Timeouts::default(),
-            wco: [0.0; AXES],
+            // not reported yet
+            wco: [f64::NAN; AXES],
             urgent: UrgentChannel::new(),
             busy_max: MAX_BUSY_WAIT,
             reset_sent: false,
@@ -400,7 +414,7 @@ impl<T: LineTransport> GrblController<T> {
     fn line(&mut self, text: &str) -> Result<(), Error> {
         let kind = Kind::of(text);
         let limit = match kind {
-            Kind::Plain => self.timeouts.line,
+            Kind::Plain => self.timeouts.line + dwell_of(text),
             Kind::Homing => self.timeouts.homing,
             Kind::Jog => self.timeouts.jog,
         };
@@ -580,14 +594,20 @@ fn parse_status_scaled(line: &str, wco: &mut [f64; AXES], scale: f64) -> Option<
         state,
         ..Status::default()
     };
-    let nums =
-        |v: &str| -> Vec<f64> { v.split(',').filter_map(|n| n.trim().parse().ok()).collect() };
-    let lengths = |v: &str| -> Vec<f64> {
-        nums(v)
-            .into_iter()
-            .enumerate()
-            .map(|(i, n)| if i < 3 { n * scale } else { n })
+    // one number that cannot be read refuses the whole report: leaving it out would give the ones after it to other axes
+    let nums = |v: &str| -> Option<Vec<f64>> {
+        v.split(',')
+            .map(|n| n.trim().parse().ok().filter(|x: &f64| x.is_finite()))
             .collect()
+    };
+    let lengths = |v: &str| -> Option<Vec<f64>> {
+        Some(
+            nums(v)?
+                .into_iter()
+                .enumerate()
+                .map(|(i, n)| if i < 3 { n * scale } else { n })
+                .collect(),
+        )
     };
     let mut mpos: Option<Vec<f64>> = None;
     let mut wpos: Option<Vec<f64>> = None;
@@ -596,22 +616,22 @@ fn parse_status_scaled(line: &str, wco: &mut [f64; AXES], scale: f64) -> Option<
             continue;
         };
         match k {
-            "MPos" => mpos = Some(lengths(v)),
-            "WPos" => wpos = Some(lengths(v)),
+            "MPos" => mpos = Some(lengths(v)?),
+            "WPos" => wpos = Some(lengths(v)?),
             "WCO" => {
-                for (i, n) in lengths(v).into_iter().take(AXES).enumerate() {
+                for (i, n) in lengths(v)?.into_iter().take(AXES).enumerate() {
                     wco[i] = n;
                 }
             }
             "FS" => {
-                let n = nums(v);
+                let n = nums(v)?;
                 st.feed_mm_min = n.first().copied().unwrap_or(0.0) * scale;
                 st.spindle_rpm = n.get(1).copied().unwrap_or(0.0);
             }
-            "F" => st.feed_mm_min = nums(v).first().copied().unwrap_or(0.0) * scale,
+            "F" => st.feed_mm_min = nums(v)?.first().copied().unwrap_or(0.0) * scale,
             "Bf" => {
                 // free blocks of the planner (of 15 here) and free bytes of the serial buffer
-                let n = nums(v);
+                let n = nums(v)?;
                 if let Some(&blocks) = n.first() {
                     st.buffer_percent =
                         Some((100.0 - blocks.min(15.0) / 15.0 * 100.0).round() as u8);
@@ -625,9 +645,16 @@ fn parse_status_scaled(line: &str, wco: &mut [f64; AXES], scale: f64) -> Option<
         (Some(m), w) => {
             for (i, n) in m.into_iter().take(AXES).enumerate() {
                 st.machine_mm[i] = n;
-                st.work_mm[i] = n - wco[i];
+                // an offset not reported yet is not zero: the place of the work is then not known
+                if wco[i].is_nan() {
+                    st.work_mm[i] = n;
+                    st.work_known = false;
+                } else {
+                    st.work_mm[i] = n - wco[i];
+                }
             }
             if let Some(w) = w {
+                st.work_known = true;
                 for (i, n) in w.into_iter().take(AXES).enumerate() {
                     st.work_mm[i] = n;
                 }
@@ -636,7 +663,7 @@ fn parse_status_scaled(line: &str, wco: &mut [f64; AXES], scale: f64) -> Option<
         (None, Some(w)) => {
             for (i, n) in w.into_iter().take(AXES).enumerate() {
                 st.work_mm[i] = n;
-                st.machine_mm[i] = n + wco[i];
+                st.machine_mm[i] = if wco[i].is_nan() { n } else { n + wco[i] };
             }
         }
         (None, None) => {}
@@ -1498,5 +1525,21 @@ mod tests {
             "{:?}",
             c.transport().0
         );
+    }
+
+    #[test]
+    fn until_the_offset_is_reported_the_work_is_not_said_to_be_known() {
+        let t = MockTransport::with_replies(&[
+            "<Idle|MPos:10.000,20.000,30.000|FS:0,0>",
+            "<Idle|MPos:10.000,20.000,30.000|FS:0,0|WCO:1.000,2.000,3.000>",
+            "<Idle|MPos:10.000,20.000,30.000|FS:0,0>",
+        ]);
+        let mut c = GrblController::new(t);
+        assert!(!c.status().unwrap().work_known);
+        for _ in 0..2 {
+            let s = c.status().unwrap();
+            assert!(s.work_known);
+            assert_eq!(&s.work_mm[..3], &[9.0, 18.0, 27.0]);
+        }
     }
 }

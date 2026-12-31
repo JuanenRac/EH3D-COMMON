@@ -224,6 +224,9 @@ pub struct Status {
     /// The position of the machine and the position of the work, in mm, for the axes the controller has.
     pub machine_mm: [f64; AXES],
     pub work_mm: [f64; AXES],
+    /// False while the controller has not said where the zero of the work is (GRBL sends it from time to time): `work_mm` is then only the position
+    /// of the machine and must not be shown as the position of the work.
+    pub work_known: bool,
     pub feed_mm_min: f64,
     pub spindle_rpm: f64,
     /// How much of the buffer of the controller is in use, in percent (`None` when it does not say).
@@ -238,6 +241,7 @@ impl Default for Status {
             state: State::Unknown,
             machine_mm: [0.0; AXES],
             work_mm: [0.0; AXES],
+            work_known: true,
             feed_mm_min: 0.0,
             spindle_rpm: 0.0,
             buffer_percent: None,
