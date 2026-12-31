@@ -48,7 +48,8 @@ pub struct MillingResult {
     pub width_p90_mm: f64,
     /// The gap between those two as a share of the middle width.
     pub spread: f64,
-    /// The places where a channel is narrower than the least width.
+    /// The places where a channel is narrower than the least width, the places where one stops in the middle of the picture (copper right across it)
+    /// counted as one for every two ends.
     pub pinches: usize,
     /// The share of the picture that is copper.
     pub copper_share: f64,
@@ -158,7 +159,10 @@ pub fn check_milling(img: &Gray, p: &Profile) -> MillingResult {
             }
         }
     }
-    let pinches = blobs(&narrow, 2).len();
+    // a channel that copper crosses from side to side has no middle line there, and nothing narrow to count: what shows it is that its middle line
+    // stops inside the picture
+    let ends = interrupted_ends(&board, &dist, cap_px, p.mill_width_mm * ppm);
+    let pinches = blobs(&narrow, 2).len() + ends.div_ceil(2);
 
     let mut issues = Vec::new();
     if med < p.mill_width_mm * (1.0 - p.mill_width_tol) {
@@ -183,6 +187,122 @@ pub fn check_milling(img: &Gray, p: &Profile) -> MillingResult {
         samples: widths.len(),
         issues,
     }
+}
+
+/// The eight neighbours of a pixel, going round it from the one above.
+const ROUND: [(isize, isize); 8] = [
+    (0, -1),
+    (1, -1),
+    (1, 0),
+    (1, 1),
+    (0, 1),
+    (-1, 1),
+    (-1, 0),
+    (-1, -1),
+];
+
+/// The mask thinned to lines of one pixel that keep its shape (Zhang and Suen).
+fn thin(mask: &Mask) -> Vec<bool> {
+    let (w, h) = (mask.w, mask.h);
+    let mut on = mask.on.clone();
+    let mut gone = Vec::new();
+    loop {
+        let mut changed = false;
+        for pass in 0..2 {
+            gone.clear();
+            for y in 1..h.saturating_sub(1) {
+                for x in 1..w.saturating_sub(1) {
+                    let i = y * w + x;
+                    if !on[i] {
+                        continue;
+                    }
+                    let n = ROUND.map(|(dx, dy)| {
+                        on[(y as isize + dy) as usize * w + (x as isize + dx) as usize]
+                    });
+                    let count = n.iter().filter(|v| **v).count();
+                    let turns = (0..8).filter(|&k| !n[k] && n[(k + 1) % 8]).count();
+                    let (up, right, down, left) = (n[0], n[2], n[4], n[6]);
+                    let side = if pass == 0 {
+                        !(up && right && down) && !(right && down && left)
+                    } else {
+                        !(up && right && left) && !(up && down && left)
+                    };
+                    if (2..=6).contains(&count) && turns == 1 && side {
+                        gone.push(i);
+                    }
+                }
+            }
+            changed |= !gone.is_empty();
+            for &i in &gone {
+                on[i] = false;
+            }
+        }
+        if !changed {
+            return on;
+        }
+    }
+}
+
+/// The ends of the middle lines of the channels that are inside the picture, away from its edges. A short stub (the thinning of a corner or of a drilled
+/// hole) is not a channel: it takes a length of several channel widths.
+fn interrupted_ends(board: &Mask, dist: &[f64], cap_px: f64, width_px: f64) -> usize {
+    let (w, h) = (board.w, board.h);
+    let lines = thin(board);
+    let near = |i: usize| -> Vec<usize> {
+        let (x, y) = ((i % w) as isize, (i / w) as isize);
+        ROUND
+            .iter()
+            .map(|(dx, dy)| (x + dx, y + dy))
+            .filter(|&(x, y)| x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h)
+            .map(|(x, y)| y as usize * w + x as usize)
+            .filter(|&j| lines[j])
+            .collect()
+    };
+    // one run of neighbours going round: the pixel is where a line stops
+    let is_end = |i: usize| {
+        let (x, y) = ((i % w) as isize, (i / w) as isize);
+        let n = ROUND.map(|(dx, dy)| {
+            let (x, y) = (x + dx, y + dy);
+            x >= 0
+                && y >= 0
+                && (x as usize) < w
+                && (y as usize) < h
+                && lines[y as usize * w + x as usize]
+        });
+        let count = n.iter().filter(|v| **v).count();
+        count == 1 || (count == 2 && (0..8).any(|k| n[k] && n[(k + 1) % 8]))
+    };
+    let margin = (width_px.ceil() as usize).max(3) + 3;
+    let least = (3.0 * width_px).ceil().max(8.0) as usize;
+    let mut found = 0;
+    for start in 0..w * h {
+        if !lines[start] || !is_end(start) {
+            continue;
+        }
+        let (x, y) = (start % w, start / w);
+        if x < margin || y < margin || x + margin >= w || y + margin >= h {
+            continue;
+        }
+        // a wide patch of bare board is not a channel
+        if 2.0 * dist[start] - 1.0 > cap_px {
+            continue;
+        }
+        // the line that leaves the end, followed for the least length
+        let mut seen = vec![start];
+        let mut front = vec![start];
+        while let Some(i) = front.pop() {
+            for j in near(i) {
+                if seen.len() < least && !seen.contains(&j) {
+                    seen.push(j);
+                    front.push(j);
+                }
+            }
+        }
+        if seen.len() >= least {
+            found += 1;
+        }
+    }
+    found
 }
 
 #[cfg(test)]
@@ -254,6 +374,20 @@ mod tests {
         let r = check_milling(&img, &profile(0.2));
         assert!(r.issues.contains(&MillingIssue::Pinched), "{r:?}");
         assert!(r.pinches >= 1);
+    }
+
+    #[test]
+    fn copper_right_across_a_channel_is_a_danger_of_a_short() {
+        let mut img = plane(&[(0.0, 0.2), (0.9, 0.2)]);
+        // a bridge of 12 pixels over the whole width of the first channel
+        for x in 140..152 {
+            for y in 90..111 {
+                img.set(x, y, 200);
+            }
+        }
+        let r = check_milling(&img, &profile(0.2));
+        assert!(r.issues.contains(&MillingIssue::Pinched), "{r:?}");
+        assert!(r.pinches >= 1, "{r:?}");
     }
 
     #[test]
