@@ -477,9 +477,20 @@ pub fn rewrite(
             continue;
         };
         let start = line.len() - line.trim_start().len();
-        let token_len = line[start..]
-            .find(char::is_whitespace)
-            .unwrap_or(line.len() - start);
+        // the folder and the pattern of the files are the whole line up to its comment (they may have blanks); a value that would not be read back
+        // as it is (empty, or with the mark of a comment) is not written and the old one stays
+        let whole = matches!(data_index, 3 | 4);
+        if whole && (new.trim().is_empty() || strip_comment(&new) != new || new.trim() != new) {
+            out.push_str(line);
+            continue;
+        }
+        let token_len = if whole {
+            strip_comment(line).trim().len()
+        } else {
+            line[start..]
+                .find(char::is_whitespace)
+                .unwrap_or(line.len() - start)
+        };
         let pad = " ".repeat(token_len.saturating_sub(new.len()));
         out.push_str(&line[..start]);
         out.push_str(&new);
@@ -632,23 +643,24 @@ pub fn write_with_backup(path: &std::path::Path, text: &str) -> Result<(), Write
     })
 }
 
-/// Where the program looks for its files when no folder is given: the current folder, the folder of the program, and
-/// the user's configuration folder (`%APPDATA%\EH3D`, `~/.config/eh3d`); the first one that holds `file` (for example
-/// `DRILLPRO.DCF`) wins, and the current folder is the answer when none does.
+/// Where the program looks for its files when no folder is given: the user's configuration folder (`%APPDATA%\EH3D`, `~/.config/eh3d`), then the
+/// folder of the program, and the current folder last, so that where the program is started from does not change the machine it works with; the first
+/// one that holds `file` (for example `DRILLPRO.DCF`) wins, and the current folder is the answer when none does.
 pub fn find_data_dir(file: &str) -> std::path::PathBuf {
-    let mut candidates = vec![std::path::PathBuf::from(".")];
-    if let Some(exe) = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(|p| p.to_path_buf()))
-    {
-        candidates.push(exe);
-    }
+    let mut candidates = Vec::new();
     if let Some(appdata) = std::env::var_os("APPDATA") {
         candidates.push(std::path::PathBuf::from(appdata).join("EH3D"));
     }
     if let Some(home) = std::env::var_os("HOME") {
         candidates.push(std::path::PathBuf::from(home).join(".config").join("eh3d"));
     }
+    if let Some(exe) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.to_path_buf()))
+    {
+        candidates.push(exe);
+    }
+    candidates.push(std::path::PathBuf::from("."));
     candidates
         .into_iter()
         .find(|d| d.join(file).is_file())

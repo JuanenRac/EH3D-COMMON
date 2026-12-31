@@ -106,3 +106,33 @@ fn the_sample_plots_have_nothing_the_reader_drops() {
         );
     }
 }
+
+#[test]
+fn a_folder_with_blanks_is_saved_as_it_is_and_an_empty_one_is_not_written() {
+    let sample = read("DRILLPRO.DCF");
+    let cfg = config::parse(&sample).unwrap();
+    let machine = cfg.settings().unwrap();
+    let pattern = cfg.default_extension.as_str();
+    let spaced = r"C:\My Jobs";
+    let once = config::rewrite(&sample, &machine, spaced, pattern, false);
+    let twice = config::rewrite(&once, &machine, spaced, pattern, false);
+    assert_eq!(once, twice);
+    assert_eq!(config::parse(&twice).unwrap().directory, spaced);
+    for unusable in ["", "  ", "a * b"] {
+        let out = config::rewrite(&once, &machine, unusable, pattern, false);
+        let back = config::parse(&out).unwrap();
+        assert_eq!(back.directory, spaced, "{unusable:?}");
+        assert_eq!(back.default_extension, pattern);
+    }
+}
+
+#[test]
+fn the_folder_of_the_person_is_looked_at_before_the_current_one() {
+    // the current folder of a test is the folder of the crate, which holds a Cargo.toml
+    let base = std::env::temp_dir().join(format!("eh3d-data-dir-{}", std::process::id()));
+    std::fs::create_dir_all(base.join("EH3D")).unwrap();
+    std::fs::write(base.join("EH3D").join("Cargo.toml"), "").unwrap();
+    std::env::set_var("APPDATA", &base);
+    assert_eq!(config::find_data_dir("Cargo.toml"), base.join("EH3D"));
+    let _ = std::fs::remove_dir_all(&base);
+}

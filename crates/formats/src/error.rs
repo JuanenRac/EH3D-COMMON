@@ -112,11 +112,17 @@ pub enum Code {
     GerberUnsupported,
     /// 016: a Gerber file that declares no unit (neither `MO` nor `G70` or `G71`).
     GerberNoUnits,
+    /// 017: a drawing whose unit (`$INSUNITS`) is not one that is known.
+    DxfUnit,
+    /// 018: a measure of a drawing that is not a number.
+    DxfBadNumber,
+    /// 019: a drawing with geometry that is not followed (a spline, an ellipse, an old polyline, a block put in place).
+    DxfUnsupported,
 }
 
 impl Code {
     /// Every code, in the order of their numbers.
-    pub const ALL: [Code; 16] = [
+    pub const ALL: [Code; 19] = [
         Code::NcdBadLine,
         Code::NcdHoleBeforeTool,
         Code::DxfNotDxf,
@@ -133,9 +139,12 @@ impl Code {
         Code::NcdFormatAssumed,
         Code::GerberUnsupported,
         Code::GerberNoUnits,
+        Code::DxfUnit,
+        Code::DxfBadNumber,
+        Code::DxfUnsupported,
     ];
 
-    /// The number of the code (1 to 16).
+    /// The number of the code (1 to 19).
     pub fn number(self) -> u16 {
         match self {
             Code::NcdBadLine => 1,
@@ -154,6 +163,9 @@ impl Code {
             Code::NcdFormatAssumed => 14,
             Code::GerberUnsupported => 15,
             Code::GerberNoUnits => 16,
+            Code::DxfUnit => 17,
+            Code::DxfBadNumber => 18,
+            Code::DxfUnsupported => 19,
         }
     }
 
@@ -165,6 +177,36 @@ impl Code {
     /// The words of the code in a language.
     pub fn message(self, lang: Language) -> &'static str {
         let row: [&str; 8] = match self {
+            Code::DxfUnit => [
+                "the unit of the drawing is not one that is known",
+                "la unidad del dibujo no es una de las conocidas",
+                "l'unità del disegno non è tra quelle conosciute",
+                "die Einheit der Zeichnung ist nicht bekannt",
+                "l'unité du dessin n'est pas une unité connue",
+                "a unidade do desenho não é uma das conhecidas",
+                "图纸的单位无法识别",
+                "図面の単位が認識できません",
+            ],
+            Code::DxfBadNumber => [
+                "a measure of the drawing is not a number",
+                "una medida del dibujo no es un número",
+                "una misura del disegno non è un numero",
+                "ein Maß der Zeichnung ist keine Zahl",
+                "une cote du dessin n'est pas un nombre",
+                "uma medida do desenho não é um número",
+                "图纸中的某个尺寸不是数字",
+                "図面の寸法が数値ではありません",
+            ],
+            Code::DxfUnsupported => [
+                "the drawing has a shape that is not followed: change it into lines, arcs or light polylines",
+                "el dibujo tiene una forma que no se sigue: conviértela en líneas, arcos o polilíneas ligeras",
+                "il disegno ha una forma che non viene seguita: convertila in linee, archi o polilinee leggere",
+                "die Zeichnung enthält eine Form, die nicht verarbeitet wird: in Linien, Bögen oder leichte Polylinien umwandeln",
+                "le dessin contient une forme qui n'est pas suivie : convertissez-la en lignes, arcs ou polylignes légères",
+                "o desenho tem uma forma que não é seguida: converta-a em linhas, arcos ou polilinhas leves",
+                "图纸中含有无法处理的图形：请转换为直线、圆弧或轻量多段线",
+                "図面に処理できない図形があります。線分・円弧・軽量ポリラインに変換してください",
+            ],
             Code::NcdBadLine => [
                 "a line of the drill file cannot be read",
                 "no se puede leer una línea del archivo de taladros",
@@ -395,7 +437,10 @@ mod tests {
                 "EH3D-FORMATS-013",
                 "EH3D-FORMATS-014",
                 "EH3D-FORMATS-015",
-                "EH3D-FORMATS-016"
+                "EH3D-FORMATS-016",
+                "EH3D-FORMATS-017",
+                "EH3D-FORMATS-018",
+                "EH3D-FORMATS-019"
             ]
         );
     }
