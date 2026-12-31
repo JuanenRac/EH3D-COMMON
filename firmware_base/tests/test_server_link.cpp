@@ -70,6 +70,25 @@ int main() {
     // a reading that got no answer is asked again; an order that may have arrived is not sent twice by the link
     CHECK(sends(s, fleet_request(), {quiet(), said(200, "{}")}, out, error, 2) && g_fake_requests == 2);
     CHECK(!sends(s, job_start_request("j1"), {quiet(), said(200, "{}")}, out, error, 2) && g_fake_requests == 1);
+    // an order given up (a stop was asked while it waited) is not sent at all, and one whose connection was not made is not tried again; both end without a reason
+    {
+        bool stop_asked = true;
+        g_fake_answers = {said(200, "{}")};
+        g_fake_requests = 0;
+        CHECK(!srvlink::call(s, job_start_request("j1"), out, error, 1500, 2, "", nullptr, [&] { return stop_asked; }));
+        CHECK(g_fake_requests == 0 && error == CallError::None);
+        FakeAnswer refused;
+        refused.connects = false;
+        g_fake_answers = {refused, said(200, "{}")};
+        g_fake_requests = 0;
+        stop_asked = false;
+        CHECK(!srvlink::call(s, job_start_request("j1"), out, error, 1500, 2, "", nullptr, [&] { const bool now = stop_asked; stop_asked = true; return now; }));
+        CHECK(g_fake_requests == 1 && error == CallError::None);
+        // an order that no stop touches goes, as before
+        stop_asked = false;
+        g_fake_answers = {said(200, "{}")};
+        CHECK(srvlink::call(s, job_start_request("j1"), out, error, 1500, 0, "", nullptr, [&] { return stop_asked; }) && out.status == 200);
+    }
     // the good answers stay good: with a body, and with none
     CHECK(sends(s, fleet_request(), {said(200, "{\"machines\":[]}")}, out, error, 0) && out.body == "{\"machines\":[]}");
     CHECK(sends(s, fleet_request(), {said(304, "")}, out, error, 0) && out.status == 304);
