@@ -2314,11 +2314,16 @@ mod tests {
 
     #[test]
     fn a_compact_line_sets_the_inches_and_the_feed_is_shown_in_millimetres() {
-        let mut c = homed_at_50_40_30().with_travel(TRAVEL);
+        // the simulated board splits words at blanks only, so it is told to take these lines
+        let mut dev = MarlinDevice::new();
+        for n in 1..=6 {
+            dev.fail.insert(n, "echo:taken".to_string());
+        }
+        let mut c = MarlinController::new(WireLink::new(dev, Impair::clean()));
         c.send_line("G20G1X1F10").unwrap();
-        assert_eq!(c.status().unwrap().feed_mm_min, 254.0);
+        assert_eq!((c.inches, c.feed), (true, 254.0));
         c.send_line("G21G1X26F100").unwrap();
-        assert_eq!(c.status().unwrap().feed_mm_min, 100.0);
+        assert_eq!((c.inches, c.feed), (false, 100.0));
     }
 
     #[test]
