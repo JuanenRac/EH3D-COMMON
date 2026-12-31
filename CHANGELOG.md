@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Frame of the windows (`eh3d-dock`):** the menu entries with Ctrl+C, Ctrl+X and Ctrl+V act when no text box is being written in.
 - **Server client (`eh3d-serverclient`):** a value that waited offline is dropped when a newer one for the same path reaches the server; the settings are read with a byte order mark in front; a machine name that the file would cut at ` #` is refused.
 - **ZIP jobs (`eh3d-archive`):** an entry under a password or packed in another way no longer makes the whole file be refused as if it were not a ZIP.
 - **Catalogs (`eh3d-tools`, `eh3d-profiles`):** an import that fails half way adds nothing; two long names that give the same identifier are both taken.
