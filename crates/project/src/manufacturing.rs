@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use eh3d_container::strictjson;
 use serde_json::Value;
 
 use crate::appbranch::{self, BranchError, BranchKit, Identity, TAKEN_DIR};
@@ -80,7 +81,7 @@ pub fn read_job(path: &Path, kinds: &[&str]) -> Result<Vec<JobFile>, String> {
     let record = project
         .read_entry(SOURCE_BRANCH, "project.json")
         .map_err(|e| format!("{file}: {e}"))?;
-    let record: Value = serde_json::from_slice(&record)
+    let record: Value = strictjson::from_slice(&record)
         .map_err(|e| format!("{file}: {SOURCE_BRANCH}/project.json is not a valid record: {e}"))?;
     let layers = record
         .get("layers")

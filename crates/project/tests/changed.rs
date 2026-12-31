@@ -211,6 +211,11 @@ fn the_window_is_refused_when_another_program_saved_and_may_save_under_another_n
     // read again, the window goes on
     let again = suiteview::view(&path, "laser").unwrap().own_hash.unwrap();
     check_unchanged(&path, &again).unwrap();
+    // a mark that holds no revision proves nothing
+    for bad in ["", "-", "abc", "abc@"] {
+        let refused = check_unchanged(&path, bad).unwrap_err();
+        assert!(is_changed_refusal(&refused), "{bad:?}: {refused}");
+    }
     assert_eq!(
         suiteview::warnings(&path, Some(&path), Some(&again), "laser").unwrap(),
         []

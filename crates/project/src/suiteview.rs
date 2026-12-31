@@ -216,7 +216,8 @@ pub fn revision_of(mark: &str) -> Option<Revision> {
 pub fn check_unchanged(path: &Path, seen: &str) -> Result<(), String> {
     match revision_of(seen) {
         Some(seen) => revision::check_unchanged(path, &seen).map_err(|e| e.to_string()),
-        None => Ok(()),
+        // a text that holds no revision cannot show that the file is the one that was read
+        None => Err(revision::changed().to_string()),
     }
 }
 

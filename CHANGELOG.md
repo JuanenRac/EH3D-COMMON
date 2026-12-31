@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Projects (`eh3d-project`):** `inventory --out` never writes over a file that is there; `fabrication create` says when it removes a signature; CC-BY-NC, CC-BY-ND and BSL-1.1 are no longer taken for permissive licences; a mark that holds no revision is refused instead of passing the check for a file saved by another program; a job record or a branch record that names a member twice is refused.
 - **Programs start in the language of the person on Windows (`eh3d-i18n`)** when no language variable is set.
 - **Manufacturing export: an ELF of ESP-IDF or Rust with their neutral paths (`/IDF/`, `/rustc/`) is accepted.** Paths of a person or of a disk are still refused.
 - **ZIP jobs: a copper layer does not hide the outline.** A `.gbr` whose name does not call it the profile or the edge is taken only when there is no other routing file.
