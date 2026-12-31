@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Repository checks (`tools/lessons_lint.py`):** the version of `[workspace.package]` is compared too; a rule that is not one in the settings is a problem; `--precheck` with no base to compare with no longer passes.
 - **Frame of the windows (`eh3d-dock`):** hiding or moving a panel no longer changes which tab of its group is shown.
 - **Inspection (`eh3d-inspect`):** a light ring whose highest level is 0 no longer makes the thread fail; a scale outside 0.5 to 2000 pixels per millimetre is not a calibration; a JPEG larger than 25 million pixels is refused before it is decompressed.
 - **Attachments (`eh3d-filekind`):** an encrypted Office document, which cannot be looked into, is now asked about like one with macros.

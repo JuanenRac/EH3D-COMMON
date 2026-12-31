@@ -171,7 +171,9 @@ jobs:
         shell: bash
         run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal
       - name: Tests of the notices tool
-        run: python3 -I -m unittest discover -s tools -p test_third_party_notices.py
+        run: |
+          python3 -I -m unittest discover -s tools -p test_third_party_notices.py
+          python3 -I -m unittest discover -s tools -p test_lessons_lint.py
       - name: Every dependency is in the notices
         run: python3 -I tools/third_party_notices.py --package eh3d-project --output crates/project/THIRD_PARTY_NOTICES --check
 
