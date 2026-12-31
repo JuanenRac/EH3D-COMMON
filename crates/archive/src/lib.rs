@@ -451,4 +451,24 @@ mod tests {
         let text: String = a.read("b.ncd").unwrap_err().into();
         assert!(text.contains("not in the archive"));
     }
+
+    #[test]
+    fn a_copper_layer_does_not_hide_the_outline() {
+        let d = scratch("outline-first");
+        let path = d.join("job.zip");
+        make(
+            &path,
+            &[("a_copper.gbr", b"G04*"), ("profile.gbr", b"G04*")],
+        );
+        let a = Archive::open(&path).unwrap();
+        assert_eq!(a.first(Kind::Route).unwrap().name, "profile.gbr");
+        // a drawing that is surely a route comes before a Gerber that may be anything
+        make(&path, &[("board.gbr", b"G04*"), ("cut.plt", b"PU;")]);
+        let a = Archive::open(&path).unwrap();
+        assert_eq!(a.first(Kind::Route).unwrap().name, "cut.plt");
+        // alone it is still offered
+        make(&path, &[("board.gbr", b"G04*")]);
+        let a = Archive::open(&path).unwrap();
+        assert_eq!(a.first(Kind::Route).unwrap().name, "board.gbr");
+    }
 }

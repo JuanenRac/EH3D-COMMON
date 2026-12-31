@@ -314,7 +314,11 @@ mod tests {
     #[test]
     fn a_dark_picture_is_unknown_not_a_pass_or_a_fail() {
         let img = board(320, 240, 20, 5, &[(0.0, 0.0, 0.8)]);
-        let r = inspect(&img, &[hole(0.0, 0.0, 0.8)], &profile());
+        let lenient = Profile {
+            fail_on_unknown: false,
+            ..profile()
+        };
+        let r = inspect(&img, &[hole(0.0, 0.0, 0.8)], &lenient);
         assert_eq!(r.verdict, Verdict::Unknown);
         assert!(r
             .findings
@@ -347,8 +351,16 @@ mod tests {
     fn without_a_scale_or_without_checks_nothing_is_judged() {
         let img = board(320, 240, 170, 25, &[(0.0, 0.0, 0.8)]);
         let r = inspect(&img, &[hole(0.0, 0.0, 0.8)], &Profile::default());
-        assert_eq!(r.verdict, Verdict::Unknown);
+        assert_eq!(r.verdict, Verdict::NotOk);
         assert_eq!(r.findings[0].code, "not_calibrated");
+        let lenient = Profile {
+            fail_on_unknown: false,
+            ..Profile::default()
+        };
+        assert_eq!(
+            inspect(&img, &[hole(0.0, 0.0, 0.8)], &lenient).verdict,
+            Verdict::Unknown
+        );
         let off = Profile {
             check_holes: false,
             check_milling: false,
@@ -360,7 +372,7 @@ mod tests {
         );
         // holes asked for and none given: said, and nothing is judged
         let r = inspect(&img, &[], &profile());
-        assert_eq!(r.verdict, Verdict::Unknown);
+        assert_eq!(r.verdict, Verdict::NotOk);
         assert_eq!(r.findings[0].code, "no_expected_holes");
     }
 
@@ -370,16 +382,19 @@ mod tests {
         let r = inspect(
             &img,
             &[hole(0.0, 0.0, 0.8), hole(30.0, 0.0, 0.8)],
-            &profile(),
+            &Profile {
+                fail_on_unknown: false,
+                ..profile()
+            },
         );
         assert_eq!(r.verdict, Verdict::Ok);
         assert!(r
             .findings
             .iter()
             .any(|f| f.code == "hole_out_of_view" && !f.fails));
-        // all of them out of view: nothing was judged
+        // all of them out of view: nothing was judged, and from the factory that is not ok
         let r = inspect(&img, &[hole(30.0, 0.0, 0.8)], &profile());
-        assert_eq!(r.verdict, Verdict::Unknown);
+        assert_eq!(r.verdict, Verdict::NotOk);
     }
 
     #[test]

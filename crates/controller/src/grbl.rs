@@ -1461,4 +1461,42 @@ mod tests {
         assert_eq!(c.transport().written.last(), Some(&b'!'));
         assert!(c.transport().written.iter().filter(|&&b| b == b'?').count() >= 2);
     }
+
+    #[test]
+    fn a_report_with_a_number_that_cannot_be_read_is_refused_whole() {
+        for bad in [
+            "<Idle|MPos:1.000,x,3.000>",
+            "<Idle|MPos:1.000,,3.000>",
+            "<Idle|WPos:1.000,2.0.0,3.000>",
+            "<Idle|MPos:1.000,2.000,3.000|WCO:0.000,nan,0.000>",
+        ] {
+            let mut wco = [0.0; AXES];
+            assert!(parse_status(bad, &mut wco).is_none(), "{bad}");
+        }
+    }
+
+    /// Answers `ok` to everything and keeps the longest time it was asked to wait.
+    struct Patient(Duration);
+
+    impl LineTransport for Patient {
+        fn write_all(&mut self, _bytes: &[u8]) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn read_line(&mut self, timeout: Duration) -> io::Result<Option<String>> {
+            self.0 = self.0.max(timeout);
+            Ok(Some("ok".to_string()))
+        }
+    }
+
+    #[test]
+    fn a_dwell_is_waited_for_longer_than_a_plain_line() {
+        let mut c = GrblController::new(Patient(Duration::ZERO));
+        c.send_line("G4 P12").unwrap();
+        assert!(
+            c.transport().0 > Duration::from_secs(14),
+            "{:?}",
+            c.transport().0
+        );
+    }
 }

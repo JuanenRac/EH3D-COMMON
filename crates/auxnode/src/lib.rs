@@ -859,4 +859,13 @@ mod tests {
             .put_inspect_profile("{}")
             .is_err());
     }
+
+    #[test]
+    fn a_status_without_its_speed_is_not_a_stopped_spindle() {
+        let lost = STATUS.replace(r#""rpm":23998,"#, "");
+        assert!(Status::from_json(&lost).is_err());
+        // a node with no sensor has no speed to say
+        let none = lost.replace(r#""rpm_sensor":true"#, r#""rpm_sensor":false"#);
+        assert_eq!(Status::from_json(&none).unwrap().rpm, 0.0);
+    }
 }

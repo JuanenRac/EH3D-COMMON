@@ -2745,4 +2745,63 @@ mod tests {
             assert!(egui_shortcut(&Shortcut::parse(t).unwrap()).is_some(), "{t}");
         }
     }
+
+    #[test]
+    fn reaching_into_the_core_keeps_the_floating_windows() {
+        let (mut h, _) = covered_panels();
+        let at = centre(
+            h.dock
+                .last_slots()
+                .iter()
+                .find(|s| s.floating)
+                .expect("the floating windows were drawn")
+                .rect,
+        );
+        let before = h.ctx.layer_id_at(at).expect("a window is there");
+        h.dock.core_mut().recent_mut().push("board.brd");
+        h.frames(2);
+        assert_eq!(h.ctx.layer_id_at(at), Some(before));
+    }
+
+    #[test]
+    fn the_keys_that_edit_text_stay_with_the_text_box() {
+        let sector = Sector::Pcb;
+        let mut dock = Dock::new(sector.panels(), sector.workspaces());
+        let bar = standard_bar::<StdAction>(HelpOptions::default());
+        let ctx = egui::Context::default();
+        let mut text = String::from("word");
+        let mut press = |dock: &mut Dock, key: Option<egui::Key>| {
+            let events = key
+                .map(|key| egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::COMMAND,
+                })
+                .into_iter()
+                .collect();
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut got = None;
+            let out = ctx.run_ui(input, |ui| {
+                got = dock.handle_shortcuts(ui.ctx(), &bar);
+                ui.text_edit_singleline(&mut text).request_focus();
+            });
+            out.drop_without_applying_deltas();
+            got
+        };
+        press(&mut dock, None);
+        press(&mut dock, None);
+        for key in [egui::Key::Z, egui::Key::Y] {
+            assert_eq!(press(&mut dock, Some(key)), None, "{key:?}");
+        }
+        // what does not edit text still works from a text box
+        assert_eq!(
+            press(&mut dock, Some(egui::Key::S)),
+            Some(Chosen::App(StdAction::Save))
+        );
+    }
 }

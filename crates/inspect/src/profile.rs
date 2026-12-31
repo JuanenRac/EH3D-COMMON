@@ -278,7 +278,7 @@ mod tests {
         assert!(
             fine.hole_pos_tol_mm < d.hole_pos_tol_mm && d.hole_pos_tol_mm < proto.hole_pos_tol_mm
         );
-        assert!(fine.fail_on_unknown && !proto.fail_on_unknown);
+        assert!(fine.fail_on_unknown && proto.fail_on_unknown);
         assert_eq!(Profile::preset("standard").unwrap(), d);
         assert!(Profile::preset("nonsense").is_none());
         for n in Profile::presets() {
@@ -334,5 +334,17 @@ mod tests {
         assert_eq!(Profile::calibrate_from_hole(60.0, 0.8), Some(75.0));
         assert!(Profile::calibrate_from_hole(0.5, 0.8).is_none());
         assert!(Profile::calibrate_from_hole(60.0, 0.0).is_none());
+    }
+
+    #[test]
+    fn from_the_factory_what_could_not_be_judged_fails() {
+        assert!(Profile::default().fail_on_unknown);
+        for n in Profile::presets() {
+            assert!(Profile::preset(n).unwrap().fail_on_unknown, "{n}");
+        }
+        // a shop that wants to be told "cannot judge" says so, and it is kept
+        let (p, bad) = Profile::from_json(r#"{"fail_on_unknown": false}"#).unwrap();
+        assert!(bad.is_empty() && !p.fail_on_unknown);
+        assert_eq!(Profile::from_json(&p.to_json().to_string()).unwrap().0, p);
     }
 }
