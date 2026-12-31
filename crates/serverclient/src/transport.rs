@@ -722,6 +722,7 @@ fn announced_length(head: &str) -> Result<Option<u64>, TransportError> {
 }
 
 /// Whether the answer says how long its body is (a size or chunks): only then can a connection that ends without warning be told from a cut one.
+#[cfg(feature = "tls")]
 pub(crate) fn answer_is_framed(raw: &[u8]) -> bool {
     let Some(split) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
         return false;

@@ -19,7 +19,7 @@
 //! TLS is `rustls` with the `ring` backend (no system library), behind the feature `tls` of this crate (on by default).
 
 use std::io::{Read, Write};
-use std::net::{IpAddr, TcpStream};
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -334,6 +334,7 @@ mod tests {
     use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
     use rustls::{ServerConfig, ServerConnection, StreamOwned};
     use std::net::TcpListener;
+    use std::net::TcpStream;
     use std::thread;
 
     /// A server with a certificate made for the test that answers every request with `{"ok":true}`; it says how many requests reached it.
