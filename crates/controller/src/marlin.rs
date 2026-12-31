@@ -1068,7 +1068,7 @@ impl<T: LineTransport> Controller for MarlinController<T> {
         // what the program tells the spindle is what the status says
         let words = gcode_words(&text);
         match words.first() {
-            Some(&('M', Some(m))) if m == 5.0 => self.spindle_rpm = 0.0,
+            Some(&('M', Some(5.0))) => self.spindle_rpm = 0.0,
             Some(&('M', Some(m))) if m == 3.0 || m == 4.0 => {
                 if let Some(s) = words.iter().find_map(|&(l, n)| n.filter(|_| l == 'S')) {
                     self.spindle_rpm = s.max(0.0);
