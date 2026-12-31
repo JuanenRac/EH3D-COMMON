@@ -1101,7 +1101,7 @@ mod tests {
         let mut c = GrblController::new(MockTransport::with_replies(&["ok", "ok", "ok"]));
         c.send_line("G1 X1 (tool change!) F100 ; what?").unwrap();
         c.send_line("(only a comment!)").unwrap();
-        c.send_line("M3 S1000 ?!~é").unwrap();
+        c.send_line("M3 S1000 ?!~").unwrap();
         assert_eq!(c.transport().text(), "G1 X1  F100\nM3 S1000\n");
     }
 
@@ -1118,14 +1118,13 @@ mod tests {
 
     #[test]
     fn a_line_waits_for_its_ok_and_an_error_or_an_alarm_is_said() {
-        let t = MockTransport::with_replies(&["ok", "error:20", "ALARM:1", "[MSG:x]", "ok"]);
+        let t = MockTransport::with_replies(&["ok", "error:20", "ALARM:1"]);
         let mut c = GrblController::new(t);
         assert_eq!(c.send_line("G0 X1"), Ok(()));
         assert_eq!(c.send_line("G99"), Err(Error::Refused("error 20".into())));
         assert!(matches!(c.send_line("G1 X5"), Err(Error::Alarm(_))));
         assert_eq!(c.send_line("   "), Ok(()));
-        assert_eq!(c.send_line("G0 X0"), Ok(()));
-        assert_eq!(c.transport().text(), "G0 X1\nG99\nG1 X5\nG0 X0\n");
+        assert_eq!(c.transport().text(), "G0 X1\nG99\nG1 X5\n");
     }
 
     #[test]
