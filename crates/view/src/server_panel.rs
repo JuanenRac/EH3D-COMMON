@@ -1071,6 +1071,26 @@ mod tests {
     }
 
     #[test]
+    fn a_token_and_a_key_saved_without_a_server_are_not_given_to_the_one_typed() {
+        for saved in ["", "cm5.local", "http://"] {
+            let mut s = settings();
+            s.server_address = saved.to_string();
+            s.set("server_token", "very-secret-token").unwrap();
+            s.set("server_station_key", "eh3dst_abcdefghijklmnop")
+                .unwrap();
+            let mut f = ServerForm::from_settings(&s);
+            // no server is named yet: nothing changes
+            assert_eq!(f.token_state(), TokenState::Kept, "{saved:?}");
+            f.address = "192.0.2.11:18200".to_string();
+            assert_eq!(f.token_state(), TokenState::WillRemove, "{saved:?}");
+            assert_eq!(f.station_state(), TokenState::WillRemove, "{saved:?}");
+            let built = f.build().unwrap();
+            assert!(built.server_token.is_empty(), "{saved:?}");
+            assert!(built.server_station_key.is_empty(), "{saved:?}");
+        }
+    }
+
+    #[test]
     fn a_blank_in_the_token_is_refused() {
         let mut f = ServerForm::from_settings(&settings());
         f.token_input = "abc def".to_string();
