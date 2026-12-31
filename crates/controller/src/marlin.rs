@@ -206,7 +206,7 @@ const NO_OFFSET: f64 = 0.005;
 
 /// The words of a line, upper case: the letter and its number, when it has one (`G92X0 y` is `G` 92, `X` 0 and `Y`). A leading line number
 /// is left out.
-fn gcode_words(text: &str) -> Vec<(char, Option<f64>)> {
+pub(crate) fn gcode_words(text: &str) -> Vec<(char, Option<f64>)> {
     let mut found: Vec<(char, String)> = Vec::new();
     // the number of the last word may still grow
     let mut open = false;

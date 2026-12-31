@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::klipper::JsonRpcTransport;
+use crate::klipper::{unnumbered, words, JsonRpcTransport};
 use crate::wire::{Impair, Seed};
 
 /// The travel of the simulated machine in mm (X, Y and Z go from 0 to this).
@@ -48,6 +48,8 @@ pub struct KlipperDevice {
     scripts: usize,
     /// A print is in progress (the one thing `printer.print.cancel` can stop).
     pub printing: bool,
+    /// `printer.print.cancel` answers well also with no print in progress and stops nothing, as a Klipper whose cancel macro runs may do.
+    pub cancel_without_print: bool,
     /// The script number N (from 1) fails with this message instead of running: a refusal in the words of Klipper.
     pub fail: BTreeMap<usize, String>,
     /// The travel of each axis, from 0 to this many mm.
@@ -88,6 +90,7 @@ impl KlipperDevice {
             busy: 0,
             scripts: 0,
             printing: false,
+            cancel_without_print: false,
             fail: BTreeMap::new(),
             travel: TRAVEL_MM,
             executed: Vec::new(),
@@ -126,21 +129,17 @@ impl KlipperDevice {
         ]
     }
 
-    fn words(command: &str) -> Vec<(char, f64)> {
-        command
-            .split_whitespace()
+    /// The words that follow the command, with their numbers.
+    fn values(command: &str) -> Vec<(char, f64)> {
+        words(command)
+            .into_iter()
             .skip(1)
-            .filter_map(|w| {
-                let mut c = w.chars();
-                let letter = c.next()?.to_ascii_uppercase();
-                let value = c.as_str().parse::<f64>().ok()?;
-                Some((letter, value))
-            })
+            .filter_map(|(letter, value)| Some((letter, value?)))
             .collect()
     }
 
     fn mv(&mut self, command: &str) -> Result<(), String> {
-        let words = Self::words(command);
+        let words = Self::values(command);
         let mut target = self.work();
         let mut moved = [false; 3];
         for (letter, v) in &words {
@@ -177,22 +176,25 @@ impl KlipperDevice {
     }
 
     fn run(&mut self, command: &str) -> Result<(), String> {
-        let head = command
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .to_ascii_uppercase();
+        // a traditional command may be written with no spaces and after a line number
+        let head = match words(command).first() {
+            Some((letter, Some(number))) => format!("{letter}{number}"),
+            _ => unnumbered(&command.to_ascii_uppercase())
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .to_string(),
+        };
         match head.as_str() {
             "G0" | "G1" => self.mv(command)?,
             "G28" => {
-                let named: Vec<usize> = command
-                    .to_ascii_uppercase()
-                    .split_whitespace()
+                let named: Vec<usize> = words(command)
+                    .iter()
                     .skip(1)
-                    .filter_map(|w| match w {
-                        "X" => Some(0),
-                        "Y" => Some(1),
-                        "Z" => Some(2),
+                    .filter_map(|(letter, _)| match letter {
+                        'X' => Some(0),
+                        'Y' => Some(1),
+                        'Z' => Some(2),
                         _ => None,
                     })
                     .collect();
@@ -210,7 +212,7 @@ impl KlipperDevice {
             "G90" => self.absolute = true,
             "G91" => self.absolute = false,
             "G92" => {
-                for (letter, v) in Self::words(command) {
+                for (letter, v) in Self::values(command) {
                     let slot = match letter {
                         'X' => 0,
                         'Y' => 1,
@@ -282,6 +284,14 @@ impl KlipperDevice {
             let state = if self.busy > 0 { "Printing" } else { "Ready" };
             self.busy = self.busy.saturating_sub(1);
             st.insert("idle_timeout".into(), json!({ "state": state }));
+        }
+        if wanted("print_stats") {
+            let state = match (self.printing, self.paused) {
+                (false, _) => "standby",
+                (true, false) => "printing",
+                (true, true) => "paused",
+            };
+            st.insert("print_stats".into(), json!({ "state": state }));
         }
         if wanted("pause_resume") {
             st.insert("pause_resume".into(), json!({"is_paused": self.paused}));
@@ -360,7 +370,7 @@ impl RpcDevice for KlipperDevice {
                 )
             }
             "printer.print.cancel" | "printer.print.pause" | "printer.print.resume" => {
-                if self.printing {
+                if self.printing || self.cancel_without_print {
                     if method == "printer.print.cancel" {
                         self.printing = false;
                     }

@@ -547,3 +547,141 @@ fn the_kinds_of_error_are_told_apart_by_their_words() {
     );
     assert_eq!(classify("something else"), (klipper::E_OTHER, false));
 }
+
+#[test]
+fn a_stop_with_no_print_is_the_emergency_stop_also_when_klipper_takes_the_cancel() {
+    for stop in [Command::Stop, Command::JogStop] {
+        let mut c = homed_clean();
+        c.transport_mut().device_mut().cancel_without_print = true;
+        c.send_line("G1 X50 F300").unwrap();
+        c.command(stop.clone()).unwrap();
+        assert!(c.halted() && device(&c).is_shutdown(), "{stop:?}");
+        assert!(
+            !device(&c)
+                .methods
+                .iter()
+                .any(|m| m == "printer.print.cancel"),
+            "{stop:?}"
+        );
+    }
+}
+
+#[test]
+fn a_jog_stop_in_a_paused_print_is_the_emergency_stop_and_a_stop_is_a_cancel() {
+    for stop in [Command::Stop, Command::JogStop] {
+        let mut c = homed_clean();
+        c.transport_mut().device_mut().printing = true;
+        c.command(Command::Pause).unwrap();
+        c.command(stop.clone()).unwrap();
+        let jog = stop == Command::JogStop;
+        assert_eq!(device(&c).is_shutdown(), jog, "{stop:?}");
+        assert_eq!(device(&c).printing, jog, "{stop:?}");
+    }
+}
+
+/// A link that fails to send the message of one method.
+struct Deaf {
+    link: RpcLink<KlipperDevice>,
+    method: &'static str,
+}
+
+impl JsonRpcTransport for Deaf {
+    fn send(&mut self, text: &str) -> io::Result<()> {
+        if text.contains(self.method) {
+            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken"));
+        }
+        self.link.send(text)
+    }
+
+    fn recv(&mut self, timeout: Duration) -> io::Result<Option<String>> {
+        self.link.recv(timeout)
+    }
+}
+
+#[test]
+fn a_cancel_that_does_not_leave_is_followed_by_the_emergency_stop() {
+    for method in ["printer.print.cancel", "printer.objects.query"] {
+        let mut device = KlipperDevice::new();
+        device.printing = true;
+        let mut c = KlipperController::new(Deaf {
+            link: RpcLink::new(device, Impair::clean()),
+            method,
+        });
+        c.command(Command::Stop).unwrap();
+        assert!(c.halted(), "{method}");
+        assert!(c.transport().link.device().is_shutdown(), "{method}");
+    }
+}
+
+#[test]
+fn a_move_written_with_no_spaces_or_with_a_line_number_is_a_move() {
+    for line in [
+        "G1X5F100",
+        "N10 G1 X5 F100",
+        "N10G1X5F100",
+        "g 1 x5 f100",
+        "N3 G53 G1 X5 F100",
+    ] {
+        // the line and the probe get no answer: a move is stopped
+        let mut c = homed(Impair {
+            mute_from: Some(1),
+            mute_lines: 2,
+            ..Impair::clean()
+        });
+        assert_eq!(c.send_line(line).unwrap_err(), Error::Timeout, "{line}");
+        assert!(c.halted() && device(&c).is_shutdown(), "{line}");
+    }
+}
+
+/// A machine that answers a line only after it has been asked twice whether it is alive.
+#[derive(Default)]
+struct Slow {
+    held: Option<String>,
+    probes: u32,
+    pending: VecDeque<String>,
+}
+
+impl JsonRpcTransport for Slow {
+    fn send(&mut self, text: &str) -> io::Result<()> {
+        let id = text
+            .split(r#""id":"#)
+            .nth(1)
+            .map(|t| {
+                t.chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect::<String>()
+            })
+            .unwrap_or_default();
+        let done = format!(r#"{{"jsonrpc":"2.0","result":"ok","id":{id}}}"#);
+        if text.contains("printer.info") {
+            self.probes += 1;
+            self.pending.push_back(done);
+            if self.probes == 2 {
+                self.pending.extend(self.held.take());
+            }
+        } else {
+            self.held = Some(done);
+        }
+        Ok(())
+    }
+
+    fn recv(&mut self, _timeout: Duration) -> io::Result<Option<String>> {
+        Ok(self.pending.pop_front())
+    }
+}
+
+#[test]
+fn a_long_line_that_does_not_move_is_waited_for_while_the_probes_are_answered() {
+    for line in [
+        "G4 P60000",
+        "M109 S200",
+        "M190 S60",
+        "N7M400",
+        "PRINT_START",
+    ] {
+        let mut c = KlipperController::new(Slow::default());
+        c.send_line(line).unwrap();
+        assert_eq!(c.probes_sent(), 2, "{line}");
+        assert!(!c.halted(), "{line}");
+    }
+}

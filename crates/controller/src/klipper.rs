@@ -12,7 +12,7 @@
 //! What Klipper is not: it has no state report on the line (the state is asked for with `printer.objects.query`), no hold that can be
 //! resumed from outside the queue of G-code, and no quick stop that keeps the machine ready: the only order that reaches the machine ahead of
 //! the queue is `printer.emergency_stop`, after which Klipper is shut down until `printer.firmware_restart`. So every way this controller has
-//! of stopping something that moves is the emergency stop, and it fails closed: a move that gets no answer, and no answer to a liveness probe
+//! of stopping something that moves is the emergency stop (only a print of Klipper's own is cancelled instead), and it fails closed: a move that gets no answer, and no answer to a liveness probe
 //! either, is stopped that way and the controller refuses everything that is not a stop, an unlock or a question until the operator unlocks it.
 //! Klipper says its errors in words; this module gives each kind a number of its own, 201 and up, so that they are told apart and cannot be
 //! mistaken for the numbers of GRBL (1 to 53) or of Marlin (101 to 108). Nothing here has run on a real Klipper: the evidence is the simulator.
@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use crate::grbl::{Timeouts, MAX_BUSY_WAIT};
+use crate::marlin::gcode_words;
 use crate::urgent::{Urgent, UrgentChannel};
 use crate::{Capabilities, Command, Controller, Error, Family, State, Status, AXES};
 
@@ -45,26 +46,49 @@ enum Effect {
     Lose,
 }
 
+/// A line in capitals without the line number that may stand in front of it (`N10 G1 X5` and `N10G1X5` are `G1 X5` and `G1X5`).
+pub(crate) fn unnumbered(code: &str) -> &str {
+    let code = code.trim();
+    if let Some(rest) = code.strip_prefix('N') {
+        let rest = rest.trim_start();
+        let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+        if after.len() < rest.len() {
+            return after.trim_start();
+        }
+    }
+    code
+}
+
+/// The words of a traditional command, the command itself first, written with or without spaces (`G1X10Y5`, `g 28 x`). An extended command
+/// of Klipper, whose name has a `_` (`SET_KINEMATIC_POSITION`, `G28_PARK`), has none: it is known by its name.
+pub(crate) fn words(line: &str) -> Vec<(char, Option<f64>)> {
+    let code = line.split(';').next().unwrap_or("").to_ascii_uppercase();
+    let code = unnumbered(&code);
+    if code
+        .split_whitespace()
+        .next()
+        .is_some_and(|name| name.contains('_'))
+    {
+        return Vec::new();
+    }
+    gcode_words(code)
+}
+
 /// Reads a line for what it does to the place of the machine.
 fn effect(line: &str) -> Effect {
     let code = line.split(';').next().unwrap_or("").to_ascii_uppercase();
-    let mut words = code.split_whitespace();
-    let first = words.next().unwrap_or("");
-    if first
-        .strip_prefix('G')
-        .and_then(|n| n.parse::<f64>().ok())
-        .is_some_and(|g| g == 28.0)
-    {
-        let named =
-            ['X', 'Y', 'Z'].map(|a| code.split_whitespace().skip(1).any(|w| w.starts_with(a)));
+    let first = unnumbered(&code).split_whitespace().next().unwrap_or("");
+    let words = words(line);
+    let (letter, number) = words.first().copied().unwrap_or((' ', None));
+    if letter == 'G' && number == Some(28.0) {
+        let named = ['X', 'Y', 'Z'].map(|a| words.iter().skip(1).any(|w| w.0 == a));
         return Effect::Home(if named == [false; KLIPPER_AXES] {
             [true; KLIPPER_AXES]
         } else {
             named
         });
     }
-    let name = first.strip_prefix('M').and_then(|n| n.parse::<f64>().ok());
-    if name.is_some_and(|m| m == 18.0 || m == 84.0 || m == 112.0)
+    if (letter == 'M' && number.is_some_and(|m| m == 18.0 || m == 84.0 || m == 112.0))
         || [
             "FIRMWARE_RESTART",
             "RESTART",
@@ -400,7 +424,7 @@ impl<T: JsonRpcTransport> KlipperController<T> {
         }
     }
 
-    /// One call and its answer. `probe` says that the call may take as long as the machine takes to do what it asks (a move): the wait then
+    /// One call and its answer. `probe` says that the call may take as long as the machine takes to do what it asks (a line of G-code): the wait then
     /// does not end at `limit` but with a liveness probe (`printer.info`, which Klipper answers out of the queue of G-code); while the probes
     /// are answered the machine is alive and busy, and the wait goes on up to the busy limit. A probe that is not answered is silence.
     fn call(
@@ -430,7 +454,7 @@ impl<T: JsonRpcTransport> KlipperController<T> {
                 self.read_next(left)?
             };
             let Some(text) = frame else {
-                // the wait is over with nothing: a line that moves asks whether the machine is alive before it gives up
+                // the wait is over with nothing: a line of G-code asks whether the machine is alive before it gives up
                 if probe
                     && probe_id.is_none()
                     && began.elapsed() < self.busy_max
@@ -475,7 +499,7 @@ impl<T: JsonRpcTransport> KlipperController<T> {
         }
     }
 
-    fn script(&mut self, script: &str, limit: Duration, probe: bool) -> Result<(), Error> {
+    fn script(&mut self, script: &str, limit: Duration) -> Result<(), Error> {
         // a stop that was asked for from another thread comes before the line
         self.flush_urgent()?;
         self.refuse_if_halted()?;
@@ -493,11 +517,12 @@ impl<T: JsonRpcTransport> KlipperController<T> {
                 Effect::None => {}
             }
         }
+        // any line may take long (a dwell, a wait for a temperature, a macro): the machine is asked whether it is alive before giving up
         let r = self.call(
             "printer.gcode.script",
             &json!({ "script": script }),
             limit,
-            probe && moves,
+            true,
         );
         if r.is_ok() {
             for e in &effects {
@@ -536,23 +561,45 @@ impl<T: JsonRpcTransport> KlipperController<T> {
     /// Whether a script moves the machine (a rapid, a cut, an arc, the homing, a probe).
     fn moves(script: &str) -> bool {
         script.lines().any(|l| {
-            let t = l.trim().to_ascii_uppercase();
-            let first = t.split_whitespace().next().unwrap_or("");
-            first
-                .strip_prefix('G')
-                .and_then(|n| n.parse::<f64>().ok())
-                .is_some_and(|g| {
-                    [0.0, 1.0, 2.0, 3.0, 28.0].contains(&g) || (38.0..39.0).contains(&g)
-                })
+            let words = words(l);
+            // `G53` may stand in front of the move
+            let skip = usize::from(words.first() == Some(&('G', Some(53.0))));
+            words.get(skip).is_some_and(|&(letter, number)| {
+                letter == 'G'
+                    && number.is_some_and(|g| {
+                        [0.0, 1.0, 2.0, 3.0, 28.0].contains(&g) || (38.0..39.0).contains(&g)
+                    })
+            })
         })
     }
 
     fn limit_of(&self, script: &str) -> Duration {
-        if script.trim().to_ascii_uppercase().starts_with("G28") {
+        if script
+            .lines()
+            .any(|l| words(l).first() == Some(&('G', Some(28.0))))
+        {
             self.timeouts.homing
         } else {
             self.timeouts.line
         }
+    }
+
+    /// What Klipper says its own print is doing (`None` when it does not say): asked before a stop, so with a short wait.
+    fn print_state(&mut self) -> Option<String> {
+        let limit = self.timeouts.line.min(STOP_WAIT);
+        let r = self
+            .call(
+                "printer.objects.query",
+                &json!({ "objects": { "print_stats": ["state"] } }),
+                limit,
+                false,
+            )
+            .ok()?;
+        r.get("status")?
+            .get("print_stats")?
+            .get("state")?
+            .as_str()
+            .map(str::to_string)
     }
 
     fn query(&mut self, objects: Value) -> Result<Value, Error> {
@@ -688,37 +735,43 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
             } => {
                 let a = axis_name(axis)?;
                 let limit = self.timeouts.jog;
-                self.script("G91", self.timeouts.line, false)?;
-                let moved = self.script(
-                    &format!("G1 {a}{distance_mm:.3} F{feed_mm_min:.0}"),
-                    limit,
-                    true,
-                );
+                self.script("G91", self.timeouts.line)?;
+                let moved =
+                    self.script(&format!("G1 {a}{distance_mm:.3} F{feed_mm_min:.0}"), limit);
                 // the machine never stays in relative mode, whatever happened to the move (a machine that was stopped is shut down: there
                 // is nothing to put back)
                 let back = if self.halted {
                     Ok(())
                 } else {
-                    self.script("G90", self.timeouts.line, false)
+                    self.script("G90", self.timeouts.line)
                 };
                 moved.and(back)
             }
-            Command::JogStop | Command::Stop => {
+            stop @ (Command::JogStop | Command::Stop) => {
                 // `halted` says that a stop was asked for, not that it arrived: it is sent again, and a failure to send it is told
                 if self.halted {
                     return self.emergency();
                 }
-                // a print that Moonraker knows is cancelled; anything else only the emergency stop can stop
-                match self.call(
-                    "printer.print.cancel",
-                    &json!({}),
-                    self.timeouts.line,
-                    false,
-                ) {
-                    Ok(_) => Ok(()),
-                    Err(Error::Link(e)) => Err(Error::Link(e)),
-                    Err(_) => self.emergency(),
+                // only a print of Klipper's own is cancelled (in a pause what moves was asked by hand, which a cancel does not stop); a
+                // Klipper may answer a cancel well with no print and leave what is queued moving, so anything else is the emergency stop
+                let cancel = match self.print_state().as_deref() {
+                    Some("printing") => true,
+                    Some("paused") => stop == Command::Stop,
+                    _ => false,
+                };
+                if cancel
+                    && self
+                        .call(
+                            "printer.print.cancel",
+                            &json!({}),
+                            self.timeouts.line,
+                            false,
+                        )
+                        .is_ok()
+                {
+                    return Ok(());
                 }
+                self.emergency()
             }
             Command::Home(axes) => {
                 let mut line = String::from("G28");
@@ -727,10 +780,10 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
                     line.push(axis_name(a)?);
                 }
                 let limit = self.limit_of(&line);
-                self.script(&line, limit, true)
+                self.script(&line, limit)
             }
-            Command::Pause => self.script("PAUSE", self.timeouts.line, false),
-            Command::Resume => self.script("RESUME", self.timeouts.line, false),
+            Command::Pause => self.script("PAUSE", self.timeouts.line),
+            Command::Resume => self.script("RESUME", self.timeouts.line),
             Command::EmergencyStop => self.emergency(),
             Command::Unlock => {
                 self.call(
@@ -759,7 +812,7 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
                 for a in &axes {
                     words.push_str(&format!(" {}0", axis_name(*a)?));
                 }
-                self.script(&format!("G92{words}"), self.timeouts.line, false)
+                self.script(&format!("G92{words}"), self.timeouts.line)
             }
             Command::Spindle { .. } => Err(Error::Unsupported("spindle")),
             Command::Coolant(_) => Err(Error::Unsupported("coolant")),
@@ -772,10 +825,10 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
             return Ok(());
         }
         let limit = self.limit_of(&text);
-        self.script(&text, limit, true)?;
+        self.script(&text, limit)?;
         // the feed of the program is what the status says
-        for w in text.to_ascii_uppercase().split_whitespace() {
-            if let Some(f) = w.strip_prefix('F').and_then(|v| v.parse::<f64>().ok()) {
+        for (letter, value) in words(&text) {
+            if let (true, Some(f)) = (letter == 'F', value) {
                 self.feed = f;
             }
         }

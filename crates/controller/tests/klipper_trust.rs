@@ -79,6 +79,10 @@ fn a_homing_written_in_any_way_is_followed() {
         ("g28", ALL),
         ("G28 X Y Z", ALL),
         ("G28 x", [true, false, false]),
+        ("G28X", [true, false, false]),
+        ("G28XY", [true, true, false]),
+        ("N10 G28", ALL),
+        ("N10G28Z", [false, false, true]),
         ("G28 Y ; the bed", [false, true, false]),
     ] {
         let mut c = controller();
