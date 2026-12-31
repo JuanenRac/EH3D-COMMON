@@ -785,7 +785,13 @@ impl Client {
         body: Option<&str>,
     ) -> Result<Outcome, ClientError> {
         match self.request(method, path, body) {
-            Ok(reply) => Ok(Outcome::Done(reply)),
+            Ok(reply) => {
+                // what waited for this path is older than what has just gone: sent later it would put the old value back
+                if is_queueable(method) {
+                    queue.forget(path);
+                }
+                Ok(Outcome::Done(reply))
+            }
             Err(ClientError::Unreachable { .. }) if is_queueable(method) => {
                 match queue.push(method, path, body, self.clock.now_s()) {
                     Ok(()) => Ok(Outcome::Queued),
