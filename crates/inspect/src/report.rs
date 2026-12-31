@@ -130,6 +130,7 @@ pub fn inspect(img: &Gray, expected: &[ExpectedHole], p: &Profile) -> Report {
     if !p.calibrated() {
         // without the scale of the picture nothing can be measured
         findings.push(finding("not_calibrated", None, 0.0, 0.0, false));
+        report.verdict = unjudged(p);
         report.findings = findings;
         return report;
     }
@@ -149,12 +150,8 @@ pub fn inspect(img: &Gray, expected: &[ExpectedHole], p: &Profile) -> Report {
         }
     }
     if blocked {
-        // a poor picture says nothing; the verdict is unknown (or not ok, when the profile does not accept doubt)
-        report.verdict = if p.fail_on_unknown {
-            Verdict::NotOk
-        } else {
-            Verdict::Unknown
-        };
+        // a poor picture says nothing
+        report.verdict = unjudged(p);
         report.findings = findings;
         return report;
     }
@@ -224,13 +221,20 @@ pub fn inspect(img: &Gray, expected: &[ExpectedHole], p: &Profile) -> Report {
         Verdict::NotOk
     } else if judged && !(doubt && p.fail_on_unknown) {
         Verdict::Ok
-    } else if p.fail_on_unknown {
-        Verdict::NotOk
     } else {
-        Verdict::Unknown
+        unjudged(p)
     };
     report.findings = findings;
     report
+}
+
+/// The verdict of a check that could not be judged: not ok, unless the profile accepts doubt.
+fn unjudged(p: &Profile) -> Verdict {
+    if p.fail_on_unknown {
+        Verdict::NotOk
+    } else {
+        Verdict::Unknown
+    }
 }
 
 #[cfg(test)]

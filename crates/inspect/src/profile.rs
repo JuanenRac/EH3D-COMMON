@@ -46,7 +46,8 @@ pub struct Profile {
     pub check_quality: bool,
     pub check_holes: bool,
     pub check_milling: bool,
-    /// A picture too poor to judge counts as not ok (when false it only says unknown).
+    /// What was asked for and could not be judged (no scale, a picture too poor, a hole out of view, no channel to measure) counts as not ok. On from the factory;
+    /// when false such a check only says unknown, or ok when everything that was judged is good.
     pub fail_on_unknown: bool,
 
     // the picture itself
@@ -92,7 +93,7 @@ impl Default for Profile {
             check_quality: true,
             check_holes: true,
             check_milling: true,
-            fail_on_unknown: false,
+            fail_on_unknown: true,
             min_mean: 45.0,
             max_mean: 215.0,
             min_contrast: 18.0,
@@ -128,7 +129,6 @@ impl Profile {
                 mill_width_tol: 0.20,
                 mill_min_width_mm: 0.12,
                 mill_max_spread: 0.30,
-                fail_on_unknown: true,
                 ..base
             }),
             "prototype" => Some(Profile {
