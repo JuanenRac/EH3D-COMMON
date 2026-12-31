@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Controllers (`eh3d-controller`):** Marlin reads `G20`, `G21`, `G90`, `G91` and `F` of a line with no blanks, and shows the feed of a program in inches in mm/min; a GRBL status question ends at its limit even when other lines keep coming; the serial reader throws away the whole of an over-long line of noise.
 - **Readers and machine files (`eh3d-bungard-formats`):** an Excellon header closed with `M95` no longer hides every hole; an HP-GL dot is counted as left out; saving a configuration keeps the text of the numbers nobody changed (a calibrated scale is not rounded), writes to the disk before taking the place of the old file and keeps the `.BAK` when nothing changes.
 - **Projects (`eh3d-project`):** `inventory --out` never writes over a file that is there; `fabrication create` says when it removes a signature; CC-BY-NC, CC-BY-ND and BSL-1.1 are no longer taken for permissive licences; a mark that holds no revision is refused instead of passing the check for a file saved by another program; a job record or a branch record that names a member twice is refused.
 - **Programs start in the language of the person on Windows (`eh3d-i18n`)** when no language variable is set.
