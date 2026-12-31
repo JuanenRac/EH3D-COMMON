@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Recent files: on Windows the same path with other capitals is listed once, and a list that could not be written is tried again instead of being taken as saved.
+- Workspaces: the workspace in use stays the same when an earlier one of the settings file cannot be read.
+- Panels: a move that would pass the limit of floating windows or of nested divisions is refused, instead of being cut down at the next start.
 - **Frame of the windows (`eh3d-dock`):** the menu entries with Ctrl+C, Ctrl+X and Ctrl+V act when no text box is being written in.
 - **Server client (`eh3d-serverclient`):** a value that waited offline is dropped when a newer one for the same path reaches the server; the settings are read with a byte order mark in front; a machine name that the file would cut at ` #` is refused.
 - **ZIP jobs (`eh3d-archive`):** an entry under a password or packed in another way no longer makes the whole file be refused as if it were not a ZIP.

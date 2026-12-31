@@ -11,6 +11,10 @@ use crate::menu::{DockAction, MenuContext, PanelEntry};
 use crate::model::{valid_id, DockError, Layout, PanelState};
 use crate::recent::RecentFiles;
 use crate::recent_store::RecentStore;
+use std::time::{Duration, Instant};
+
+/// How long a list of recent files that could not be written waits before it is tried again.
+const RECENT_RETRY: Duration = Duration::from_secs(5);
 use crate::serial::ParseError;
 use crate::shortcuts::{DockKey, DockKeys, Shortcut};
 use crate::texts::Text8;
@@ -104,6 +108,8 @@ pub struct DockCore {
     recent: RecentFiles,
     /// The file of the recent files, and what it holds.
     store: Option<(RecentStore, Vec<String>)>,
+    /// The list that could not be written and when that was, so that it is not tried again at every frame.
+    recent_failed: Option<(Vec<String>, Instant)>,
     warnings: Vec<LoadWarning>,
     focus: Option<String>,
     /// Changes when the layout in use is replaced by another one.
@@ -139,6 +145,7 @@ impl DockCore {
             keys,
             recent: RecentFiles::default(),
             store: None,
+            recent_failed: None,
             warnings: Vec::new(),
             focus: None,
             epoch: 0,
@@ -224,13 +231,27 @@ impl DockCore {
     }
 
     /// Writes the list of recent files into its file when it changed; the window calls this as it draws. A file that cannot be written is tried
-    /// again at the next change.
+    /// again at the next change, or after a few seconds.
     pub fn flush_recent(&mut self) {
         if let Some((store, held)) = &mut self.store {
-            if held.as_slice() != self.recent.items() {
-                // nothing is lost by failing: the list stays in memory
-                let _ = store.save(&self.recent);
-                *held = self.recent.items().to_vec();
+            let now = self.recent.items();
+            if held.as_slice() == now {
+                return;
+            }
+            if self
+                .recent_failed
+                .as_ref()
+                .is_some_and(|(list, when)| list.as_slice() == now && when.elapsed() < RECENT_RETRY)
+            {
+                return;
+            }
+            // nothing is lost by failing: the list stays in memory
+            match store.save(&self.recent) {
+                Ok(()) => {
+                    *held = now.to_vec();
+                    self.recent_failed = None;
+                }
+                Err(_) => self.recent_failed = Some((now.to_vec(), Instant::now())),
             }
         }
     }
@@ -874,5 +895,27 @@ mod tests {
         free = fresh();
         free.keep_recent_in(store);
         assert!(!dir.exists());
+    }
+
+    #[test]
+    fn a_list_of_recent_files_that_could_not_be_written_is_written_later() {
+        use crate::about::Phoenix;
+        use crate::recent_store::RecentStore;
+        let dir = std::env::temp_dir().join(format!("eh3d-core-retry-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&dir);
+        // a file where the folder has to be: nothing can be written
+        std::fs::write(&dir, "x").unwrap();
+        let store = RecentStore::in_dir(&dir, Phoenix::Cad);
+        let mut core = core();
+        core.keep_recent_in(store.clone());
+        core.recent_mut().push("/a.eh3d");
+        core.flush_recent();
+        std::fs::remove_file(&dir).unwrap();
+        // the wait is over
+        core.recent_failed = None;
+        core.flush_recent();
+        assert_eq!(store.load(10).unwrap().items(), ["/a.eh3d"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
