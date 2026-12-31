@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Controllers: a line with a character no controller reads is refused (GRBL, Marlin, Klipper).** A typographic minus sign was left out and `Z-5` went as `Z5`. Comments may hold any text.
+- **Controllers: a jog gives the program its `G90` or `G91` back (Marlin, Klipper)**, also when the first order of the jog got no answer. **GRBL:** after an alarm or a restart, an `ok` still on its way no longer answers the next line.
+
 ## [0.5.7] - Stops that are honest: Klipper, Marlin and the touch screens
 
 - **Firmware base: an order that waited in the screen is not sent after a stop (touch screens; not tried on a screen or a machine).** The stop latch counts the stops, the link gives a request up between its tries when one was asked, and the screens do not send a start, a resume or a "tool changed" older than a stop.

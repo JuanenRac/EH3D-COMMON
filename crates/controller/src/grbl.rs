@@ -433,6 +433,12 @@ impl<T: LineTransport> GrblController<T> {
             // a setting the program wrote itself
             self.note_setting(text);
         }
+        // after an alarm or a restart of the controller, an `ok` still on its way belongs to this line, not to the next one
+        if matches!(&done, Err(Error::Alarm(_)))
+            || matches!(&done, Err(Error::Refused(t)) if t == RESTARTED)
+        {
+            self.resync = true;
+        }
         if done == Err(Error::Timeout) {
             self.resync = true;
             // never leave the machine moving: a homing cycle ignores a hold, so it is reset; a jog is cancelled; the rest is held
@@ -793,6 +799,7 @@ impl<T: LineTransport> Controller for GrblController<T> {
     }
 
     fn send_line(&mut self, line: &str) -> Result<(), Error> {
+        crate::marlin::refuse_foreign(line)?;
         let clean = without_comments_and_realtime(line);
         let l = clean.trim();
         if l.is_empty() {
@@ -1220,6 +1227,27 @@ mod tests {
             Err(Error::Refused(INTERRUPTED.to_string()))
         );
         assert_eq!(c.transport.0.written, vec![0x18]);
+    }
+
+    #[test]
+    fn a_sign_that_is_not_ascii_refuses_the_line() {
+        let mut c = GrblController::new(MockTransport::with_replies(&["ok"; 4]));
+        assert!(matches!(
+            c.send_line("G0 Z\u{2212}5"),
+            Err(Error::Refused(_))
+        ));
+        assert!(c.transport.written.is_empty());
+        // in a comment it is only a comment
+        c.send_line("G0 Z5 (profundidad \u{2212}5) ; \u{e9}")
+            .unwrap();
+        assert_eq!(c.transport.written, b"G0 Z5\n");
+    }
+
+    #[test]
+    fn the_late_ok_of_a_line_with_an_alarm_does_not_answer_the_next_one() {
+        let mut c = GrblController::new(MockTransport::with_replies(&["ALARM:1", "ok"]));
+        assert!(matches!(c.send_line("G0 X1"), Err(Error::Alarm(_))));
+        assert_eq!(c.send_line("G0 X2"), Err(Error::Timeout));
     }
 
     #[test]
