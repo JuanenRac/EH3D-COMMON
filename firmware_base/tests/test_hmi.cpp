@@ -12,6 +12,7 @@
 
 #include "../core/ops.hpp"
 #include "../core/server_link.hpp"
+#include "../core/status.hpp"
 #include "../core/stop_latch.hpp"
 #include "../core/ui_text.hpp"
 #include "../core/voice.hpp"
@@ -598,6 +599,9 @@ static void server_link_settings() {
     s = hmi::parse_settings("server_host = 10.20.30.40\nserver_pin = nope\n", problems);
     CHECK(s.server_host == "10.20.30.40" && !s.server_tls && s.server_pin.empty() && problems.size() == 1 && problems[0].reason == hmi::CfgReason::NoPin);
     CHECK(!hmi::Settings{}.server_tls);
+    // the fixed mark of a link without TLS: shown for any server without it, not with it and not without a server
+    CHECK(hmi::link_in_clear(s) && !hmi::link_in_clear(hmi::Settings{}));
+    CHECK(!hmi::link_in_clear(hmi::parse_settings("server_tls = on\nserver_pin = " + pin + "\nserver_host = 192.0.2.10\n", problems)));
     // a name of the local network needs HTTPS: without it nothing is sent, unless a person has said otherwise
     CHECK(!hmi::Settings{}.server_plain_local);
     CHECK(hmi::local_name("cm5.local") && hmi::local_name("CM5.LOCAL") && !hmi::local_name(".local") && !hmi::local_name("cm5.localdomain") && !hmi::local_name("192.168.1.2"));

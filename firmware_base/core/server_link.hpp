@@ -340,6 +340,13 @@ inline Request machine_stop_request(const std::string& machine) { return {"POST"
 inline Request work_emergency_stop_request(const std::string& machine) { return {"POST", "/api/v1/work/machines/" + path_id(machine) + "/emergency-stop", "{}"}; }
 /// The cancel of the job of a machine of a plugin (`POST /work/jobs/:id/cancel`): the backup of the emergency stop for a server that has no such route.
 inline Request work_job_cancel_request(const std::string& id) { return {"POST", "/api/v1/work/jobs/" + path_id(id) + "/cancel", "{}"}; }
+/// Words of the server, cut to 200 bytes at a whole character.
+inline void cut_words(std::string& words) {
+    if (words.size() <= 200) return;
+    std::size_t cut = 200;
+    while (cut > 0 && (static_cast<unsigned char>(words[cut]) & 0xC0u) == 0x80u) --cut;  // never in the middle of a character
+    words.resize(cut);
+}
 /// What the answer of an emergency stop says of the controller of the machine: true when it says the stop did NOT get there (`controller.sent` is false); `detail` then holds the words of the
 /// server about why (cut to 200 bytes at a whole character, empty when it gives none). A 3D printer has no `controller`: it says it with `outcome` = `not_reached`, the word every kind of
 /// machine shares. False when the answer says nothing of the kind (a plugin that does not tell, a server from before the
@@ -353,13 +360,102 @@ inline bool stop_not_delivered(const std::string& body, std::string& detail) {
     if (sent && sent->type == Json::Type::Bool && !sent->b) detail = controller->str("detail");
     else if (j.str("outcome") == "not_reached") detail = j.str("detail");
     else return false;
-    if (detail.size() > 200) {
-        std::size_t cut = 200;
-        while (cut > 0 && (static_cast<unsigned char>(detail[cut]) & 0xC0u) == 0x80u) --cut;  // never in the middle of a character
-        detail.resize(cut);
-    }
+    cut_words(detail);
     return true;
 }
+/// What the answer of ONE stop request says of the order. `Taken` and `Stopped`: the server has it (only `Stopped` was read back from the machine). `Idle`: the server says there was nothing to
+/// stop. `NotReached`: the server says the order did not arrive, or may not have. `NoRoute`: this server has no such order for this machine. `Refused`: it was not accepted and asking again
+/// gives the same. `Again`: it was not accepted now (the login ran out, the server is in trouble) and is asked again.
+enum class StopAnswer { Stopped, Taken, Idle, NotReached, NoRoute, Refused, Again };
+/// Sorts the answer of a stop request (`r` sent, `status` and `body` answered). HTTP 200 only says that the server took the request: `outcome` says what became of it (`stopped`, `asked`,
+/// `not_reached`, `error`, `no_answer`, `idle`); a server from before `outcome` says `stopped: false` when it had nothing to stop. `detail` holds the words of the server for `NotReached`.
+inline StopAnswer stop_answer(const Request& r, int status, const std::string& body, std::string& detail) {
+    detail.clear();
+    if (status == 401 || status == 408 || status == 429 || (status >= 500 && status != 501)) return StopAnswer::Again;
+    if (status == 404 || status == 405 || status == 501) return StopAnswer::NoRoute;
+    if (status == 409) return is_work_emergency_stop(r) ? StopAnswer::Refused : StopAnswer::Idle;  // the cancel of a job that no longer runs
+    if (status != 200 && status != 202) return StopAnswer::Refused;
+    if (stop_not_delivered(body, detail)) return StopAnswer::NotReached;
+    Json j;
+    if (!parse_json(body, j) || j.type != Json::Type::Object) return StopAnswer::Taken;
+    const std::string outcome = j.str("outcome");
+    if (outcome == "stopped") return StopAnswer::Stopped;
+    if (outcome == "error" || outcome == "no_answer") {
+        detail = j.str("detail");
+        cut_words(detail);
+        return StopAnswer::NotReached;
+    }
+    if (outcome == "idle") return StopAnswer::Idle;
+    const Json* stopped = j.get("stopped");
+    if (outcome.empty() && stopped && stopped->type == Json::Type::Bool && !stopped->b) return StopAnswer::Idle;
+    return StopAnswer::Taken;
+}
+
+/// What the screen may say of a round of stop requests.
+enum class StopVerdict {
+    Sent,        // the server has the order
+    Idle,        // the server says there was nothing to stop
+    NotReached,  // the server says the order did not reach the machine
+    Unanswered,  // no answer, or not accepted for now: nothing says the order arrived
+    Refused      // the server did not accept it
+};
+/// Gathers the answers of the requests of one round of a stop. A machine whose kind nobody has told is asked in two ways, so the way that is not its own (`NoRoute`) says nothing when another
+/// request was answered.
+class StopRound {
+public:
+    /// A request that got an answer.
+    void answered(const Request& r, StopAnswer a) {
+        switch (a) {
+            case StopAnswer::Stopped:
+            case StopAnswer::Taken: taken_ = true; emergency_taken_ = emergency_taken_ || is_work_emergency_stop(r); break;
+            case StopAnswer::Idle: idle_ = true; break;
+            case StopAnswer::NotReached: not_reached_ = true; break;
+            case StopAnswer::NoRoute: break;  // says nothing by itself
+            case StopAnswer::Refused: refused_ = true; break;
+            case StopAnswer::Again: unanswered(r); break;
+        }
+    }
+    /// A request that got no answer (or none that counts).
+    void unanswered(const Request& r) {
+        again_ = true;
+        emergency_missed_ = emergency_missed_ || is_work_emergency_stop(r);
+    }
+    /// True when every order that could arrive did: false asks the round again.
+    bool delivered() const { return !again_ && !not_reached_; }
+    StopVerdict verdict() const {
+        if (not_reached_) return StopVerdict::NotReached;
+        if (again_ && (!taken_ || (emergency_missed_ && !emergency_taken_))) return StopVerdict::Unanswered;
+        if (taken_) return StopVerdict::Sent;
+        if (refused_) return StopVerdict::Refused;
+        if (idle_) return StopVerdict::Idle;
+        return StopVerdict::Refused;  // only routes the server does not have: nothing was stopped
+    }
+
+private:
+    bool taken_ = false, emergency_taken_ = false, idle_ = false, not_reached_ = false, refused_ = false, again_ = false, emergency_missed_ = false;
+};
+
+/// The red line that stays while a stop is not known to have arrived. It goes away when the server has an order. When the line was said because the server did not take the order (no answer, a
+/// refusal) it also goes away when the server then says there is nothing to stop; when the server said the order did not reach the MACHINE, only an order that is taken clears it.
+class StopLine {
+public:
+    /// What to do with the line after a round that ended in `v`.
+    enum class Do { Show, Clear, Keep };
+    Do after(StopVerdict v) {
+        switch (v) {
+            case StopVerdict::Sent: machine_ = false; return Do::Clear;
+            case StopVerdict::Idle: return machine_ ? Do::Keep : Do::Clear;
+            case StopVerdict::NotReached: machine_ = true; return Do::Show;
+            case StopVerdict::Unanswered:
+            case StopVerdict::Refused: return machine_ ? Do::Keep : Do::Show;
+        }
+        return Do::Keep;
+    }
+
+private:
+    bool machine_ = false;
+};
+
 /// The body of an answer: the identifier of the question the screen shows (`pause.question` of the job), so that the server refuses the answer (`409 question_changed`) when
 /// the job asks something else by then. A server of an earlier version gives no identifier and gets none.
 inline std::string answer_body(const std::string& question) { return question.empty() ? std::string("{}") : "{\"question\":" + json_quote(question) + "}"; }
@@ -716,6 +812,24 @@ struct FleetView {
     std::vector<WorkMachine> work;  // the machines of the plugins (`GET /work/machines`), read less often than the fleet; empty when the server does not give them
     long server_time_s = 0;  // `time_s`: the clock of the server in seconds since 1970, when the answer says it (0: it does not); the chip has no clock of its own
 };
+
+/// Whether the machines of the plugins are read at this round of the link: every fifth, and every round when the machine of the screen is not one of the main list (`listed`), because it is then
+/// a machine of a plugin and its job is what a stop cancels.
+inline bool work_machines_due(unsigned round, const std::vector<MachineRow>& listed, const std::string& machine) {
+    if (round % 5 == 0) return true;
+    if (machine.empty()) return false;
+    for (const MachineRow& m : listed)
+        if (m.id == machine) return false;
+    return true;
+}
+/// The machines of the plugins the screen holds after a reading of them: a list that came replaces the one held; a server that does not give them (403, 404) empties it; a reading that failed
+/// (no answer, a 401, a 5xx, a text that is not the list) keeps it, so that a stop still knows the job it must cancel.
+inline void hold_work_machines(std::vector<WorkMachine>& held, bool answered, int status, const std::string& body) {
+    if (!answered) return;
+    if (status == 403 || status == 404) held.clear();
+    std::vector<WorkMachine> found;
+    if (status == 200 && parse_work_machines(body, found)) held = found;
+}
 
 /// The fleet of the answer of `GET /fleet`; false when the text is not an answer of the server.
 inline bool parse_fleet(const std::string& body, FleetView& out) {

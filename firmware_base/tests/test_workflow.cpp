@@ -608,6 +608,76 @@ static void a_job_is_held_and_a_stop_reaches_the_job_of_the_machine() {
     CHECK(!stop_not_delivered("{\"ok\":true,\"outcome\":\"asked\",\"printer_reached\":true}", lost));
 }
 
+// What the screen may say of a stop: the server taking a request is not the order arriving.
+static void a_stop_says_what_became_of_it() {
+    const Request machine = machine_stop_request("m1"), emergency = work_emergency_stop_request("m1"), cancel = work_job_cancel_request("wj-1");
+    std::string d;
+    CHECK(stop_answer(machine, 200, "{\"ok\":true,\"stopped\":true,\"outcome\":\"stopped\"}", d) == StopAnswer::Stopped);
+    CHECK(stop_answer(machine, 200, "{\"ok\":true,\"stopped\":false,\"outcome\":\"asked\"}", d) == StopAnswer::Taken);
+    CHECK(stop_answer(machine, 200, "{\"ok\":false,\"stopped\":false,\"outcome\":\"idle\"}", d) == StopAnswer::Idle);
+    CHECK(stop_answer(machine, 200, "{\"stopped\":false}", d) == StopAnswer::Idle);  // a server from before `outcome`
+    CHECK(stop_answer(machine, 200, "{\"outcome\":\"no_answer\",\"detail\":\"silent\"}", d) == StopAnswer::NotReached && d == "silent");
+    CHECK(stop_answer(machine, 200, "{\"outcome\":\"error\"}", d) == StopAnswer::NotReached);
+    CHECK(stop_answer(emergency, 200, "{\"controller\":{\"sent\":false,\"detail\":\"no link\"}}", d) == StopAnswer::NotReached && d == "no link");
+    CHECK(stop_answer(cancel, 200, "{\"id\":\"wj-1\"}", d) == StopAnswer::Taken);
+    CHECK(stop_answer(cancel, 409, "", d) == StopAnswer::Idle && stop_answer(emergency, 409, "", d) == StopAnswer::Refused);
+    CHECK(stop_answer(machine, 401, "", d) == StopAnswer::Again && stop_answer(machine, 503, "", d) == StopAnswer::Again && stop_answer(machine, 500, "", d) == StopAnswer::Again);
+    CHECK(stop_answer(emergency, 501, "", d) == StopAnswer::NoRoute && stop_answer(machine, 404, "", d) == StopAnswer::NoRoute);
+    CHECK(stop_answer(machine, 403, "", d) == StopAnswer::Refused);
+
+    StopRound none;  // a pick and place machine whose job the screen did not know: only the stop of a machine, which the server does not have
+    none.answered(machine, StopAnswer::NoRoute);
+    CHECK(none.delivered() && none.verdict() == StopVerdict::Refused);
+    StopRound plugin;
+    plugin.answered(machine, StopAnswer::NoRoute);
+    plugin.answered(cancel, StopAnswer::Taken);
+    CHECK(plugin.delivered() && plugin.verdict() == StopVerdict::Sent);
+    StopRound expired;
+    expired.answered(machine, StopAnswer::Again);
+    CHECK(!expired.delivered() && expired.verdict() == StopVerdict::Unanswered);
+    StopRound half;  // the emergency stop got no answer: the cancel that was taken does not stand for it
+    half.unanswered(emergency);
+    half.answered(cancel, StopAnswer::Taken);
+    CHECK(!half.delivered() && half.verdict() == StopVerdict::Unanswered);
+    StopRound backup;  // the emergency stop was taken and only the backup got no answer: asked again, without the red line
+    backup.answered(emergency, StopAnswer::Taken);
+    backup.unanswered(cancel);
+    CHECK(!backup.delivered() && backup.verdict() == StopVerdict::Sent);
+    StopRound lost;
+    lost.answered(machine, StopAnswer::Taken);
+    lost.answered(emergency, StopAnswer::NotReached);
+    CHECK(!lost.delivered() && lost.verdict() == StopVerdict::NotReached);
+    StopRound idle;
+    idle.answered(machine, StopAnswer::Idle);
+    idle.answered(emergency, StopAnswer::NoRoute);
+    CHECK(idle.delivered() && idle.verdict() == StopVerdict::Idle);
+
+    StopLine line;
+    CHECK(line.after(StopVerdict::Unanswered) == StopLine::Do::Show && line.after(StopVerdict::Idle) == StopLine::Do::Clear);
+    CHECK(line.after(StopVerdict::Refused) == StopLine::Do::Show && line.after(StopVerdict::Sent) == StopLine::Do::Clear);
+    CHECK(line.after(StopVerdict::NotReached) == StopLine::Do::Show && line.after(StopVerdict::Idle) == StopLine::Do::Keep);
+    CHECK(line.after(StopVerdict::Unanswered) == StopLine::Do::Keep && line.after(StopVerdict::Sent) == StopLine::Do::Clear);
+}
+
+// The machines of the plugins: how often they are read and what a failed reading leaves (a stop cancels the job this list says).
+static void the_job_of_a_plugin_machine_is_not_forgotten() {
+    MachineRow row;
+    row.id = "m1";
+    const std::vector<MachineRow> listed = {row};
+    CHECK(work_machines_due(0, listed, "m1") && !work_machines_due(1, listed, "m1") && work_machines_due(5, listed, "m1"));
+    CHECK(work_machines_due(1, listed, "pnp-1") && !work_machines_due(1, listed, ""));
+    std::vector<WorkMachine> held;
+    hold_work_machines(held, true, 200, "{\"machines\":[{\"id\":\"pnp-1\",\"plugin\":\"pnp\",\"job\":\"wj-1\"}]}");
+    CHECK(held.size() == 1);
+    hold_work_machines(held, false, 0, "");
+    hold_work_machines(held, true, 503, "");
+    hold_work_machines(held, true, 401, "");
+    hold_work_machines(held, true, 200, "<html>");
+    CHECK(held.size() == 1 && held[0].id == "pnp-1");
+    hold_work_machines(held, true, 404, "");
+    CHECK(held.empty());
+}
+
 static void a_gcode_program_is_a_job_of_its_own() {
     Workflow w;
     std::string why;
@@ -973,6 +1043,8 @@ static void numbers_of_the_server_out_of_range() {
 }
 
 int main() {
+    a_stop_says_what_became_of_it();
+    the_job_of_a_plugin_machine_is_not_forgotten();
     numbers_of_the_server_out_of_range();
     orientation_rules();
     sd_files();
