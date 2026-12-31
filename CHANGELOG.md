@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.5.7] - Stops that are honest: Klipper, Marlin and the touch screens
+
 - **Firmware base: an order that waited in the screen is not sent after a stop (touch screens; not tried on a screen or a machine).** The stop latch counts the stops, the link gives a request up between its tries when one was asked, and the screens do not send a start, a resume or a "tool changed" older than a stop.
 - **Firmware base of the screens: a stop says what became of it (not tried on a screen or a machine):** the answer of a stop is judged by its `outcome`; a refused, unanswered or not delivered stop keeps a red line; the job of a plugin machine survives a failed reading; `link_in_clear` tells the screens to mark a link without TLS.
 - **Marlin with numbered lines: a lost `ok` or a restart of the board no longer blocks every order (`eh3d-controller`).** The line counter was set only once, so after either one every line, `Stop` and `Unlock` were refused for good. `M110` is now sent again after any numbered line that failed. A board that asks for another line than the one just sent gets that line refused (error 102), not sent again, and the position is not trusted until a homing. `Stop`, `JogStop` and `Unlock` (`M410`, `M5`, `M9`, `M999`) go without a number.
