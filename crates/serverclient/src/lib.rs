@@ -58,9 +58,9 @@ pub use errors::{
 };
 pub use json::Json;
 pub use keychain::{
-    blank_token_line, enable_system_keychain, keychain_env_off, load_token, program_vault,
-    resolve_file_token, resolve_settings, restrict_file, store_token, system_vault, write_private,
-    Loaded, MemoryVault, Place, Vault, KEYCHAIN_ENV, KEYCHAIN_KEY,
+    account_of, blank_token_line, enable_system_keychain, keychain_env_off, load_token,
+    program_vault, resolve_file_token, resolve_settings, restrict_file, store_token, system_vault,
+    write_private, Loaded, MemoryVault, Place, Vault, KEYCHAIN_ENV, KEYCHAIN_KEY,
 };
 pub use metrics::LinkMetrics;
 pub use queue::{OfflineQueue, QueueLimits, Queued, Rejected};
@@ -72,6 +72,6 @@ pub use store::{
 #[cfg(feature = "tls")]
 pub use tls::TlsTransport;
 pub use transport::{
-    check_headers, path_segment, plain_token_warning, FullReply, Reply, Request, RequestParts,
-    TcpTransport, Transport, ALLOWED_HEADERS,
+    check_headers, path_segment, plain_token_warning, server_origin, FullReply, Reply, Request,
+    RequestParts, TcpTransport, Transport, ALLOWED_HEADERS,
 };

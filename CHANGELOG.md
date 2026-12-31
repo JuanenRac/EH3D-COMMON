@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The saved login belongs to one server (`eh3d-serverclient`, `eh3d-view`; the API changes).** The keychain and `FileStore` entries carry the origin of the server, so a token saved for one server is never sent to another one named by a different settings file. `TokenStore` and `load_token`, `store_token` and `resolve_file_token` take the server address. A login saved by an earlier version is not read: log in again. The server panel says that a change of address removes the saved token, and accepts `https://` addresses.
+- **Server client: stops, time limits and answers cut short.** A stop, pause or cancel is sent before the login is renewed; one try has one limit that covers name lookup, connection and the whole answer; every address of a name is tried; an answer shorter than its `Content-Length` is an error; the settings file is written aside and then put in place.
+
 ## [0.5.7] - Stops that are honest: Klipper, Marlin and the touch screens
 
 - **Firmware base: an order that waited in the screen is not sent after a stop (touch screens; not tried on a screen or a machine).** The stop latch counts the stops, the link gives a request up between its tries when one was asked, and the screens do not send a start, a resume or a "tool changed" older than a stop.

@@ -132,19 +132,22 @@ fn the_file_store_keeps_the_token_in_a_file_and_clears_it() {
     let dir = std::env::temp_dir().join(format!("eh3d-serverclient-test-{}", std::process::id()));
     let path = dir.join("sub").join("token");
     let store = FileStore::new(&path);
-    assert!(store.load().is_none());
-    store.save(&Secret::new("tok-abc")).unwrap();
-    assert_eq!(store.load().unwrap().expose(), "tok-abc");
+    assert!(store.load("http://s:1").is_none());
+    store.save("http://s:1", &Secret::new("tok-abc")).unwrap();
+    assert_eq!(store.load("http://s:1").unwrap().expose(), "tok-abc");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0, "only the owner may read it");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
-        assert!(store.load().is_none(), "a file open to others is refused");
+        assert!(
+            store.load("http://s:1").is_none(),
+            "a file open to others is refused"
+        );
     }
-    store.clear();
-    assert!(store.load().is_none());
+    store.clear("http://s:1");
+    assert!(store.load("http://s:1").is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
