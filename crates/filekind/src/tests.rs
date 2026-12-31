@@ -136,6 +136,15 @@ fn macros_inside_a_document_with_a_harmless_extension_are_found() {
         .collect();
     old[65_530..65_530 + needle.len()].copy_from_slice(&needle);
     assert_eq!(of_bytes("a.xls", &old), Some(Danger::Macros));
+    // a document under a password is in the old container and cannot be looked into
+    let mut locked = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec();
+    locked.resize(4_096, 0);
+    let entry: Vec<u8> = "EncryptedPackage"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    locked[1_024..1_024 + entry.len()].copy_from_slice(&entry);
+    assert_eq!(of_bytes("a.docx", &locked), Some(Danger::Macros));
     assert_eq!(
         of_bytes("a.docx", b"PK\x03\x04broken"),
         Some(Danger::Macros),

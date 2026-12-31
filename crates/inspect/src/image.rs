@@ -5,6 +5,9 @@
 // =============================================================================
 //! The picture as grey pixels, and the threshold that tells the dark from the light.
 
+/// The largest picture that is decompressed from a JPEG.
+const MAX_JPEG_PIXELS: usize = 25_000_000;
+
 /// A grey picture: `w` x `h` pixels, row by row, 0 black and 255 white.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gray {
@@ -39,6 +42,15 @@ impl Gray {
     /// The grey of a JPEG (what the camera of the head sends).
     pub fn from_jpeg(bytes: &[u8]) -> Result<Gray, String> {
         let mut d = jpeg_decoder::Decoder::new(bytes);
+        // the size is read before anything is decompressed: a small file can say it is huge
+        d.read_info().map_err(|e| format!("not a JPEG: {e}"))?;
+        let head = d.info().ok_or("the JPEG has no header")?;
+        if usize::from(head.width) * usize::from(head.height) > MAX_JPEG_PIXELS {
+            return Err(format!(
+                "{} x {} pixels: the picture is larger than {MAX_JPEG_PIXELS} pixels",
+                head.width, head.height
+            ));
+        }
         let data = d.decode().map_err(|e| format!("not a JPEG: {e}"))?;
         let info = d.info().ok_or("the JPEG has no header")?;
         let (w, h) = (info.width as usize, info.height as usize);
@@ -163,5 +175,21 @@ mod tests {
     #[test]
     fn a_jpeg_that_is_not_one_is_refused() {
         assert!(Gray::from_jpeg(&[1, 2, 3]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn a_jpeg_that_says_it_is_huge_is_refused_before_it_is_decompressed() {
+        // start, a grey frame of 60000 x 60000, the start of its scan
+        let bytes = [
+            0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0xEA, 0x60, 0xEA, 0x60, 0x01, 0x01, 0x11,
+            0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
+        ];
+        let why = Gray::from_jpeg(&bytes).err().unwrap();
+        assert!(why.contains("pixels"), "{why}");
     }
 }

@@ -684,7 +684,12 @@ fn zip_names_macros(file: &mut (impl Read + Seek)) -> io::Result<Option<bool>> {
 /// Whether the bytes of an old binary office document name macros, reading it in blocks.
 fn ole_names_macros(file: &mut (impl Read + Seek)) -> io::Result<bool> {
     let wide = |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
-    let needles = [wide("_VBA_PROJECT"), wide("Macros")];
+    // `EncryptedPackage`: a document under a password, which cannot be looked into
+    let needles = [
+        wide("_VBA_PROJECT"),
+        wide("Macros"),
+        wide("EncryptedPackage"),
+    ];
     let keep = needles.iter().map(Vec::len).max().unwrap_or(1) - 1;
     file.seek(SeekFrom::Start(0))?;
     let mut block = vec![0u8; 64 * 1024];

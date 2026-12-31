@@ -110,6 +110,10 @@ pub fn suggest_light_level(
     target_mean: f64,
     ceiling: u32,
 ) -> Option<u32> {
+    // a ring whose highest level is 0 has nothing to set
+    if ceiling == 0 {
+        return None;
+    }
     if current_level == 0 || q.mean < 1.0 {
         return Some(ceiling.min(60));
     }
@@ -126,6 +130,13 @@ pub fn suggest_light_level(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ring_with_no_level_to_set_gets_no_suggestion() {
+        let q = measure(&checker(40, 60, 8));
+        assert_eq!(suggest_light_level(30, &q, 128.0, 0), None);
+        assert_eq!(suggest_light_level(0, &q, 128.0, 0), None);
+    }
 
     /// A picture with a checkerboard of two greys: `a` and `b`.
     fn checker(a: u8, b: u8, cell: usize) -> Gray {

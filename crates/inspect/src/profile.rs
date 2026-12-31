@@ -256,7 +256,8 @@ impl Profile {
 
     /// Whether anything can be measured with this profile: it needs the scale of the picture.
     pub fn calibrated(&self) -> bool {
-        self.px_per_mm > 0.0
+        // a scale outside this is no camera over a board, and every measure made with it would be wrong
+        (0.5..=2000.0).contains(&self.px_per_mm)
     }
 
     /// The scale from a hole whose width is known: `measured_px` pixels across for a hole of `known_mm`.
@@ -268,6 +269,21 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_scale_that_no_camera_has_is_not_a_calibration() {
+        let mut p = Profile::default();
+        for (scale, known) in [
+            (0.0, false),
+            (0.001, false),
+            (85.5, true),
+            (1.0e9, false),
+            (f64::NAN, false),
+        ] {
+            p.px_per_mm = scale;
+            assert_eq!(p.calibrated(), known, "{scale}");
+        }
+    }
 
     #[test]
     fn the_defaults_make_sense_and_the_presets_differ() {

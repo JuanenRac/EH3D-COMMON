@@ -597,13 +597,13 @@ impl Layout {
         if let Some(path) = self.path_of(id) {
             self.record_home(id, &path);
             if let Some(Node::Tabs(g)) = self.root.as_mut().and_then(|r| r.get_mut(&path)) {
-                g.panels.retain(|p| p != id);
+                take_out(g, id);
             }
             found = true;
         }
         for f in &mut self.floating {
             let before = f.group.panels.len();
-            f.group.panels.retain(|p| p != id);
+            take_out(&mut f.group, id);
             found |= f.group.panels.len() != before;
         }
         let before = self.hidden.len() + self.auto_hidden.len();
@@ -1002,7 +1002,11 @@ impl Layout {
             problems.push(Problem::TooManyFloating);
         }
         for f in &mut self.floating {
+            let shown = f.group.panels.get(f.group.active).cloned();
             f.group.panels.retain(|p| keep(p, &mut problems));
+            if let Some(at) = shown.and_then(|s| f.group.panels.iter().position(|p| *p == s)) {
+                f.group.active = at;
+            }
         }
         self.auto_hidden.retain(|(p, _)| keep(p, &mut problems));
         self.hidden.retain(|p| keep(p, &mut problems));
@@ -1024,6 +1028,15 @@ impl Layout {
             }
         }
         problems
+    }
+}
+
+/// Takes the panel out of a group; the tab that was shown stays the one shown, whatever its place is now.
+fn take_out(group: &mut Group, id: &str) {
+    let shown = group.panels.get(group.active).cloned();
+    group.panels.retain(|p| p != id);
+    if let Some(at) = shown.and_then(|s| group.panels.iter().position(|p| *p == s)) {
+        group.active = at;
     }
 }
 
@@ -1453,5 +1466,20 @@ mod tests {
             l.normalize();
             assert_eq!(before, l, "normalising twice changes nothing");
         }
+    }
+}
+
+#[cfg(test)]
+mod take_out_tests {
+    use super::*;
+
+    #[test]
+    fn taking_a_tab_out_keeps_the_one_that_is_shown() {
+        let mut g = Group {
+            panels: vec!["a".into(), "b".into(), "c".into()],
+            active: 1,
+        };
+        take_out(&mut g, "a");
+        assert_eq!(g.panels.get(g.active).map(String::as_str), Some("b"));
     }
 }

@@ -26,7 +26,9 @@ impl MachineState {
         match w {
             "busy" => MachineState::Busy,
             "waiting" => MachineState::Waiting,
-            _ => MachineState::Idle,
+            "idle" => MachineState::Idle,
+            // a word this version does not know (an alarm, a machine that is off line) or none at all: never taken for a free machine
+            _ => MachineState::Busy,
         }
     }
 
@@ -459,6 +461,18 @@ mod tests {
             (4, 2, 1, 1, 2)
         );
         assert_eq!(f.summary(), Fleet::from_json(&sample()).unwrap().summary());
+    }
+
+    #[test]
+    fn a_machine_in_a_state_that_is_not_known_is_not_free() {
+        for state in [json!("alarm"), json!("offline"), json!(""), json!(null)] {
+            let f = Fleet::from_json(
+                &json!({"machines": [{"id": "a", "connection": "demo", "state": state}]}),
+            )
+            .unwrap();
+            assert!(f.free().is_empty(), "{state}");
+            assert!(f.pick_free("").is_none(), "{state}");
+        }
     }
 
     #[test]
