@@ -50,6 +50,16 @@ pub fn safe_name(name: &str) -> Option<String> {
     if last.is_empty() || last == "." || last.contains(':') || last.contains('\0') {
         return None;
     }
+    // Windows drops a final dot or blank and takes these names for devices
+    let stem = last.split('.').next().unwrap_or("").trim_end();
+    let stem = stem.to_ascii_uppercase();
+    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.ends_with(|c: char| c.is_ascii_digit()));
+    if device || last.ends_with('.') || last.ends_with(' ') {
+        return None;
+    }
     Some(last.to_string())
 }
 
@@ -207,15 +217,24 @@ impl Archive {
             name: name.to_string(),
         })?;
         // two files of different folders with the same last part must not land on each other: the second one keeps its folders in its name
-        let same_last_part = self
-            .entries
-            .iter()
-            .filter(|e| e.name != name && safe_name(&e.name).as_deref() == Some(target.as_str()))
-            .count();
-        if same_last_part > 0 {
-            let flat = name.replace('\\', "/").replace('/', "__");
-            if let Some(unique) = safe_name(&flat) {
-                target = unique;
+        // (compared without case: for Windows `Job.ncd` and `job.ncd` are one file)
+        let wanted = target.to_lowercase();
+        let shared = self.entries.iter().any(|e| {
+            e.name != name && safe_name(&e.name).is_some_and(|t| t.to_lowercase() == wanted)
+        });
+        if shared {
+            let flat = |n: &str| n.replace('\\', "/").replace('/', "__");
+            if let Some(unique) = safe_name(&flat(name)) {
+                let taken = unique.to_lowercase();
+                let twin = self
+                    .entries
+                    .iter()
+                    .any(|e| e.name != name && flat(&e.name).to_lowercase() == taken);
+                let at = self.entries.iter().position(|e| e.name == name);
+                target = match at {
+                    Some(at) if twin => format!("{at}__{unique}"),
+                    _ => unique,
+                };
             }
         }
         let bytes = self.read(name)?;
@@ -223,11 +242,18 @@ impl Archive {
             path: dir.display().to_string(),
             source,
         })?;
-        let path = dir.join(target);
-        std::fs::write(&path, bytes).map_err(|source| ArchiveError::Io {
-            path: path.display().to_string(),
-            source,
-        })?;
+        let path = dir.join(&target);
+        // written aside and then put in place: a failure leaves no half file under the name
+        let aside = dir.join(format!("{target}.part-{}", std::process::id()));
+        std::fs::write(&aside, bytes)
+            .and_then(|()| std::fs::rename(&aside, &path))
+            .map_err(|source| {
+                let _ = std::fs::remove_file(&aside);
+                ArchiveError::Io {
+                    path: path.display().to_string(),
+                    source,
+                }
+            })?;
         Ok(path)
     }
 }
@@ -279,6 +305,21 @@ mod tests {
         assert_eq!(kind_of("cut.hpgl"), Kind::Route);
         assert_eq!(kind_of("notes.txt"), Kind::Other);
         assert_eq!(kind_of("noext"), Kind::Other);
+    }
+
+    #[test]
+    fn two_names_that_differ_in_case_do_not_land_on_each_other() {
+        let d = scratch("case");
+        let zip = d.join("a.zip");
+        make(&zip, &[("top/Job.ncd", b"1"), ("bottom/job.ncd", b"2")]);
+        let mut a = Archive::open(&zip).unwrap();
+        let one = a.extract("top/Job.ncd", &d).unwrap();
+        let two = a.extract("bottom/job.ncd", &d).unwrap();
+        assert_eq!(std::fs::read(one).unwrap(), b"1");
+        assert_eq!(std::fs::read(two).unwrap(), b"2");
+        for bad in ["NUL.ncd", "a/com1", "job.ncd.", "job "] {
+            assert_eq!(safe_name(bad), None, "{bad}");
+        }
     }
 
     #[test]

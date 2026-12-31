@@ -174,6 +174,27 @@ pub fn jog_stays_in(pos: f64, dist: f64, range: (f64, f64)) -> bool {
     }
 }
 
+/// What a line holds, outside its comments, that no controller reads: a letter or a sign that is not ASCII (a typographic minus sign, a full-width
+/// digit). Leaving it out would send another order (`Z\u{2212}5` would be sent as `Z5`), so the line is refused.
+pub(crate) fn refuse_foreign(line: &str) -> Result<(), Error> {
+    let mut depth = 0u32;
+    for c in line.chars() {
+        match c {
+            ';' if depth == 0 => break,
+            '(' => depth += 1,
+            ')' if depth > 0 => depth -= 1,
+            _ if depth > 0 || c.is_ascii() || c.is_whitespace() || c == '\u{feff}' => {}
+            c => {
+                return Err(Error::Refused(format!(
+                    "the line holds the character U+{:04X}, which the controller does not read: nothing of it was sent",
+                    u32::from(c)
+                )))
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A line without its comments (`( ... )` and `;` to the end), without anything that is not plain ASCII and without the `*` that starts
 /// a checksum and what follows it: what is left is what Marlin is told.
 pub(crate) fn clean(line: &str) -> String {
@@ -346,6 +367,8 @@ pub struct MarlinController<T: LineTransport> {
     reset_expected: bool,
     /// The last `G20` or `G21` the program sent: inches are in force.
     inches: bool,
+    /// The last `G90` or `G91` the program sent: its moves are relative.
+    relative: bool,
     /// The travel of each axis in machine coordinates (minimum, maximum), when it is known: given by the program that drives this controller
     /// ([`MarlinController::with_travel`]) or read by `M211` ([`Controller::max_travel`]).
     travel: Option<[(f64, f64); 3]>,
@@ -374,6 +397,7 @@ impl<T: LineTransport> MarlinController<T> {
             resync: false,
             reset_expected: false,
             inches: false,
+            relative: false,
             travel: None,
             jog_limits: true,
         }
@@ -455,6 +479,7 @@ impl<T: LineTransport> MarlinController<T> {
         self.homed = [false; MARLIN_AXES];
         self.home = [None; MARLIN_AXES];
         self.inches = false;
+        self.relative = false;
         self.spindle_rpm = 0.0;
         // the settings of the soft endstops may not be the same after a start: they are read again
         self.travel = None;
@@ -972,12 +997,13 @@ impl<T: LineTransport> Controller for MarlinController<T> {
                 if inches {
                     self.exchange("G21")?;
                 }
-                let done = self.exchange("G91").and_then(|()| {
-                    let moved = self.exchange(&format!("G1 {a}{distance_mm:.3} F{feed_mm_min:.0}"));
-                    // the machine never stays in relative mode, whatever happened to the move
-                    let back = self.restore("G90");
-                    moved.and(back)
+                let mode = if self.relative { "G91" } else { "G90" };
+                let moved = self.exchange("G91").and_then(|()| {
+                    self.exchange(&format!("G1 {a}{distance_mm:.3} F{feed_mm_min:.0}"))
                 });
+                // the mode of the program comes back whatever happened: a board that did not answer `G91` may have taken it
+                let back = self.restore(mode);
+                let done = moved.and(back);
                 if inches {
                     // the units of the program come back
                     let units = self.restore("G20");
@@ -1031,6 +1057,7 @@ impl<T: LineTransport> Controller for MarlinController<T> {
     }
 
     fn send_line(&mut self, line: &str) -> Result<(), Error> {
+        refuse_foreign(line)?;
         let text = clean(line);
         if text.is_empty() {
             return Ok(());
@@ -1041,6 +1068,8 @@ impl<T: LineTransport> Controller for MarlinController<T> {
             match w {
                 "G20" => self.inches = true,
                 "G21" => self.inches = false,
+                "G90" => self.relative = false,
+                "G91" => self.relative = true,
                 _ => {}
             }
             if let Some(f) = w.strip_prefix('F').and_then(|v| v.parse::<f64>().ok()) {
@@ -1610,6 +1639,31 @@ mod tests {
             c.transport().device().executed[7..],
             ["G91", "G1 X5.000 F300", "G90"]
         );
+    }
+
+    #[test]
+    fn a_jog_gives_the_program_its_relative_mode_back() {
+        let mut c = marlin(Impair::clean(), false);
+        c.send_line("G91").unwrap();
+        c.command(Command::Jog {
+            axis: 0,
+            distance_mm: 5.0,
+            feed_mm_min: 300.0,
+        })
+        .unwrap();
+        assert_eq!(c.transport().device().executed.last().unwrap(), "G91");
+    }
+
+    #[test]
+    fn a_jog_whose_first_order_gets_no_answer_still_puts_absolute_mode_back() {
+        let mut c = MarlinController::new(crate::mock::MockTransport::with_replies(&[]));
+        let _ = c.command(Command::Jog {
+            axis: 0,
+            distance_mm: 5.0,
+            feed_mm_min: 300.0,
+        });
+        let sent = String::from_utf8_lossy(&c.transport().written).to_string();
+        assert!(sent.contains("G90"), "{sent:?}");
     }
 
     #[test]

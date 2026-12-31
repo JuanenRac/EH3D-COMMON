@@ -118,15 +118,23 @@ fn number_string(n: &Number) -> Result<String, CanonicalError> {
         return integer_string(i128::from(u));
     }
     match n.as_f64() {
+        // below 1e21 such a number is written with digits alone and read back as an integer, which the rule above refuses
+        Some(f) if f.abs() > EXACT_INTEGER as f64 && f.abs() < 1e21 => Err(
+            CanonicalError::IntegerNotRepresentable(es_number_string(f)?),
+        ),
         Some(f) => es_number_string(f),
         None => Err(CanonicalError::NotFinite),
     }
 }
 
-/// An integer is written as the double it equals; one that no double equals is refused.
+/// The largest integer that a double and its digits keep whole (2^53).
+const EXACT_INTEGER: i128 = 1 << 53;
+
+/// An integer is written as the double it equals; one past 2^53 is refused: its shortest digits are those of another integer, which would not be
+/// read back.
 fn integer_string(n: i128) -> Result<String, CanonicalError> {
     let f = n as f64;
-    if f as i128 != n {
+    if n.unsigned_abs() > EXACT_INTEGER.unsigned_abs() {
         return Err(CanonicalError::IntegerNotRepresentable(n.to_string()));
     }
     es_number_string(f)
@@ -315,12 +323,14 @@ mod tests {
             Err(CanonicalError::IntegerNotRepresentable(_))
         ));
         assert_eq!(canonical_string(&json!(-5)).unwrap(), "-5");
-        // 2^60 is a double: written as the double is written, so a re-read gives the same text.
-        assert_eq!(
-            canonical_string(&json!(1_u64 << 60)).unwrap(),
-            "1152921504606847000"
-        );
+        // 2^60 is a double, but its short digits are another integer: a file written with them could not be written again
+        assert!(matches!(
+            canonical_string(&json!(1_u64 << 60)),
+            Err(CanonicalError::IntegerNotRepresentable(_))
+        ));
         assert!(canonical_string(&json!((1_u64 << 60) + 1)).is_err());
+        assert!(canonical_string(&json!(5e20)).is_err());
+        assert_eq!(canonical_string(&json!(1e21)).unwrap(), "1e+21");
     }
 
     #[test]
@@ -382,7 +392,9 @@ mod tests {
             3 => {
                 let mantissa = (rng.next_u64() % 1_000_000_000) as f64 / 1000.0;
                 let exp = (rng.next_u64() % 60) as i32 - 30;
-                json!(mantissa * 10f64.powi(exp))
+                let x = mantissa * 10f64.powi(exp);
+                // whole numbers past 2^53 are refused (tested on their own)
+                json!(if x > 9e15 && x < 1e21 { x / 1e12 } else { x })
             }
             4 => {
                 let alphabet = [

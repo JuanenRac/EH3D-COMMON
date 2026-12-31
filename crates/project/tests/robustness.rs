@@ -229,3 +229,26 @@ fn the_branch_record_name_is_reserved_inside_a_branch() {
         .expect("refused");
     assert_eq!(refusal.code(), Some(PkgCode::BranchRecord));
 }
+
+#[test]
+fn an_encrypted_manufacturing_branch_is_not_exported_as_a_package_nobody_can_open() {
+    let package = PathBuf::from(GOLDEN).join("minimal.eh3dproj");
+    let dir = tempdir().unwrap();
+    let p = new_project(dir.path());
+    let update = manufacturing_update(&package, "0.1.0").unwrap();
+    let p = save(p, "manufacturing", update, "2000-01-01T00:00:01Z");
+    let mut p = p
+        .encrypt_branch(
+            "manufacturing",
+            &eh3d_project::Password::new("a made up password".to_owned()),
+            "owner",
+            &options_at("2000-01-01T00:00:02Z"),
+        )
+        .unwrap();
+    let out = dir.path().join("out.eh3dproj");
+    let error = p
+        .export_manufacturing(&out, &AtomicOptions::default())
+        .unwrap_err();
+    assert_eq!(error.code(), Some(PkgCode::EncryptedBranch));
+    assert!(!out.exists());
+}

@@ -418,7 +418,8 @@ pub fn outline_checked(text: &str, segments_per_circle: u32) -> Result<Plot, For
         };
         let (nx, ny) = (end('X', x)?, end('Y', y)?);
         match op {
-            Some("2") => {
+            // a flash (`D03`) ends the stroke as a move does: the next one starts where the flash is
+            Some("2" | "3") => {
                 if run.len() > 1 {
                     runs.push(std::mem::take(&mut run));
                 } else {
@@ -516,6 +517,16 @@ mod tests {
     use super::*;
 
     const SQUARE: &str = "%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,0.1*%\nD10*\nG01*\nX0Y0D02*\nX500000Y0D01*\nX500000Y300000D01*\nX0Y300000D01*\nX0Y0D01*\nM02*\n";
+
+    #[test]
+    fn a_flash_ends_the_stroke() {
+        let plot = outline_default(
+            "%FSLAX24Y24*%\n%MOMM*%\nX0Y0D02*\nX100000Y0D01*\nX500000Y500000D03*\nX600000Y500000D01*\nM02*\n",
+        )
+        .unwrap();
+        assert_eq!(plot.paths.len(), 2, "{:?}", plot.paths);
+        assert_eq!(plot.paths[1].points, vec![(2000, 2000), (2400, 2000)]);
+    }
 
     #[test]
     fn the_errors_of_an_outline_have_their_codes() {

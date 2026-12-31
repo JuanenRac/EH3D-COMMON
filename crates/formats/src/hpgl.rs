@@ -110,10 +110,11 @@ fn dist(a: (i32, i32), b: (i32, i32)) -> f64 {
     (f64::from(a.0) - f64::from(b.0)).hypot(f64::from(a.1) - f64::from(b.1))
 }
 
-fn floats(args: &str) -> Vec<f64> {
+/// The numbers of a command; `None` when one of them cannot be read: leaving it out would pair every later X with a Y.
+fn floats(args: &str) -> Option<Vec<f64>> {
     args.split(|c: char| c == ',' || c.is_whitespace())
         .filter(|s| !s.is_empty())
-        .filter_map(|s| s.parse::<f64>().ok())
+        .map(|s| s.parse::<f64>().ok().filter(|v| v.is_finite()))
         .collect()
 }
 
@@ -204,7 +205,17 @@ fn read_plot(text: &str, segments_per_circle: u32) -> Option<Plot> {
         }
         let (op, args) = cmd.split_at(2);
         let op = op.to_ascii_uppercase();
-        let f = floats(args);
+        let numeric = matches!(
+            op.as_str(),
+            "SP" | "SC" | "IP" | "CI" | "AA" | "AR" | "PU" | "PD" | "PA" | "PR"
+        );
+        let Some(f) = floats(args).or_else(|| (!numeric).then(Vec::new)) else {
+            // one command that cannot be read leaves the pen nobody knows where: no cut at all is better than a shifted one
+            return Some(Plot {
+                paths: Vec::new(),
+                ignored: 1,
+            });
+        };
         // what brings the user units to plotter units: factor x, factor y, offset x, offset y (none while there is no scaling)
         let map = match (sc, ip) {
             (Some(s), Some(i)) if s[1] != s[0] && s[3] != s[2] => {
@@ -440,7 +451,7 @@ fn changes_geometry(op: &str, args: &str) -> bool {
     }
     if matches!(op, "RO" | "IW" | "IR" | "CT") {
         let usual = args.trim().is_empty()
-            || (matches!(op, "RO" | "CT") && floats(args).first() == Some(&0.0));
+            || (matches!(op, "RO" | "CT") && floats(args).is_some_and(|f| f.first() == Some(&0.0)));
         return !usual;
     }
     UNFOLLOWED.contains(&op)
@@ -536,7 +547,7 @@ pub fn diagnose(text: &str) -> Vec<FormatError> {
         }
         close(&mut field, at, &mut found);
         if found.len() == first_bad && matches!(op.as_str(), "SC" | "IP") {
-            let f = floats(args);
+            let f = floats(args).unwrap_or_default();
             if op == "SC" {
                 (scaled, told) = (f.len() >= 4, false);
             } else {
@@ -593,6 +604,13 @@ pub fn parse_limited(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_that_cannot_be_read_gives_no_shifted_path() {
+        let plot = parse("IN;SP1;PU0,0;PD1000,0,1O00,1000,0,1000;");
+        assert!(plot.paths.is_empty(), "{:?}", plot.paths);
+        assert_eq!(plot.ignored, 1);
+    }
 
     #[test]
     fn a_plot_past_the_limit_is_refused_and_a_big_one_is_warned() {

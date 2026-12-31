@@ -205,6 +205,8 @@ pub struct KlipperController<T: JsonRpcTransport> {
     /// The machine was stopped (by the program, by a shutdown Klipper announced, or because it fell silent): everything that moves is
     /// refused until [`Command::Unlock`].
     halted: bool,
+    /// The last `G90` or `G91` the program sent: its moves are relative.
+    relative: bool,
     /// A line got no answer or was cut short: what is still on its way belongs to no order.
     resync: bool,
     /// The liveness probes the last line sent.
@@ -223,6 +225,7 @@ impl<T: JsonRpcTransport> KlipperController<T> {
             urgent: UrgentChannel::new(),
             next_id: 1,
             halted: false,
+            relative: false,
             resync: false,
             probes: 0,
             feed: 0.0,
@@ -735,15 +738,16 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
             } => {
                 let a = axis_name(axis)?;
                 let limit = self.timeouts.jog;
-                self.script("G91", self.timeouts.line)?;
-                let moved =
-                    self.script(&format!("G1 {a}{distance_mm:.3} F{feed_mm_min:.0}"), limit);
-                // the machine never stays in relative mode, whatever happened to the move (a machine that was stopped is shut down: there
-                // is nothing to put back)
+                let mode = if self.relative { "G91" } else { "G90" };
+                let moved = self.script("G91", self.timeouts.line).and_then(|()| {
+                    self.script(&format!("G1 {a}{distance_mm:.3} F{feed_mm_min:.0}"), limit)
+                });
+                // the mode of the program comes back whatever happened: a `G91` without an answer may have been taken (a machine that was
+                // stopped is shut down: there is nothing to put back)
                 let back = if self.halted {
                     Ok(())
                 } else {
-                    self.script("G90", self.timeouts.line)
+                    self.script(mode, self.timeouts.line)
                 };
                 moved.and(back)
             }
@@ -820,12 +824,21 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
     }
 
     fn send_line(&mut self, line: &str) -> Result<(), Error> {
+        crate::marlin::refuse_foreign(line)?;
         let text = crate::marlin::clean(line);
         if text.is_empty() {
             return Ok(());
         }
         let limit = self.limit_of(&text);
         self.script(&text, limit)?;
+        // and the mode of its moves is what a jog has to give back
+        for w in text.to_ascii_uppercase().split_whitespace() {
+            match w {
+                "G90" => self.relative = false,
+                "G91" => self.relative = true,
+                _ => {}
+            }
+        }
         // the feed of the program is what the status says
         for (letter, value) in words(&text) {
             if let (true, Some(f)) = (letter == 'F', value) {

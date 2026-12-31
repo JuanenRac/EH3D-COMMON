@@ -2377,6 +2377,14 @@ impl Project {
                 MANUFACTURING_BRANCH,
             )
         })?;
+        // its files would leave as they are stored, sealed, in a package nobody can open
+        if branch.is_encrypted() {
+            return Err(refuse_at(
+                PkgCode::EncryptedBranch,
+                "the manufacturing branch is encrypted: decrypt it in a copy first",
+                MANUFACTURING_BRANCH,
+            ));
+        }
         let rels: Vec<String> = branch
             .files
             .keys()
