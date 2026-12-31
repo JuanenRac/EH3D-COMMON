@@ -162,7 +162,7 @@ impl DockCore {
     }
 
     /// Which layout is in use: a new number each time it is replaced (another workspace, the factory one, one read from a text).
-    pub(crate) fn layout_epoch(&self) -> u32 {
+    pub fn layout_epoch(&self) -> u32 {
         self.epoch
     }
 

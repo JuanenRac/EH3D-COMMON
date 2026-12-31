@@ -597,7 +597,7 @@ fn parse_status_scaled(line: &str, wco: &mut [f64; AXES], scale: f64) -> Option<
     // one number that cannot be read refuses the whole report: leaving it out would give the ones after it to other axes
     let nums = |v: &str| -> Option<Vec<f64>> {
         v.split(',')
-            .map(|n| n.trim().parse().ok().filter(|x: &f64| x.is_finite()))
+            .map(|n| n.trim().parse::<f64>().ok().filter(|x| x.is_finite()))
             .collect()
     };
     let lengths = |v: &str| -> Option<Vec<f64>> {
