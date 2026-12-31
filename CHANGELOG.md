@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 - **Controllers: a line with a character no controller reads is refused (GRBL, Marlin, Klipper).** A typographic minus sign was left out and `Z-5` went as `Z5`. Comments may hold any text.
 - **Controllers: a jog gives the program its `G90` or `G91` back (Marlin, Klipper)**, also when the first order of the jog got no answer. **GRBL:** after an alarm or a restart, an `ok` still on its way no longer answers the next line.
+- **Auxiliary node:** an accepted measure with numbers missing is an error, not zero millimetres; `open_stream` reads the answer of the node and returns its refusal.
 
 ## [0.5.7] - Stops that are honest: Klipper, Marlin and the touch screens
 
