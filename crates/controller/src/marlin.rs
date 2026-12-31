@@ -833,6 +833,9 @@ impl<T: LineTransport> MarlinController<T> {
             self.send_numbered("M110 N0", 0, limit)?;
             self.started = true;
             self.next_n = 1;
+            // `M110` cut in two on its way is taken and answered twice (it needs no checksum): what the second half said is not the
+            // answer to the line that follows
+            self.drain();
         }
         self.capture.clear();
         let n = self.next_n;
@@ -2009,6 +2012,9 @@ mod tests {
         c.command(Command::EmergencyStop).unwrap();
         c.command(Command::Unlock).unwrap();
         assert!(c.transport().heard_text().ends_with("\nM999\n"));
+        // the restart was not heard by any of these: the first numbered line finds it out
+        let e = c.send_line("G1 X2 F100").unwrap_err();
+        assert_eq!(e.code(), Some(E_LINE_NUMBER), "{e:?}");
         c.send_line("G1 X2 F100").unwrap();
     }
 
