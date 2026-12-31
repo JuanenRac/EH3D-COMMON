@@ -1856,6 +1856,23 @@ fn about_words(ui: &mut Ui, lang: Lang, info: &AboutInfo, brand: &AboutBrand) {
     );
 }
 
+/// The window library turns Ctrl+C, X and V into events of copy, cut and paste: they are those shortcuts.
+fn take_clipboard(i: &mut egui::InputState, mods: egui::Modifiers, key: egui::Key) -> bool {
+    if !(mods.ctrl || mods.command) || mods.shift || mods.alt {
+        return false;
+    }
+    let before = i.events.len();
+    i.events.retain(|e| {
+        !matches!(
+            (key, e),
+            (egui::Key::C, egui::Event::Copy)
+                | (egui::Key::X, egui::Event::Cut)
+                | (egui::Key::V, egui::Event::Paste(_))
+        )
+    });
+    before != i.events.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2818,23 +2835,6 @@ mod tests {
             Some(Chosen::App(StdAction::Save))
         );
     }
-}
-
-/// The window library turns Ctrl+C, X and V into events of copy, cut and paste: they are those shortcuts.
-fn take_clipboard(i: &mut egui::InputState, mods: egui::Modifiers, key: egui::Key) -> bool {
-    if !(mods.ctrl || mods.command) || mods.shift || mods.alt {
-        return false;
-    }
-    let before = i.events.len();
-    i.events.retain(|e| {
-        !matches!(
-            (key, e),
-            (egui::Key::C, egui::Event::Copy)
-                | (egui::Key::X, egui::Event::Cut)
-                | (egui::Key::V, egui::Event::Paste(_))
-        )
-    });
-    before != i.events.len()
 }
 
 #[cfg(test)]
