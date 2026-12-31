@@ -513,6 +513,18 @@ static void a_stop_that_did_not_reach_the_controller() {
 // The stop is a flag that the task of the stop takes, not an entry of the queue of the touches; it is asked again until the server has it or the tries of the settings are used.
 static void the_stop_is_a_flag_and_is_tried_again() {
     StopLatch latch;
+    // an order carries the count of stops of the moment it was asked: a stop asked later keeps it from being sent, a stop that is only asked again does not count twice
+    {
+        StopLatch stops;
+        const std::uint32_t before = stops.count();
+        CHECK(!stops.asked_since(before));
+        stops.ask();
+        CHECK(stops.asked_since(before));
+        const std::uint32_t after = stops.count();
+        CHECK(stops.take() && !stops.asked_since(after));
+        stops.give_back();
+        CHECK(stops.pending() && !stops.asked_since(after) && stops.asked_since(before));
+    }
     CHECK(!latch.pending() && !latch.take());
     latch.ask();
     latch.ask();   // two stops before the task looks are one

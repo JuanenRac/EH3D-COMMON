@@ -142,7 +142,7 @@ void set_verdict(hmi::Health verdict) { g_verdict.store(static_cast<int>(verdict
 
 void set_client(const std::string& client) { g_client = client; }
 
-bool call(const hmi::Settings& s, const hmi::Request& r, hmi::Response& out, hmi::CallError& error, int timeout_ms, int retries, const std::string& if_none_match, std::string* etag) {
+bool call(const hmi::Settings& s, const hmi::Request& r, hmi::Response& out, hmi::CallError& error, int timeout_ms, int retries, const std::string& if_none_match, std::string* etag, const std::function<bool()>& given_up) {
     error = hmi::CallError::None;
     if (s.server_host.empty()) {
         error = hmi::CallError::NoServer;
@@ -157,6 +157,11 @@ bool call(const hmi::Settings& s, const hmi::Request& r, hmi::Response& out, hmi
     if (retries < 0) retries = static_cast<int>(s.server_retries);
     bool ok = false;
     for (int attempt = 0;; ++attempt) {
+        if (given_up && given_up()) {
+            // only a try that never connected may be followed by this end without a reason: after a connection that was made and broke, the reason stays
+            if (attempt == 0 || error == hmi::CallError::NoAnswer) error = hmi::CallError::None;
+            return false;
+        }
         out = hmi::Response();
         std::string tag;
         ok = call_once(s, r, out, error, timeout_ms, if_none_match, tag);

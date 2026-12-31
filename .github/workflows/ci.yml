@@ -60,8 +60,8 @@ jobs:
           for pair in \
             EH3D-NODE-BUNGARD=0a00d5f4c66af3bd39fd5cc8cfdd3ce0bd36a789 \
             EH3D-NODE-BUNGARD-AUX=d92675cec4b2069e0e9f968c78c5038fb4f4dd6a \
-            EH3D-NODE-BUNGARD-HMI=a9fbbe3e004bae66ce79f06b781dca24bb8fa58b \
-            EH3D-NODE-HMI-GUI=eb34af1cce846aa23d5c7337d273c98276d79458 \
+            EH3D-NODE-BUNGARD-HMI=5c77b96a2d193cbfef8ca1df345f59d621a4c345 \
+            EH3D-NODE-HMI-GUI=8d77813b1e3ee230f070d03e650c56f0f5aaca8a \
             EH3D-NODE-PNP-FEEDER=149e09e5a865910f9f2aa339398afdb3559ac848 \
             EH3D-NODE-PNP-HEAD=f9828d08a0abf0eeaf82e53a5b19e93f9d50f277; do
             project="${pair%%=*}"

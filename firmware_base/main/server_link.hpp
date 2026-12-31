@@ -7,6 +7,8 @@
 // GPL-3.0-or-later.
 #pragma once
 
+#include <functional>
+
 #include "../core/hmi_config.hpp"
 #include "../core/server_link.hpp"
 
@@ -19,7 +21,9 @@ namespace srvlink {
 /// when there is one, else the one of the settings; a 401 makes the screen forget the login.
 /// `if_none_match` is the ETag of the answer the screen holds for a GET (sent as `If-None-Match` when it is a tag; a `304` comes back with no body); `etag`, when not null, receives the ETag the
 /// server gave (empty when there is none or it is not a tag).
-bool call(const hmi::Settings& settings, const hmi::Request& request, hmi::Response& response, hmi::CallError& error, int timeout_ms = 0, int retries = -1, const std::string& if_none_match = "", std::string* etag = nullptr);
+/// `given_up`, when not empty, is asked before every try: once it says yes nothing more is sent, and the call ends false. When nothing of the request can have reached the server `error` is
+/// `CallError::None` (a failed call has a reason otherwise).
+bool call(const hmi::Settings& settings, const hmi::Request& request, hmi::Response& response, hmi::CallError& error, int timeout_ms = 0, int retries = -1, const std::string& if_none_match = "", std::string* etag = nullptr, const std::function<bool()>& given_up = {});
 
 /// Logs in (`POST /auth/login`, application `hmi`) when the settings have a name and a password and there is no login, and renews the login in the last quarter of its life. Call it from
 /// the task of the link, once per round, after the health check. Returns the sentence to show the operator when a login was refused (in their language), else empty.

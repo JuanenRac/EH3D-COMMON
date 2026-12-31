@@ -152,7 +152,7 @@ inline std::string link_note(Link s, const Settings& st, Lang l) {
 
 // ---- the notes of the application ---------------------------------------------------------------------------------------------------------------
 
-enum class ScreenNote { StopFail, StopRefused, StopSent, NoJobToStop, MoveNoLink, Busy, NothingToSend, OldServer, Ok, Following, NoJobReady, GoingOn, File, Unreadable, AllOff };
+enum class ScreenNote { StopFail, StopRefused, StopSent, NoJobToStop, MoveNoLink, Busy, NothingToSend, OldServer, Ok, Following, NoJobReady, GoingOn, File, Unreadable, AllOff, StopDropped };
 
 inline const char* note_text(ScreenNote n, Lang l) {
     switch (n) {
@@ -171,6 +171,7 @@ inline const char* note_text(ScreenNote n, Lang l) {
         case ScreenNote::File: return text(T::NoteFile, l);
         case ScreenNote::Unreadable: return text(T::NoteUnreadable, l);
         case ScreenNote::AllOff: return text(T::NoteAllOff, l);
+        case ScreenNote::StopDropped: return text(T::NoteStopDropped, l);
     }
     return "";
 }
