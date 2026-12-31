@@ -190,10 +190,9 @@ impl ServerForm {
     }
 
     /// Does the address in the box name another server than the saved one? The saved token and key of the station belong to the saved one: they are
-    /// not carried over.
+    /// not carried over. A saved address that is empty or names no server gives them to nobody: once a server is typed they have to be typed again.
     fn other_server(&self) -> bool {
-        server_origin(&self.original.server_address)
-            .is_some_and(|saved| server_origin(&self.address) != Some(saved))
+        server_origin(&self.original.server_address) != server_origin(&self.address)
     }
 
     pub fn token_state(&self) -> TokenState {
