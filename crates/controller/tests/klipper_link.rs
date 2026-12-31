@@ -192,7 +192,7 @@ fn a_stop_is_sent_again_after_an_emergency_stop_that_did_not_leave() {
     for stop in [Command::Stop, Command::JogStop] {
         let mut c = KlipperController::new(Broken {
             link: RpcLink::new(KlipperDevice::new(), Impair::clean()),
-            failures: 2,
+            failures: 2 * klipper::STOP_TRIES as usize,
         });
         let e = c.command(Command::EmergencyStop).unwrap_err();
         assert!(matches!(e, Error::Link(_)), "{e:?}");
@@ -204,6 +204,56 @@ fn a_stop_is_sent_again_after_an_emergency_stop_that_did_not_leave() {
         c.command(stop).unwrap();
         assert!(c.transport().link.device().is_shutdown());
         assert_eq!(c.transport().link.device().emergency_stops, 1);
+    }
+}
+
+/// A link that answers every message with the same error, or with nothing at all.
+struct Answers {
+    error: Option<&'static str>,
+    sent: usize,
+    pending: VecDeque<String>,
+}
+
+impl JsonRpcTransport for Answers {
+    fn send(&mut self, text: &str) -> io::Result<()> {
+        self.sent += 1;
+        if let Some(message) = self.error {
+            let id = text
+                .split(r#""id":"#)
+                .nth(1)
+                .map(|t| {
+                    t.chars()
+                        .take_while(char::is_ascii_digit)
+                        .collect::<String>()
+                })
+                .unwrap_or_default();
+            self.pending.push_back(format!(
+                r#"{{"jsonrpc":"2.0","error":{{"code":503,"message":"{message}"}},"id":{id}}}"#
+            ));
+        }
+        Ok(())
+    }
+
+    fn recv(&mut self, _timeout: Duration) -> io::Result<Option<String>> {
+        Ok(self.pending.pop_front())
+    }
+}
+
+#[test]
+fn a_stop_that_klipper_refuses_or_does_not_answer_is_not_told_as_done() {
+    for error in [Some("Klippy Disconnected"), None] {
+        let mut c = KlipperController::new(Answers {
+            error,
+            sent: 0,
+            pending: VecDeque::new(),
+        });
+        let e = c.command(Command::EmergencyStop).unwrap_err();
+        match error {
+            Some(_) => assert_eq!(e.code(), Some(E_SHUTDOWN), "{e:?}"),
+            None => assert_eq!(e, Error::Timeout),
+        }
+        assert!(c.halted());
+        assert_eq!(c.transport().sent, klipper::STOP_TRIES as usize);
     }
 }
 
