@@ -385,12 +385,22 @@ public:
     /// True once a job ended and the screen has not yet asked the server how: the application sends `report_request` and gives the answer to `on_report`.
     bool want_report() const { return unreported_ && !job_id_.empty(); }
     Request report_request() const { return want_report() ? job_report_request(job_id_) : Request{}; }
-    /// The answer to `report_request`: a job that is `done` stays finished; one that was cancelled or failed becomes `Stopped`, with the holes (paths) it did. Any
-    /// answer ends the asking. True when the answer said how the job ended.
+    /// How many answers that do not say how the job ended are taken before the screen gives up asking (one for each reading of the fleet).
+    static constexpr int kReportTries = 10;
+
+    /// The answer to `report_request`: a job that is `done` stays finished; one that was cancelled or failed becomes `Stopped`, with the holes (paths) it did. A
+    /// readable 200 ends the asking, and so does a 404 (the server does not know the job any more). Anything else (a passing error, a login that ran out, a body that
+    /// cannot be read) is asked again, `kReportTries` times at most; when the screen gives up, `take_end_unknown` says so. True when the answer said how the job ended.
     bool on_report(const Response& r) {
-        unreported_ = false;
+        if (!unreported_) return false;
         JobReport j;
-        if (stage_ != Stage::Finished || r.status != 200 || !parse_job_report(r.body, j)) return false;
+        const bool read = r.status == 200 && parse_job_report(r.body, j);
+        if (!read && r.status != 404 && ++report_tries_ < kReportTries) return false;
+        unreported_ = false;
+        if (stage_ != Stage::Finished || !read) {
+            end_unknown_ = stage_ == Stage::Finished;
+            return false;
+        }
         if (j.state == "done") {
             reported_done_ = true;
             outcome_ = Outcome::Done;
@@ -409,6 +419,13 @@ public:
             return true;
         }
         return false;
+    }
+
+    /// True once after the screen gave up asking how the job ended: the application says that it does not know.
+    bool take_end_unknown() {
+        const bool was = end_unknown_;
+        end_unknown_ = false;
+        return was;
     }
 
     /// How the job in turn ended. `Done` only when the server said `done`; a job that left the machine and was not asked about yet is `None`, not finished.
@@ -607,6 +624,8 @@ private:
         pause_.clear();
         question_.clear();
         unreported_ = false;
+        report_tries_ = 0;
+        end_unknown_ = false;
         reported_done_ = false;
         no_work_ = false;
         resume_sent_ = false;
@@ -629,7 +648,8 @@ private:
     std::string question_;
     int percent_ = 0;
     int done_ = 0, total_ = 0;
-    bool unreported_ = false, reported_done_ = false;
+    bool unreported_ = false, reported_done_ = false, end_unknown_ = false;
+    int report_tries_ = 0;
     Outcome outcome_ = Outcome::None;
     std::vector<SpindleNote> notes_;
     PlanView plan_;

@@ -38,7 +38,7 @@ enum class T : unsigned {
     WhyNoSpindleHere, SrvDegraded,
     ResumeStarts, ResumeRefused, PowerStarts, PlungeStarts,
     HeldClear, HeldPower, HeldPlunge, JogUnknown,
-    CfgLocalTls,
+    CfgLocalTls, JogNoTable, JobEndUnknown,
     Count
 };
 
@@ -190,6 +190,8 @@ inline const Row& text_row(T t) {
         {"The spindle turns: Resume moves the head and takes the tool down into the work", "El husillo gira: Reanudar mueve el cabezal y baja la herramienta a la pieza", "Il mandrino gira: Riprendi muove la testa e fa scendere l'utensile nel pezzo", "Spindel läuft: Fortsetzen bewegt den Kopf und taucht das Werkzeug ins Werkstück", "La broche tourne : Reprendre déplace la tête et descend l'outil dans la pièce", "O fuso roda: Retomar move a cabeça e desce a ferramenta para a peça", "主轴在转：按继续移动加工头，刀具下到工件中", "スピンドル回転中：再開でヘッドが動き、工具がワークに下ります"},
         {"The place of the head is not known yet: wait for the position from the server", "Aún no se conoce dónde está el cabezal: espere la posición del servidor", "La posizione della testa non è ancora nota: attendere la posizione dal server", "Die Position des Kopfes ist noch nicht bekannt: auf die Position vom Server warten", "La position de la tête n'est pas encore connue : attendez la position du serveur", "A posição da cabeça ainda não é conhecida: aguarde a posição do servidor", "尚不知道刀头位置：请等待服务器的位置", "ヘッドの位置がまだ分かりません：サーバーの位置を待ってください"},
         {"A .local name needs server_tls on and server_pin: nothing is sent", "Un nombre .local exige server_tls on y server_pin: no se envía nada", "Un nome .local richiede server_tls on e server_pin: non si invia nulla", "Ein .local-Name braucht server_tls on und server_pin: nichts wird gesendet", "Un nom .local exige server_tls on et server_pin : rien n'est envoyé", "Um nome .local exige server_tls on e server_pin: nada é enviado", "名称以 .local 结尾时须开启 server_tls 并填写 server_pin：不发送任何内容", "名前が .local なら server_tls と server_pin が必要です：何も送信しません"},
+        {"The size of the table is not known: no moves in X or Y", "No se conoce el tamaño de la mesa: no hay movimientos en X ni en Y", "La dimensione del piano non è nota: nessun movimento in X o Y", "Die Tischgröße ist nicht bekannt: keine Bewegung in X oder Y", "La taille de la table n'est pas connue : aucun mouvement en X ou Y", "O tamanho da mesa não é conhecido: não há movimentos em X nem em Y", "不知道工作台的大小：无法移动X和Y", "テーブルの大きさが分かりません：XとYは移動できません"},
+        {"The server does not say how the job ended: check the machine", "El servidor no dice cómo acabó el trabajo: revise la máquina", "Il server non dice come è finito il lavoro: controllare la macchina", "Der Server sagt nicht, wie der Auftrag endete: Maschine prüfen", "Le serveur ne dit pas comment le travail s'est terminé : vérifiez la machine", "O servidor não diz como o trabalho terminou: verifique a máquina", "服务器没有说明作业结果：请检查机床", "サーバーがジョブの結果を返しません：マシンを確認してください"},
     }};
     return rows[static_cast<std::size_t>(t)];
 }
