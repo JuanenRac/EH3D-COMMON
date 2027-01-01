@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Server panel:** an advanced section for the certificate pins and their switch, plain HTTP outside the local network, the keychain and the largest answer; a program shows it with `ServerPanel::with_advanced_settings()`, in the eight languages.
 - **Controllers (GRBL simulator):** `M0` keeps its `ok`, and the lines behind it, until the resume; a move sent while the feed is held or the safety door is open is made at the resume, and a jog is refused there (`error:8`), as the firmware does.
 - **Controllers: `Capabilities` says how a pause works** (`pause_between_lines`: Marlin and Klipper can only stop sending lines; holding them out of turn stops the job).
 - **Controllers (`eh3d-controller`, safety):** on GRBL (also grblHAL and FluidNC) a link that fails on a line now gets the stop tried, as a line with no answer does: feed hold or jog cancel with the safety door byte, or a reset during a homing. A reset that could not be written no longer makes the next greeting of the controller pass as expected. Tried on simulated links only.

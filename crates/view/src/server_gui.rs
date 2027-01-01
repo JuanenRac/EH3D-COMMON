@@ -219,6 +219,25 @@ fn form(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang, action: &mut Opt
     }
 }
 
+/// The advanced section, closed until the person opens it: each box under its words, as wide as the column allows.
+fn advanced(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang) {
+    egui::CollapsingHeader::new(tr(lang, ServerText::Advanced))
+        .id_salt("eh3d_server_advanced")
+        .show(ui, |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+            ui.label(tr(lang, Field::TlsPin.label()));
+            text_box(ui, &mut panel.form.tls_pin, FIELD);
+            let pinning = tr(lang, Field::TlsPinning.label());
+            ui.checkbox(&mut panel.form.tls_pinning, pinning);
+            let plain = tr(lang, Field::PlainAnyHost.label());
+            ui.checkbox(&mut panel.form.plain_any_host, plain);
+            let keychain = tr(lang, Field::TokenKeychain.label());
+            ui.checkbox(&mut panel.form.token_keychain, keychain);
+            ui.label(tr(lang, Field::MaxAnswerMib.label()));
+            text_box(ui, &mut panel.form.max_answer_mib, SHORT_FIELD);
+        });
+}
+
 /// The indicator of the link for the corner of any window: a dot of the colour of the state and its word, with the longer text (and what the person can
 /// do about it) on hover. It reads nothing and sends nothing; give it the badge of the panel (`panel.badge()`) or of a tracker.
 pub fn link_badge(ui: &mut egui::Ui, badge: LinkBadge, lang: Lang) -> egui::Response {
@@ -392,6 +411,9 @@ fn contents(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang) -> Option<Ac
 
     // the boxes
     form(ui, panel, lang, &mut action);
+    if panel.offers_advanced() {
+        advanced(ui, panel, lang);
+    }
 
     // what is wrong with the boxes
     for issue in panel.form.issues() {
@@ -611,6 +633,23 @@ mod tests {
                 ] {
                     assert!(has(&texts, tr(lang, key)), "{what} {key:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn the_advanced_section_is_offered_only_to_a_program_that_asks_for_it() {
+        for lang in Lang::ALL {
+            for width in [180.0, 420.0, 800.0] {
+                let head = tr(lang, ServerText::Advanced);
+                let mut panel = full_panel();
+                let (texts, _) = draw(&mut panel, lang, width);
+                assert!(!has(&texts, head), "{lang:?} {width}");
+                let mut panel = full_panel().with_advanced_settings();
+                let (texts, right) = draw(&mut panel, lang, width);
+                let what = format!("{lang:?} {width}");
+                assert_inside(&texts, right, width, &what);
+                assert!(has(&texts, head), "{what}");
             }
         }
     }
