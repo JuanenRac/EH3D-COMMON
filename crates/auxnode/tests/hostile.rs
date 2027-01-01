@@ -9,7 +9,7 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::{Duration, Instant};
 
-use eh3d_auxnode::{parse_response, Light, Measure, Status};
+use eh3d_aux::{parse_response, Light, Measure, Status};
 
 /// The pieces a damaged copy may be given in the middle.
 const PIECES: [&str; 12] = [

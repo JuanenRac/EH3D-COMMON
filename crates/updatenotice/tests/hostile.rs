@@ -9,8 +9,8 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::{Duration, Instant};
 
-use eh3d_updatenotice::release::{check_record, parse_latest};
-use eh3d_updatenotice::Settings;
+use eh3d_update_notice::release::{check_record, parse_latest};
+use eh3d_update_notice::Settings;
 
 /// The pieces a damaged copy may be given in the middle.
 const PIECES: [&str; 12] = [
