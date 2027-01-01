@@ -61,6 +61,18 @@ fn edited_values_come_back_through_the_file() {
 }
 
 #[test]
+fn a_folder_with_blanks_is_written_whole_and_read_back() {
+    let text = read("DRILLPRO.DCF");
+    let cfg = config::parse(&text).unwrap();
+    let settings = cfg.settings().unwrap();
+    let out = config::rewrite(&text, &settings, r"C:\My Jobs\New Boards", "*.DRL", false);
+    let back = config::parse(&out).unwrap();
+    assert_eq!(back.directory, r"C:\My Jobs\New Boards");
+    assert_eq!(back.default_extension, "*.DRL");
+    assert_eq!(back.settings().unwrap(), settings);
+}
+
+#[test]
 fn the_tool_tables_keep_their_comment_lines_when_they_are_written_back() {
     let text = read("DRILLPRO.DTD");
     let table = drill_tools::parse(&text);
