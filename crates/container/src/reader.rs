@@ -15,6 +15,8 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
@@ -64,6 +66,8 @@ pub struct Container<R: Read + Seek> {
     index: HashMap<String, usize>,
     archive: ZipArchive<Clipped<R>>,
     spent: Duration,
+    /// The nanoseconds waited for the source (a disk, a network drive), which the time budget does not count.
+    waited: Arc<AtomicU64>,
 }
 
 /// The archive as the ZIP library is let to see it: it ends with the end record that was checked
@@ -75,6 +79,13 @@ pub(crate) struct Clipped<R> {
     /// The offset of the two bytes of the comment length in the end record.
     comment_length: u64,
     position: u64,
+    waited: Arc<AtomicU64>,
+}
+
+/// Adds the time since `since` to what was waited for the source.
+fn note_wait(waited: &AtomicU64, since: Instant) {
+    let nanos = u64::try_from(since.elapsed().as_nanos()).unwrap_or(u64::MAX);
+    waited.fetch_add(nanos, Ordering::Relaxed);
 }
 
 impl<R> Clipped<R> {
@@ -90,7 +101,10 @@ impl<R: Read> Read for Clipped<R> {
         if want == 0 {
             return Ok(0);
         }
-        let n = self.inner.read(&mut out[..want])?;
+        let since = Instant::now();
+        let read = self.inner.read(&mut out[..want]);
+        note_wait(&self.waited, since);
+        let n = read?;
         for (i, byte) in out[..n].iter_mut().enumerate() {
             if self.position + i as u64 >= self.comment_length {
                 *byte = 0;
@@ -111,7 +125,10 @@ impl<R: Read + Seek> Seek for Clipped<R> {
         self.position = target.ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "a seek before the start")
         })?;
-        self.inner.seek(SeekFrom::Start(self.position))?;
+        let since = Instant::now();
+        let sought = self.inner.seek(SeekFrom::Start(self.position));
+        note_wait(&self.waited, since);
+        sought?;
         Ok(self.position)
     }
 }
@@ -640,7 +657,9 @@ impl<R: Read + Seek> Container<R> {
             .enumerate()
             .map(|(i, e)| (e.name.clone(), i))
             .collect();
+        let waited = Arc::new(AtomicU64::new(0));
         let clipped = Clipped {
+            waited: Arc::clone(&waited),
             inner: reader,
             comment_length: directory.end_record + EOCD_LEN as u64 - 2,
             position: 0,
@@ -656,6 +675,7 @@ impl<R: Read + Seek> Container<R> {
             index,
             archive,
             spent: Duration::ZERO,
+            waited,
         })
     }
 
@@ -732,6 +752,7 @@ impl<R: Read + Seek> Container<R> {
             limit,
             budget,
             spent: &mut self.spent,
+            waited: Arc::clone(&self.waited),
             read: 0,
         })
     }
@@ -953,6 +974,7 @@ pub struct EntryReader<'a, R: Read> {
     limit: u64,
     budget: crate::spec::Budget,
     spent: &'a mut Duration,
+    waited: Arc<AtomicU64>,
     read: u64,
 }
 
@@ -965,8 +987,16 @@ impl<R: Read> Read for EntryReader<'_, R> {
         let want = buf
             .len()
             .min(usize::try_from(allowed).unwrap_or(usize::MAX));
+        let waited_before = self.waited.load(Ordering::Relaxed);
         let result = self.inner.read(&mut buf[..want]);
-        *self.spent += started.elapsed();
+        let waited = self
+            .waited
+            .load(Ordering::Relaxed)
+            .saturating_sub(waited_before);
+        // only the work of decompressing counts: a slow drive is not a suspicious package
+        *self.spent += started
+            .elapsed()
+            .saturating_sub(Duration::from_nanos(waited));
         let n = match result {
             Ok(n) => n,
             Err(e) => {
