@@ -31,5 +31,6 @@ Importers: `from_profile_json` (the profile of the manufacturing-profile program
 
 ## What is not done yet
 
+* No program of the suite uses the manufacturer profiles (`eh3d-profiles`) yet, and the crate comes with an empty catalog: it is written and tested, but neither the PCB program nor the manufacturing-profile program reads it.
 * EH3D-TOOL-MANAGER uses the catalog of tools (`eh3d-tools`); the other programs keep their own tables until each one moves to the crates in its own version.
 * The importers of the formats of other makers (a tool library of a CAM program, a library of footprints of a design program) are not written: only what the programs of the suite already read.

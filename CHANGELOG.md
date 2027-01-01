@@ -64,6 +64,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- `docs/CATALOGS.md` says that no program of the suite uses the manufacturer profiles yet and that their catalog is empty.
 - The README files and the security notes contradicted the code: they gave two maturities, said that no program used the project container and that there was one node only, and did not tell the two project formats apart. The README files now list which programs use each crate.
 - When the thread that draws a PDF ended by itself, the viewer went on waiting for it for ever. It now says that it stopped.
 - The simulated controllers hid faults: the simulated GRBL did not move for a line of coordinates alone and took inches as millimetres, and the simulated machine read `G91.1` as `G91`.
