@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Readers of text from outside have size limits and tests with damaged input (fix):** a data file of filaments or resins over 1 MiB (`eh3d-printmaterials`), a theme of the user over 64 KiB (`eh3d-view`) and a profile of the analyser over 64 KiB (`eh3d-inspect`) are refused before they are read. The answers of the auxiliary node, the answer about a release, the settings of the update notice, the theme, the data files, the profile and the picture of the camera are now given damaged copies from a fixed seed, with no panic and no slow input asked of them. The picture that is damaged is a whole small JPEG, so the copies reach the decoder past its first table.
 - **Server panel:** an advanced section for the certificate pins and their switch, plain HTTP outside the local network, the keychain and the largest answer; a program shows it with `ServerPanel::with_advanced_settings()`, in the eight languages.
 - **Controllers (GRBL simulator):** `M0` keeps its `ok`, and the lines behind it, until the resume; a move sent while the feed is held or the safety door is open is made at the resume, and a jog is refused there (`error:8`), as the firmware does.
 - **Controllers: `Capabilities` says how a pause works** (`pause_between_lines`: Marlin and Klipper can only stop sending lines; holding them out of turn stops the job).

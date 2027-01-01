@@ -96,6 +96,9 @@ pub struct Theme {
     pub glow: bool,
 }
 
+/// The largest text of a theme of the user that is read.
+pub const MAX_THEME_BYTES: usize = 64 * 1024;
+
 fn c(hex: &str) -> Rgb {
     Rgb::from_hex(hex).expect("a colour written in this file")
 }
@@ -412,6 +415,10 @@ impl Theme {
     /// A theme of the user: a text of `key = value` lines (`#` starts a comment). `base` names the theme it starts from; the colours
     /// are `#rrggbb`; `corner` is square, cut or round; `glow` is on or off. An unknown key or a wrong value is an error.
     pub fn from_text(text: &str) -> Result<Theme, String> {
+        // a theme is a few dozen short lines; a much larger text is not one
+        if text.len() > MAX_THEME_BYTES {
+            return Err("the theme is larger than 64 KiB".to_string());
+        }
         let mut t = Theme::forge();
         // the base first, wherever it is written
         for line in text.lines() {

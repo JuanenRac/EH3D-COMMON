@@ -126,8 +126,23 @@ impl ResinCriteria {
     }
 }
 
+/// The largest data file of filaments or resins that is read.
+pub const MAX_FILE_BYTES: usize = 1 << 20;
+
+/// Refuses a data file that is larger than [`MAX_FILE_BYTES`] before anything in it is read.
+fn within_size(name: &str, text: &str) -> Result<(), PmError> {
+    if text.len() > MAX_FILE_BYTES {
+        return Err(PmError::Parse {
+            file: name.to_owned(),
+            message: "the file is larger than 1 MiB".to_owned(),
+        });
+    }
+    Ok(())
+}
+
 /// Parses a data file of filaments (the name is for the error messages).
 pub fn parse_filament_file(name: &str, text: &str) -> Result<FilamentFile, PmError> {
+    within_size(name, text)?;
     serde_json::from_str(text).map_err(|e| PmError::Parse {
         file: name.to_owned(),
         message: e.to_string(),
@@ -136,6 +151,7 @@ pub fn parse_filament_file(name: &str, text: &str) -> Result<FilamentFile, PmErr
 
 /// Parses a data file of resins (the name is for the error messages).
 pub fn parse_resin_file(name: &str, text: &str) -> Result<ResinFile, PmError> {
+    within_size(name, text)?;
     serde_json::from_str(text).map_err(|e| PmError::Parse {
         file: name.to_owned(),
         message: e.to_string(),
