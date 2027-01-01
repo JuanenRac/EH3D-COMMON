@@ -7,6 +7,7 @@
 //! are there; it never waits for the library. A newer request of a page or of a search makes the
 //! older ones be dropped, and a search gives way to a page between two pages.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
@@ -37,7 +38,7 @@ pub enum Reply {
     Opened {
         pages: u32,
     },
-    /// The document could not be opened; nothing else follows.
+    /// The document could not be opened, or its thread has stopped; nothing else follows.
     Failed(ViewerError),
     Page {
         ticket: u64,
@@ -142,6 +143,8 @@ pub struct PdfSession {
     replies: Receiver<Reply>,
     newest: Arc<AtomicU64>,
     tickets: u64,
+    /// The failure that ends the document has been told.
+    ended: Cell<bool>,
 }
 
 impl PdfSession {
@@ -172,6 +175,7 @@ impl PdfSession {
             replies,
             newest,
             tickets: 0,
+            ended: Cell::new(false),
         })
     }
 
@@ -196,13 +200,78 @@ impl PdfSession {
         });
     }
 
-    /// An answer, if one is ready.
+    /// An answer, if one is ready. A thread that has ended without saying why is told once, so that nobody waits for it for ever.
     pub fn poll(&self) -> Option<Reply> {
-        self.replies.try_recv().ok()
+        let reply = match self.replies.try_recv() {
+            Ok(reply) => reply,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => {
+                if self.ended.get() {
+                    return None;
+                }
+                Reply::Failed(ViewerError::Damaged("the PDF thread stopped".into()))
+            }
+        };
+        if matches!(reply, Reply::Failed(_)) {
+            self.ended.set(true);
+        }
+        Some(reply)
     }
 
     /// Waits at most `timeout` for an answer; `None` when none came or the thread has ended.
     pub fn wait(&self, timeout: Duration) -> Option<Reply> {
         self.replies.recv_timeout(timeout).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pdf::view::Zoom;
+
+    struct Dies;
+
+    impl PdfDocument for Dies {
+        fn page_count(&self) -> u32 {
+            1
+        }
+        fn page_size(&self, _: u32) -> Result<(f32, f32), ViewerError> {
+            panic!("the engine stopped")
+        }
+        fn render(&self, _: u32, _: u32, _: u32) -> Result<Raster, ViewerError> {
+            Err(ViewerError::Unsupported)
+        }
+        fn find(&self, _: u32, _: &str, _: usize) -> Result<Vec<Hit>, ViewerError> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn a_thread_that_ends_by_itself_is_told_once() {
+        let mut session = PdfSession::start(
+            || Ok(Box::new(Dies) as Box<dyn PdfDocument>),
+            ViewerLimits::default(),
+        )
+        .unwrap();
+        let spec = RenderSpec {
+            zoom: Zoom::FitWidth,
+            area_width: 100,
+            pixels_per_point: 1.0,
+            max_side: 1000,
+        };
+        session.render(0, spec);
+        let mut said = Vec::new();
+        for _ in 0..1000 {
+            match session.poll() {
+                Some(Reply::Failed(e)) => {
+                    said.push(e);
+                    break;
+                }
+                Some(_) => {}
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        assert_eq!(said.len(), 1);
+        assert_eq!(session.poll(), None);
     }
 }

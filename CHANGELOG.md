@@ -64,6 +64,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- When the thread that draws a PDF ended by itself, the viewer went on waiting for it for ever. It now says that it stopped.
 - The simulated controllers hid faults: the simulated GRBL did not move for a line of coordinates alone and took inches as millimetres, and the simulated machine read `G91.1` as `G91`.
 
 ## [0.5.7] - Stops that are honest: Klipper, Marlin and the touch screens
