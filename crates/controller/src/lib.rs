@@ -199,6 +199,9 @@ pub struct Capabilities {
     pub tool_changer: bool,
     /// The controller takes G-code lines; the others take moves.
     pub gcode: bool,
+    /// The controller cannot hold the move in progress (Marlin, Klipper): a pause is the program sending no more lines, and what is sent out
+    /// of turn to hold it ([`urgent::Urgent::Hold`]) stops the job instead. Where it is `false`, `pause` says whether the controller holds.
+    pub pause_between_lines: bool,
 }
 
 /// What the machine is doing.
@@ -377,6 +380,35 @@ pub trait Controller {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_controller_says_when_it_can_only_be_paused_between_lines() {
+        let t = crate::mock::MockTransport::default;
+        let klipper = crate::klippersim::RpcLink::new(
+            crate::klippersim::KlipperDevice::new(),
+            crate::wire::Impair::clean(),
+        );
+        assert!(
+            crate::marlin::MarlinController::new(t())
+                .capabilities()
+                .pause_between_lines
+        );
+        assert!(
+            crate::klipper::KlipperController::new(klipper)
+                .capabilities()
+                .pause_between_lines
+        );
+        assert!(
+            !crate::grbl::GrblController::new(t())
+                .capabilities()
+                .pause_between_lines
+        );
+        assert!(
+            !crate::sim::SimController::new()
+                .capabilities()
+                .pause_between_lines
+        );
+    }
 
     #[test]
     fn every_controller_that_reaches_a_machine_can_take_a_stop_out_of_turn() {

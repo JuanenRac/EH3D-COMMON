@@ -543,6 +543,9 @@ dependencies = [
 name = "eh3d-aux"
 version = "0.0.1"
 dependencies = [
+ "eh3d-serverclient",
+ "rcgen",
+ "rustls",
  "serde_json",
 ]
 

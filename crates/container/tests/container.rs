@@ -526,6 +526,31 @@ fn rule_012_refuses_what_exceeds_the_memory_or_time_budget() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A source that takes its time for every read, like a slow network drive.
+struct SlowSource(Cursor<Vec<u8>>);
+
+impl Read for SlowSource {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        self.0.read(out)
+    }
+}
+
+impl std::io::Seek for SlowSource {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+#[test]
+fn a_slow_drive_does_not_use_up_the_time_budget() {
+    let mut tight = spec();
+    tight.budget.max_millis = 25;
+    let source = SlowSource(Cursor::new(raw_zip(&[Raw::file("design/a", &[1u8; 100])])));
+    let mut c = Container::open(source, &tight).unwrap();
+    assert_eq!(c.read_limited("design/a", 100).unwrap().len(), 100);
+}
+
 #[test]
 fn rule_013_checks_the_version_before_the_roots() {
     let spec = spec(); // knows 0.1 and refuses newer minors

@@ -10,6 +10,9 @@
 //!
 //! A pause is the feed hold (`!`), which leaves the spindle turning. [`GrblController::with_spindle_stop_on_pause`] (off by default) adds the
 //! safety door byte (`0x84`), with which the firmware also turns the spindle and the coolant off, and turns them on again when it resumes.
+//!
+//! A line that gets no answer is not left running, whatever that option says: a homing is reset, and a jog is cancelled or anything else held
+//! with the safety door byte behind it, so that the tool is turned off too. The same is tried when the link fails on a line.
 
 use std::io;
 use std::time::{Duration, Instant};
@@ -418,6 +421,31 @@ impl<T: LineTransport> GrblController<T> {
             Kind::Homing => self.timeouts.homing,
             Kind::Jog => self.timeouts.jog,
         };
+        let done = self.exchange_line(text, kind, limit);
+        if matches!(done, Err(Error::Link(_))) {
+            // the link failed with the machine possibly moving: the stop is tried all the same, as the bytes may still get through
+            self.resync = true;
+            self.stop_unanswered(kind);
+        }
+        done
+    }
+
+    /// Never leaves the machine moving nor the tool turning: a homing cycle ignores a hold, so it is reset (which stops the tool too); a
+    /// jog is cancelled and the rest is held, and the safety door byte behind either turns the spindle and the coolant off. Each byte is
+    /// tried whatever became of the one before.
+    fn stop_unanswered(&mut self, kind: Kind) {
+        let bytes: &[u8] = match kind {
+            Kind::Homing => &[RESET],
+            Kind::Jog => &[JOG_CANCEL, SAFETY_DOOR],
+            Kind::Plain => &[HOLD, SAFETY_DOOR],
+        };
+        for &b in bytes {
+            let _ = self.byte(b);
+        }
+    }
+
+    /// Writes one line and waits for its end.
+    fn exchange_line(&mut self, text: &str, kind: Kind, limit: Duration) -> Result<(), Error> {
         // what was asked to go out of turn goes first
         self.check_urgent()?;
         self.drain_late()?;
@@ -455,12 +483,7 @@ impl<T: LineTransport> GrblController<T> {
         }
         if done == Err(Error::Timeout) {
             self.resync = true;
-            // never leave the machine moving: a homing cycle ignores a hold, so it is reset; a jog is cancelled; the rest is held
-            let _ = self.byte(match kind {
-                Kind::Homing => RESET,
-                Kind::Jog => JOG_CANCEL,
-                Kind::Plain => HOLD,
-            });
+            self.stop_unanswered(kind);
         }
         done
     }
@@ -524,10 +547,12 @@ impl<T: LineTransport> GrblController<T> {
     }
 
     fn byte(&mut self, b: u8) -> Result<(), Error> {
+        self.transport.write_all(&[b]).map_err(Self::link)?;
+        // only a reset that went out has a greeting to be expected: otherwise the next one is a restart of the controller by itself
         if b == RESET {
             self.reset_sent = true;
         }
-        self.transport.write_all(&[b]).map_err(Self::link)
+        Ok(())
     }
 }
 
@@ -689,6 +714,7 @@ impl<T: LineTransport> Controller for GrblController<T> {
             emergency_stop: true,
             tool_changer: false,
             gcode: true,
+            pause_between_lines: false,
         }
     }
 
@@ -846,6 +872,57 @@ mod tests {
     use super::*;
     use crate::mock::MockTransport;
     use crate::urgent::Urgent;
+
+    /// A link that fails: its first `failing_writes` writes are lost, and nothing can be read from it.
+    struct BrokenLink {
+        tried: Vec<u8>,
+        failing_writes: usize,
+    }
+
+    impl LineTransport for BrokenLink {
+        fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+            self.tried.extend_from_slice(bytes);
+            if self.failing_writes > 0 {
+                self.failing_writes -= 1;
+                return Err(io::Error::from(io::ErrorKind::BrokenPipe));
+            }
+            Ok(())
+        }
+
+        fn read_line(&mut self, _: Duration) -> io::Result<Option<String>> {
+            Err(io::Error::from(io::ErrorKind::BrokenPipe))
+        }
+    }
+
+    #[test]
+    fn a_link_that_fails_on_a_line_still_gets_the_stop_tried() {
+        for (line, stop) in [
+            ("G1 X10 F100", &[HOLD, SAFETY_DOOR][..]),
+            ("$J=G91X10F100", &[JOG_CANCEL, SAFETY_DOOR][..]),
+            ("$H", &[RESET][..]),
+        ] {
+            // the line is not written at all, or it is and its answer cannot be read; the first byte of the stop may be lost too
+            for failing_writes in [0, 1, 2] {
+                let mut c = GrblController::new(BrokenLink {
+                    tried: Vec::new(),
+                    failing_writes,
+                });
+                assert!(
+                    matches!(c.send_line(line), Err(Error::Link(_))),
+                    "{line} {failing_writes}"
+                );
+                let mut want = format!("{line}\n").into_bytes();
+                want.extend_from_slice(stop);
+                assert_eq!(c.transport().tried, want, "{line} {failing_writes}");
+                // a reset that did not go out has no greeting to be expected
+                assert_eq!(
+                    c.reset_sent,
+                    stop == [RESET] && failing_writes < 2,
+                    "{line} {failing_writes}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn the_longest_travel_is_read_from_the_settings_of_the_controller() {
@@ -1337,10 +1414,10 @@ mod tests {
         assert_eq!(c.transport().written.last(), Some(&0x18));
         let mut c = GrblController::new(MockTransport::default()).with_timeouts(quick);
         assert_eq!(c.send_line("$J=G91X5F100"), Err(Error::Timeout));
-        assert_eq!(c.transport().written.last(), Some(&0x85));
+        assert!(c.transport().written.ends_with(&[JOG_CANCEL, SAFETY_DOOR]));
         let mut c = GrblController::new(MockTransport::default()).with_timeouts(quick);
         assert_eq!(c.send_line("G1 X5 F100"), Err(Error::Timeout));
-        assert_eq!(c.transport().written.last(), Some(&b'!'));
+        assert!(c.transport().written.ends_with(&[b'!', SAFETY_DOOR]));
     }
 
     #[test]
@@ -1514,8 +1591,8 @@ mod tests {
         let t0 = Instant::now();
         assert_eq!(c.send_line("G1 X5 F100"), Err(Error::Timeout));
         assert!(t0.elapsed() < Duration::from_secs(5));
-        // it asked how the machine was a few times and then held it
-        assert_eq!(c.transport().written.last(), Some(&b'!'));
+        // it asked how the machine was a few times and then held it, with the tool off
+        assert!(c.transport().written.ends_with(&[b'!', SAFETY_DOOR]));
         assert!(c.transport().written.iter().filter(|&&b| b == b'?').count() >= 2);
     }
 

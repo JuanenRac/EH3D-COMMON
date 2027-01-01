@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Server panel:** an advanced section for the certificate pins and their switch, plain HTTP outside the local network, the keychain and the largest answer; a program shows it with `ServerPanel::with_advanced_settings()`, in the eight languages.
+- **Controllers (GRBL simulator):** `M0` keeps its `ok`, and the lines behind it, until the resume; a move sent while the feed is held or the safety door is open is made at the resume, and a jog is refused there (`error:8`), as the firmware does.
+- **Controllers: `Capabilities` says how a pause works** (`pause_between_lines`: Marlin and Klipper can only stop sending lines; holding them out of turn stops the job).
+- **Controllers (`eh3d-controller`, safety):** on GRBL (also grblHAL and FluidNC) a link that fails on a line now gets the stop tried, as a line with no answer does: feed hold or jog cancel with the safety door byte, or a reset during a homing. A reset that could not be written no longer makes the next greeting of the controller pass as expected. Tried on simulated links only.
+- **Controllers (`eh3d-controller`, safety):** on Marlin a line of coordinates with no `G` code (`X10`) that gets no answer is stopped, and the spindle and the coolant are turned off, as for any other move. Tried on the simulator only.
+- **Controllers (`eh3d-controller`, behaviour change):** the basic simulator of a demo machine runs the programs the CAM of the suite writes: the arcs `G2`/`G3` of the XY plane (the whole path is held to the travel), the probe `G38.2` on a surface at the work zero (`probe_surface_z_mm`), the dwell `G4`, the pauses `M0` and `M6` (the machine is held until it is resumed or the program goes on), `G40`, `G80`, and the tool length `G43 H`/`G49` from a table that is empty by default (`tool_lengths_mm`). It now says it can probe. A line it refuses changes nothing, and `G41`, `G42`, `G43.1`, `G38.3` and an arc given by its radius are still refused.
+- **Controllers (`eh3d-controller`, safety, behaviour change):** a line that gets no answer turns the tool off as well as stopping the movement. Marlin sends `M5` and `M9` behind the quick stop `M410` of an unanswered move. GRBL (also grblHAL and FluidNC) sends the safety door byte (`0x84`) behind the feed hold or the jog cancel, whether or not the spindle stop on pause is on; the machine stays in the door state until it is resumed (which turns the tool on again) or stopped. Tried on the simulators only.
+- **Controllers (`eh3d-controller`):** the basic simulator of a demo machine takes `G17`, `G54` and `G94`, so that a program that states its modes at the start runs on it instead of being refused. `G18`, `G19`, `G55` to `G59` and `G95` are still refused.
+- **Controllers (`eh3d-controller`):** every error of GRBL and the refused jog of Marlin (109) have their text in the eight languages, instead of the number alone or the English text.
+- **Tools:** the check of the authorship headers refuses a banner that names another repository or file (three scripts had one); an import into the firmware base no longer gives a file it already has to projects that do not carry it (`--widen` does), and `main/image_confirm.hpp` is in the list of the files of the screens.
+- **Packages (`eh3d-container`):** the time budget of the reader counts the decompression only, so that a correct project on a slow or network drive is no longer refused.
+- **Server client (`eh3d-serverclient`):** a redirect is an error instead of an order taken (a queued value waits); a login kept from another run is renewed; a token that cannot be removed at logout is told (`TokenStore::try_clear`); turning the keychain off forgets what it kept, a locked keychain is not taken for "no token" and its tools have 30 s to answer.
+- **Server panel (`eh3d-view`):** a login kept from another run can be closed from the panel.
+- **Auxiliary node (`eh3d-auxnode`):** a link over TLS takes one of several pinned certificates written with commas, as `server_tls_pin` holds them, so that a server whose certificate is being replaced is still reached.
+- **Auxiliary node (`eh3d-auxnode`):** `refused_certificate` reads, from the error of a refused `https://` link, the fingerprint the node showed, so that a program can say that the certificate is missing or has changed.
+- **Auxiliary node (`eh3d-auxnode`):** a node written `https://host` is reached over TLS with its certificate pinned (`Link::with_certificate`); the token is sent only after the node showed that certificate. A node that keeps the connection open after its answer is read up to the length it says. `Link::open_stream` now returns `NodeStream`, and `Link` has the fields `tls` and `certificate`.
+- **Server client (`eh3d-serverclient`):** the pinned handshake of HTTPS is public (`tls::secure`) for the other clients of the suite.
 - **Frame of the windows (`eh3d-dock`):** a workspace name that cannot be saved has its own message, in the eight languages, instead of the one about shortcuts.
 - **Documentation:** the firmware base guide, the catalog and project list documents and the manifest say what uses what today.
 - **Projects (`.eh3dproj`):** a clock set back no longer stops a save; the temporary file has a name of its own and is removed when the save fails.
@@ -53,6 +70,17 @@ All notable changes to this project are documented here.
 - **Readers of fabrication files:** a Gerber flash ends the stroke; an HP-GL number that cannot be read drops its command and is counted; a DXF with an unknown unit, a bad measure or an entity that cannot be followed is refused (`EH3D-FORMATS-017` to `019`), its paper space, hidden and switched-off layers are left out and mirrored arcs are mirrored; positions of a drill file are no longer rounded at each step; the data folder can hold blanks; rewriting a tool table keeps the lines and comments it does not change.
 - **Inspection:** with `fail_on_unknown`, a check with holes out of view, no expected holes or no milling samples is not passed; copper left across a milled channel is reported.
 - **Containers and projects:** an integer beyond 2^53 is refused; the `.bak` copy changes only after the new file is in place; a file of a newer minor version is not written over; manufacturing files are not exported from an encrypted branch; taken copies of sources are told as sources; the summary of a job says when a dry run was not checked.
+
+### Fixed
+
+- `docs/CATALOGS.md` says that no program of the suite uses the manufacturer profiles yet and that their catalog is empty.
+- The README files and the security notes contradicted the code: they gave two maturities, said that no program used the project container and that there was one node only, and did not tell the two project formats apart. The README files now list which programs use each crate.
+- When the thread that draws a PDF ended by itself, the viewer went on waiting for it for ever. It now says that it stopped.
+- The simulated controllers hid faults: the simulated GRBL did not move for a line of coordinates alone and took inches as millimetres, and the simulated machine read `G91.1` as `G91`.
+
+### Added
+
+- An example of the client of the server that runs against the simulated server (`cargo run -p eh3d-serverclient --example sim_server`); the tests run it.
 
 ## [0.5.7] - Stops that are honest: Klipper, Marlin and the touch screens
 

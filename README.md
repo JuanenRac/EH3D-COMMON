@@ -19,24 +19,24 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Stack-Rust-DEA584.svg" alt="Rust">
   <img src="https://img.shields.io/badge/Languages-8-00E5FF.svg" alt="Languages">
   <img src="https://img.shields.io/badge/Version-0.5.7-0f6cbd.svg" alt="Version">
-  <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
+  <img src="https://img.shields.io/badge/Maturity-functional-2EA043.svg" alt="Maturity">
 </p>
 
 ---
 
-**Honesty check - what actually runs today:** a Rust library with the project container (`.eh3dproj`), the metadata of a project, SHA-256 integrity checks, the machine telemetry types and the colours of the suite, plus the firmware base that every ESP32 node of the suite copies (95 files and the tool that keeps the copies identical). 1589 tests run on a computer. The drilling and routing programs and the modern interface read their files and draw their jobs with the shared crates; nothing here has run on a machine or on a board.
+**Honesty check - what actually runs today:** a Rust library with the project container (`.eh3dproj`), the metadata of a project, SHA-256 integrity checks, the machine telemetry types and the colours of the suite, plus the firmware base that every ESP32 node of the suite copies (95 files and the tool that keeps the copies identical). 1612 tests run on a computer. The drilling and routing programs and the modern interface read their files and draw their jobs with the shared crates; nothing here has run on a machine or on a board.
 
 ---
 
-> **Safety and security status:** this library is not a safety system and no machine has been controlled with it. The container detects a package that was damaged or altered by accident, but it is not signed or encrypted: it does not prove who wrote a project. A package from another person is untrusted input, which is why the entry names, sizes and counts are limited.
+> **Safety and security status:** this library is not a safety system and no machine has been controlled with it. The container detects a package that was damaged or altered by accident, but the `.eh3dproj` package is not signed or encrypted: it does not prove who wrote a project (the `.eh3d` project of `eh3d-project` can be signed, and its branches encrypted). A package from another person is untrusted input, which is why the entry names, sizes and counts are limited.
 
 ## 📋 At a glance
 
 | | |
 |---|---|
 | Version | `0.5.7` |
-| Maturity | Scaffolding |
-| Tests | 1589 |
+| Maturity | Functional |
+| Tests | 1612 |
 | Stack | Rust (library crate) and C++17 (firmware base) |
 | On real hardware | Not applicable: a data library, nothing here talks to a machine; the firmware base has never run on a board |
 
@@ -53,10 +53,10 @@ Each line is one part of this repository and the light says how far it is today.
 | Container | 🟡 | `.eh3dproj` is a standard ZIP with a SHA-256 record of every entry; it reads, writes, and refuses damaged, altered, unlisted and unsafe entries. Only its own tests read and write it so far. |
 | Metadata | 🟡 | The metadata of a project (units, zero, layers, tools, toolpaths, fiducials) is validated and carries a semantic format version; there is no migration yet because 1.0.0 is the first format. |
 | Telemetry and theme | 🟡 | Axes, spindle, machine states, the GRBL alarm codes with their severity and the colours of the suite with a contrast check, all tested. |
-| Tests | 🟡 | 1589 tests pass (`cargo test --workspace`): 26 in the modules and 35 on the container of the main crate, and 1528 in the thirty-two shared crates. |
+| Tests | 🟡 | 1612 tests pass (`cargo test --workspace`): 26 in the modules and 35 on the container of the main crate, and 1551 in the thirty-two shared crates. |
 | Security | 🟡 | Unsafe names, oversized or too many entries and any altered entry are refused; the package is not signed or encrypted and has had no independent review. |
 | Firmware base | 🟠 | 95 files kept identical by `tools/sync_firmware_base.py`: 50 shared by the ESP32 nodes EH3D-NODE-BUNGARD and EH3D-NODE-BUNGARD-AUX (48 of them by both, and 33 of them also by EH3D-NODE-PNP-HEAD and EH3D-NODE-PNP-FEEDER; tested only on a computer, through the host tests of those two nodes) and 45 shared by the two touch screens EH3D-NODE-BUNGARD-HMI and EH3D-NODE-HMI-GUI; never run on a board. |
-| Use by other programs | 🟡 | The crates of the workspace are used by EH3D-DRILLPRO, EH3D-ROUTEPRO, EH3D-BUNGARD-GUI, EH3D-PHOENIX-CNC and EH3D-SERVER (by path, so the repositories sit side by side); the project container itself is not used by any program yet. |
+| Use by other programs | 🟡 | The crates of the workspace are used by programs of the suite (by path, so the repositories sit side by side); the table under the introduction says which. |
 | Documentation | 🟡 | README in eight languages, the format description and the firmware-base guide; the CI compares them with the manifest and the changelog. |
 
 ## 🎯 Overview
@@ -75,7 +75,37 @@ Each line is one part of this repository and the light says how far it is today.
 
 ## 🧩 Role in EH3D
 
-EH3D-COMMON is the base of the suite. The crates of its workspace (the view and the themes, the ZIP archives, the files of the Bungard machines, the machine controllers, the file windows and the fleet of the server) are used today by EH3D-DRILLPRO, EH3D-ROUTEPRO, EH3D-BUNGARD-GUI, EH3D-PHOENIX-CNC and EH3D-SERVER; the libraries and the programs that open or save a project are planned to depend on the container, and none of them exists yet. The firmware base of the nodes also lives here: EH3D-NODE-BUNGARD is the first node that uses it.
+EH3D-COMMON is the base of the suite. The programs take the crates of its workspace that they need (table below). It has two project formats: the `.eh3dproj` package, and the `.eh3d` project with one branch for each program (`eh3d-project`). The firmware base of the nodes also lives here, and the EH3D nodes carry a copy of it.
+
+| Crate (`eh3d-`) | Used by (`EH3D-`) |
+|---|---|
+| archive | BUNGARD-GUI, DRILLPRO |
+| attachpanel | PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP |
+| auxnode | BUNGARD-GUI |
+| cli-kit | COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, LAB-BRIDGE, MANUFACTURING-PROFILE, PROJECT-PASSPORT, THERMAL-LAB, VALIDATION-LAB |
+| container | DESIGN-HISTORY, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, SERVER, SUITE-LAUNCHER |
+| controller | AUTOLEVEL, PHOENIX-CNC, SERVER |
+| corpus | AUTOLEVEL, CORE-LIBS, GERBERVIEWER, ISOCAM, STENCILCAM |
+| diagnostic | PHOENIX-PCB, SERVER |
+| dock | PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP |
+| filedialog | PHOENIX-CNC, PHOENIX-PCB |
+| fleet | BUNGARD-GUI, DRILLPRO, SERVER |
+| formats | BUNGARD-GUI, CORE-LIBS, DRILLPRO, ISOCAM, ROUTEPRO |
+| gpucanvas | PHOENIX-PCB |
+| gui-kit | AUTOLEVEL, CAM-DEBUGGER, GERBERVIEWER, ISOCAM, STENCILCAM |
+| i18n | AUTOLEVEL, BUNGARD-GUI, CAM-DEBUGGER, COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, GERBERVIEWER, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PNP, PROJECT-PASSPORT, STENCILCAM, THERMAL-LAB, TOOL-MANAGER, VALIDATION-LAB |
+| image | PHOENIX-LASER, VISION-STUDIO |
+| inspect | BUNGARD-GUI, SERVER |
+| levelling | AUTOLEVEL, BUNGARD-GUI, DRILLPRO, PHOENIX-CNC, ROUTEPRO |
+| materials | BUNGARD-GUI, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, SERVER, THERMAL-LAB, TOOL-MANAGER |
+| printers, printmaterials | PHOENIX-3DP |
+| project | AUTOLEVEL, CAM-DEBUGGER, DESIGN-HISTORY, DRILLPRO, GERBERVIEWER, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, PROJECT-PASSPORT, ROUTEPRO, SERVER, STENCILCAM, SUITE-LAUNCHER |
+| safepath | COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, MANUFACTURING-PROFILE, PROJECT-PASSPORT, THERMAL-LAB, VALIDATION-LAB |
+| serverclient | AUTOLEVEL, BUNGARD-GUI, CAM-DEBUGGER, DRILLPRO, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, STENCILCAM, TOOL-MANAGER, VISION-STUDIO, WATCH |
+| summary | DRILLPRO, PHOENIX-CNC, ROUTEPRO, SERVER |
+| tools | TOOL-MANAGER |
+| updatenotice | BUNGARD-GUI, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PNP, STENCILCAM |
+| view | BUNGARD-GUI, DRILLPRO, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, VISION-STUDIO |
 
 ## 🏛️ Architecture
 
@@ -120,7 +150,7 @@ The container reads files that other people may send, so every check below is a 
 | Inconsistent metadata (empty name, repeated tool id, NaN, negative diameter, a layer outside `layers/`) | `validate` runs before writing and after reading; an invalid project cannot be written |
 | No unsafe code | the crate is `#![forbid(unsafe_code)]` |
 
-**What is not defended:** the package is not signed or encrypted. Whoever can rewrite the entries can also rewrite the integrity record, so it detects damage and accident, not an author. The library has had no independent review. Report a vulnerability privately (see [SECURITY.md](SECURITY.md)).
+**What is not defended:** the `.eh3dproj` package is not signed or encrypted. Whoever can rewrite the entries can also rewrite the integrity record, so it detects damage and accident, not an author. The library has had no independent review. Report a vulnerability privately (see [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Interfaces
 
@@ -200,7 +230,7 @@ python -I tools/sync_firmware_base.py check
 
 ## 🧪 Testing
 
-The suite has 1589 tests (`cargo test --workspace`, run on Windows and Linux in the CI): 26 inside the modules (the metadata and its validation, the alarm codes and machine states, the colours and their WCAG contrast, the build text (the layout, the refusals and the codes)) and 35 on the container (14 of them record how the format behaves today: entry order, exact JSON, ZIP flags and the verdict on 19 damaged packages; the others cover round trips through memory and through a file, the same bytes for the same content, the integrity record, a changed entry, a changed size, an unlisted entry, a missing entry, edited metadata, a file that is not a package, unsafe and hostile entry names, a replaced entry and an invalid project, and a comparison of the description of the format with the code). The CI also runs `cargo fmt --check` and `cargo clippy` with warnings as errors, `python -I tools/ci_validate.py` (manifest, versions, changelog and the eight READMEs) and `tools/sync_firmware_base.py check` (the copies of the firmware base). The host tests of the firmware base (`firmware_base/tests/`) run inside EH3D-NODE-BUNGARD, not here. The thirty-two shared crates add 1528 more: the job archives (8), the files of the Bungard machines, with the HP-GL arcs, circles and scaling and the Gerber and DXF outlines, and the relative mode and the notices of a supposed or unfollowed command (98), the machine controllers on a scripted line (196) and the scene, the views, the themes and the words of the interface in eight languages (88), the Open and Save windows (7), the machines and stations of the server (8) and the height map of the table (17) the client of the node of the drill head, with the ring of LEDs and the picture (10), the reader of PGM and PNG pictures (7), the dry run and the summary before a job (23) and the quality analyser (43): the holes, the milled channels, the quality of the picture, the profile and the verdict, and the shared pieces of the container formats: the integrity record, the content hash, the name rule and canonical JSON, and the generic reader and writer with the strict policy, the `EH3D-PKG` codes and the atomic replacement (89), the `.eh3d` project container with branches: records, references, permissions, seal, signatures, damaged files, the attachments and the command line (160), and the client of the server: login and renewal, the refusals by code with their text in eight languages, retries with growing pauses, the state of the link and a token that is never printed (172), and the docking frame: the layout and its repairs, the geometry of dragging, the text form and the workspaces, the shortcuts and the menus, the proposals for each sector and the drawing with egui (136). The common diagnostic (6), the database of materials, board and machining (104) and the database of printing materials (38) are counted in the same total. The catalog of 3D printers has 26 more. The viewer of attachments has 63. The one classification of files has 18 and the panel of attachments 18. The safe reading of files has 49 and the helper of the private samples 14. The three kits (the languages, the window and the command line) have 50: 6, 25 and 19. The three catalogs have 61: 21, 19 and 21. The canvas of the graphics card has 6, drawn off screen and read back. The optional features add 65 more, each run in the CI: the mDNS resolver of the client (193 tests of the client in all), and the egui drawing of the docking frame (170 in all), of the viewer (65) and of the attachment panel (22) and of the server panel (92 tests of the views crate in all); 4 tests of the viewer use the real PDF library. The figures are those measured on Windows; 4 tests more are marked as ignored and Linux runs one test more in the modules.
+The suite has 1612 tests (`cargo test --workspace`, run on Windows and Linux in the CI): 26 inside the modules (the metadata and its validation, the alarm codes and machine states, the colours and their WCAG contrast, the build text (the layout, the refusals and the codes)) and 35 on the container (14 of them record how the format behaves today: entry order, exact JSON, ZIP flags and the verdict on 19 damaged packages; the others cover round trips through memory and through a file, the same bytes for the same content, the integrity record, a changed entry, a changed size, an unlisted entry, a missing entry, edited metadata, a file that is not a package, unsafe and hostile entry names, a replaced entry and an invalid project, and a comparison of the description of the format with the code). The CI also runs `cargo fmt --check` and `cargo clippy` with warnings as errors, `python -I tools/ci_validate.py` (manifest, versions, changelog and the eight READMEs) and `tools/sync_firmware_base.py check` (the copies of the firmware base). The host tests of the firmware base (`firmware_base/tests/`) run inside EH3D-NODE-BUNGARD, not here. The thirty-two shared crates add 1551 more: the job archives (8), the files of the Bungard machines, with the HP-GL arcs, circles and scaling and the Gerber and DXF outlines, and the relative mode and the notices of a supposed or unfollowed command (99), the machine controllers on a scripted line (214) and the scene, the views, the themes and the words of the interface in eight languages (90), the Open and Save windows (7), the machines and stations of the server (8) and the height map of the table (17) the client of the node of the drill head, with the ring of LEDs and the picture (10), the reader of PGM and PNG pictures (7), the dry run and the summary before a job (23) and the quality analyser (43): the holes, the milled channels, the quality of the picture, the profile and the verdict, and the shared pieces of the container formats: the integrity record, the content hash, the name rule and canonical JSON, and the generic reader and writer with the strict policy, the `EH3D-PKG` codes and the atomic replacement (89), the `.eh3d` project container with branches: records, references, permissions, seal, signatures, damaged files, the attachments and the command line (160), and the client of the server: login and renewal, the refusals by code with their text in eight languages, retries with growing pauses, the state of the link and a token that is never printed (173), and the docking frame: the layout and its repairs, the geometry of dragging, the text form and the workspaces, the shortcuts and the menus, the proposals for each sector and the drawing with egui (136). The common diagnostic (6), the database of materials, board and machining (104) and the database of printing materials (38) are counted in the same total. The catalog of 3D printers has 26 more. The viewer of attachments has 64. The one classification of files has 18 and the panel of attachments 18. The safe reading of files has 49 and the helper of the private samples 14. The three kits (the languages, the window and the command line) have 50: 6, 25 and 19. The three catalogs have 61: 21, 19 and 21. The canvas of the graphics card has 6, drawn off screen and read back. The optional features add 66 more, each run in the CI: the mDNS resolver of the client (194 tests of the client in all), and the egui drawing of the docking frame (170 in all), of the viewer (66) and of the attachment panel (22) and of the server panel (95 tests of the views crate in all); 4 tests of the viewer use the real PDF library. The figures are those measured on Windows; 4 tests more are marked as ignored and Linux runs one test more in the modules.
 
 ## 🏗️ Build & Release
 
@@ -251,16 +281,16 @@ EH3D-COMMON/
 
 **Known limits today**
 
-* No program uses the project container yet, so the format has only been read and written by its own tests.
-* The package is not signed or encrypted, and the library has had no independent review.
+* The project formats have only been exercised on a computer, never with a real machine.
+* The `.eh3dproj` package is not signed or encrypted, and the library has had no independent review.
 * There is no migration, because 1.0.0 is the first format.
-* The firmware base has only been exercised through EH3D-NODE-BUNGARD and has never run on a board; a second node does not exist yet.
+* The firmware base has never run on a board.
 * The library is not published on crates.io.
 
 **Next**
 
 * Make the first program of the suite open and save a project with it (EH3D-CORE-LIBS first).
-* Add the second node to the firmware base and check that the copies stay identical.
+* Check that the copies of the firmware base in all the nodes stay identical.
 * Decide whether packages need an optional signature.
 
 ## 🌍 Languages

@@ -19,24 +19,24 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Stack-Rust-DEA584.svg" alt="Rust">
   <img src="https://img.shields.io/badge/Languages-8-00E5FF.svg" alt="Languages">
   <img src="https://img.shields.io/badge/Version-0.5.7-0f6cbd.svg" alt="Version">
-  <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
+  <img src="https://img.shields.io/badge/Maturity-functional-2EA043.svg" alt="Maturity">
 </p>
 
 ---
 
-**正直さの確認 - 今日実際に動くもの：** プロジェクト コンテナ（`.eh3dproj`）、プロジェクトのメタデータ、SHA-256 による整合性チェック、機械テレメトリの型、スイートの配色を備えた Rust ライブラリと、スイートの ESP32 ノードがすべてコピーして使うファームウェア基盤（95 ファイルと、コピーを同一に保つツール）。1589 件のテストがコンピューター上で動きます。穴あけ・ルーティングのプログラムとモダンなインターフェースは、共有クレートでファイルを読み込み作業を描画しますが、機械でも基板でも実行されたことはありません。
+**正直さの確認 - 今日実際に動くもの：** プロジェクト コンテナ（`.eh3dproj`）、プロジェクトのメタデータ、SHA-256 による整合性チェック、機械テレメトリの型、スイートの配色を備えた Rust ライブラリと、スイートの ESP32 ノードがすべてコピーして使うファームウェア基盤（95 ファイルと、コピーを同一に保つツール）。1612 件のテストがコンピューター上で動きます。穴あけ・ルーティングのプログラムとモダンなインターフェースは、共有クレートでファイルを読み込み作業を描画しますが、機械でも基板でも実行されたことはありません。
 
 ---
 
-> **安全性とセキュリティの現状：** このライブラリは安全装置ではなく、これで機械を制御したことはありません。コンテナは、誤って壊れた、または変更されたパッケージを検出しますが、署名も暗号化もされていないため、誰がプロジェクトを書いたかは証明できません。他人から受け取ったパッケージは信頼できない入力なので、エントリ名・サイズ・数に上限を設けています。
+> **安全性とセキュリティの現状：** このライブラリは安全装置ではなく、これで機械を制御したことはありません。コンテナは、誤って壊れた、または変更されたパッケージを検出しますが、`.eh3dproj` パッケージは署名も暗号化もされていないため、誰がプロジェクトを書いたかは証明できません（`eh3d-project` の `.eh3d` プロジェクトは署名でき、ブランチは暗号化できます）。他人から受け取ったパッケージは信頼できない入力なので、エントリ名・サイズ・数に上限を設けています。
 
 ## 📋 ひと目で
 
 | | |
 |---|---|
 | バージョン | `0.5.7` |
-| 成熟度 | 足場 |
-| テスト | 1589 |
+| 成熟度 | 機能する |
+| テスト | 1612 |
 | 技術スタック | Rust（ライブラリ クレート）と C++17（ファームウェア基盤） |
 | 実機での動作 | 該当なし：データ ライブラリで、機械とは通信しません。ファームウェア基盤は基板で動いたことがありません |
 
@@ -53,10 +53,10 @@ GPL-3.0-or-later - see LICENSE
 | コンテナ | 🟡 | `.eh3dproj` は各エントリの SHA-256 記録を持つ標準の ZIP で、読み書きができ、壊れた・変更された・未記載・危険なエントリを拒否します。今のところ読み書きするのは自身のテストだけです。 |
 | メタデータ | 🟡 | プロジェクトのメタデータ（単位、ゼロ点、レイヤー、工具、ツールパス、基準マーク）は検証され、セマンティックなフォーマット バージョンを持ちます。1.0.0 が最初のフォーマットなので、移行はまだありません。 |
 | テレメトリとテーマ | 🟡 | 軸、スピンドル、機械の状態、重大度付きの GRBL アラーム コード、コントラスト チェック付きのスイートの配色。すべてテスト済みです。 |
-| テスト | 🟡 | 1589 件のテストが通ります（`cargo test --workspace`）：メインクレートのモジュール内 26 件、コンテナ 35 件、三十一の共有クレートで 1528 件。 |
+| テスト | 🟡 | 1612 件のテストが通ります（`cargo test --workspace`）：メインクレートのモジュール内 26 件、コンテナ 35 件、三十一の共有クレートで 1551 件。 |
 | セキュリティ | 🟡 | 危険な名前、大きすぎる／多すぎるエントリ、変更されたエントリは拒否されます。パッケージは署名も暗号化もされておらず、独立したレビューは受けていません。 |
 | ファームウェア基盤 | 🟠 | `tools/sync_firmware_base.py` が同一に保つ 95 ファイル：ESP32 ノード EH3D-NODE-BUNGARD と EH3D-NODE-BUNGARD-AUX が共有する 50 ファイル（うち 48 は両方が使用し、33 は EH3D-NODE-PNP-HEAD と EH3D-NODE-PNP-FEEDER も使用。この 2 つのノードのホストテストでコンピューター上でのみテスト）と、2 つのタッチ画面 EH3D-NODE-BUNGARD-HMI と EH3D-NODE-HMI-GUI が共有する 45 ファイル。基板では動かしていません。 |
-| 他のプログラムでの利用 | 🟡 | ワークスペースのクレートは EH3D-DRILLPRO、EH3D-ROUTEPRO、EH3D-BUNGARD-GUI、EH3D-PHOENIX-CNC、EH3D-SERVER が使っています（パスで参照するため、リポジトリを並べて置きます）。プロジェクトコンテナ自体はまだどのプログラムも使っていません。 |
+| 他のプログラムでの利用 | 🟡 | ワークスペースのクレートはスイートのプログラムが使っています（パスで参照するため、リポジトリを並べて置きます）。どれが使うかは導入部の下の表にあります。 |
 | ドキュメント | 🟡 | 8 言語の README、フォーマットの説明、ファームウェア基盤のガイド。CI がマニフェストと変更履歴と照合します。 |
 
 ## 🎯 概要
@@ -75,7 +75,37 @@ GPL-3.0-or-later - see LICENSE
 
 ## 🧩 EH3D での役割
 
-EH3D-COMMON はスイートの土台です。ワークスペースのクレート（表示とテーマ、ZIP アーカイブ、Bungard 機械のファイル、機械コントローラー、ファイルウィンドウ、サーバーの機群）は、現在 EH3D-DRILLPRO、EH3D-ROUTEPRO、EH3D-BUNGARD-GUI、EH3D-PHOENIX-CNC、EH3D-SERVER が使っています。プロジェクトを開いたり保存したりするライブラリとプログラムはコンテナに依存する予定ですが、まだ 1 つもありません。ノードのファームウェアの土台もここにあり、EH3D-NODE-BUNGARD が最初にそれを使うノードです。
+EH3D-COMMON はスイートの土台です。各プログラムはワークスペースから必要なクレートを使います（下の表）。プロジェクト形式は 2 つあります。`.eh3dproj` パッケージと、プログラムごとにブランチを持つ `.eh3d` プロジェクト（`eh3d-project`）です。ノードのファームウェアの土台もここにあり、EH3D のノードはそのコピーを持ちます。
+
+| クレート（`eh3d-`） | 利用するもの（`EH3D-`） |
+|---|---|
+| archive | BUNGARD-GUI, DRILLPRO |
+| attachpanel | PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP |
+| auxnode | BUNGARD-GUI |
+| cli-kit | COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, LAB-BRIDGE, MANUFACTURING-PROFILE, PROJECT-PASSPORT, THERMAL-LAB, VALIDATION-LAB |
+| container | DESIGN-HISTORY, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, SERVER, SUITE-LAUNCHER |
+| controller | AUTOLEVEL, PHOENIX-CNC, SERVER |
+| corpus | AUTOLEVEL, CORE-LIBS, GERBERVIEWER, ISOCAM, STENCILCAM |
+| diagnostic | PHOENIX-PCB, SERVER |
+| dock | PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP |
+| filedialog | PHOENIX-CNC, PHOENIX-PCB |
+| fleet | BUNGARD-GUI, DRILLPRO, SERVER |
+| formats | BUNGARD-GUI, CORE-LIBS, DRILLPRO, ISOCAM, ROUTEPRO |
+| gpucanvas | PHOENIX-PCB |
+| gui-kit | AUTOLEVEL, CAM-DEBUGGER, GERBERVIEWER, ISOCAM, STENCILCAM |
+| i18n | AUTOLEVEL, BUNGARD-GUI, CAM-DEBUGGER, COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, GERBERVIEWER, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PNP, PROJECT-PASSPORT, STENCILCAM, THERMAL-LAB, TOOL-MANAGER, VALIDATION-LAB |
+| image | PHOENIX-LASER, VISION-STUDIO |
+| inspect | BUNGARD-GUI, SERVER |
+| levelling | AUTOLEVEL, BUNGARD-GUI, DRILLPRO, PHOENIX-CNC, ROUTEPRO |
+| materials | BUNGARD-GUI, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, SERVER, THERMAL-LAB, TOOL-MANAGER |
+| printers, printmaterials | PHOENIX-3DP |
+| project | AUTOLEVEL, CAM-DEBUGGER, DESIGN-HISTORY, DRILLPRO, GERBERVIEWER, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, PROJECT-PASSPORT, ROUTEPRO, SERVER, STENCILCAM, SUITE-LAUNCHER |
+| safepath | COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, MANUFACTURING-PROFILE, PROJECT-PASSPORT, THERMAL-LAB, VALIDATION-LAB |
+| serverclient | AUTOLEVEL, BUNGARD-GUI, CAM-DEBUGGER, DRILLPRO, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, STENCILCAM, TOOL-MANAGER, VISION-STUDIO, WATCH |
+| summary | DRILLPRO, PHOENIX-CNC, ROUTEPRO, SERVER |
+| tools | TOOL-MANAGER |
+| updatenotice | BUNGARD-GUI, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PNP, STENCILCAM |
+| view | BUNGARD-GUI, DRILLPRO, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, VISION-STUDIO |
 
 ## 🏛️ アーキテクチャ
 
@@ -120,7 +150,7 @@ EH3D-COMMON はスイートの土台です。ワークスペースのクレー�
 | 矛盾したメタデータ（空の名前、重複した工具 ID、NaN、負の直径、`layers/` の外のレイヤー） | `validate` が書き込み前と読み込み後に動き、無効なプロジェクトは書き込めません |
 | unsafe コードなし | クレートは `#![forbid(unsafe_code)]` です |
 
-**防御していないこと：** パッケージは署名も暗号化もされていません。エントリを書き換えられる人は整合性記録も書き換えられるため、検出できるのは破損や事故であり、作成者ではありません。ライブラリは独立したレビューを受けていません。脆弱性は非公開で報告してください（[SECURITY.md](SECURITY.md) 参照）。
+**防御していないこと：** `.eh3dproj` パッケージは署名も暗号化もされていません。エントリを書き換えられる人は整合性記録も書き換えられるため、検出できるのは破損や事故であり、作成者ではありません。ライブラリは独立したレビューを受けていません。脆弱性は非公開で報告してください（[SECURITY.md](SECURITY.md) 参照）。
 
 ## 🔌 インターフェース
 
@@ -200,7 +230,7 @@ python -I tools/sync_firmware_base.py check
 
 ## 🧪 テスト
 
-テストは 1589 件です（`cargo test --workspace`、CI では Windows と Linux で実行）。モジュール内が 26 件（メタデータとその検証、アラーム コードと機械の状態、配色と WCAG コントラスト、ビルド テキスト（形式、拒否、コード））、コンテナが 35 件（うち 14 件はフォーマットの現在の挙動を記録します：エントリの順序、正確な JSON、ZIP フラグ、19 個の破損パッケージに対する判定。残りはメモリとファイルでの往復、同じ内容なら同じバイト列、整合性記録、変更されたエントリ、変更されたサイズ、未記載のエントリ、欠けたエントリ、編集されたメタデータ、パッケージでないファイル、危険・悪意あるエントリ名、置き換えられたエントリ、無効なプロジェクト、そしてフォーマットの説明とコードの照合）です。CI は `cargo fmt --check`、警告をエラーとする `cargo clippy`、`python -I tools/ci_validate.py`（マニフェスト、バージョン、変更履歴、8 つの README）、`tools/sync_firmware_base.py check`（ファームウェア基盤のコピー）も実行します。ファームウェア基盤のホスト テスト（`firmware_base/tests/`）は、ここではなく EH3D-NODE-BUNGARD の中で動きます。三十一の共有クレートがさらに 1528 件を加えます：作業アーカイブ（8）、HP-GL の円弧・円・スケーリングと Gerber・DXF の外形を含む Bungard 機械のファイルと、相対モード、および推定した形式や実行しないコマンドの通知（98）、スクリプト化した回線上の機械コントローラー（196）、シーン、ビュー、テーマ、八言語のインターフェースの言葉（88）、開く・保存ウィンドウ（7）、サーバーの機械とステーション（8）、テーブルの高さマップ（17）、ドリルヘッドのノードのクライアント（LED リングと画像を含む、10）、PGM と PNG の画像リーダー（7）、作業前のドライランと概要（23）、品質アナライザー（43）：穴、フライス溝、画像の品質、プロファイル、判定、そしてコンテナ形式が共有する部品：完全性レコード、内容ハッシュ、名前の規則、正規化 JSON、そして厳格な方針を持つ汎用のリーダーとライター、`EH3D-PKG` コード、アトミックな置き換え（89 件）、枝を持つ `.eh3d` プロジェクトコンテナ：レコード、参照、権限、封印、署名、壊れたファイル、添付ファイル、コマンドライン（160 件）、そしてサーバーのクライアント：ログインと更新、コード別の拒否と 8 言語の文、間隔を延ばす再試行、接続状態、決して表示されないトークン（172 件）、そしてドッキングフレーム：レイアウトとその修復、ドラッグの幾何、テキスト形式とワークスペース、ショートカットとメニュー、各分野の提案、egui による描画（136 件）。共通の診断（6 件）、材料データベース（基板と加工、104 件）、3D プリント材料データベース（38 件）も同じ合計に含まれます。3D プリンターカタログ（26 件）も加わります。添付ファイルのビューアーのテストは 63 件です。ファイル分類のテストは 18 件、添付ファイルパネルは 18 件です。ファイルの安全な読み込みは 49 件、非公開サンプルの補助は 14 件です。言語・ウィンドウ・コマンドラインの三つのキットは 50 件（6、25、19）です。 三つのカタログは 61 件（21、19、21）です。グラフィックカードのキャンバスには 6 件あり、ウィンドウなしで描画して読み戻します。任意の機能を有効にするとさらに 65 件が加わり、すべて CI で実行されます：クライアントの mDNS 解決（クライアントのテストは合計 193 件）、ドッキングフレーム（合計 170 件）、ビューアー（65 件）、添付ファイルパネル（22 件）、サーバーパネル（ビューのクレートのテストは合計 92 件）の egui 描画です。ビューアーのテストのうち 4 件は実際の PDF ライブラリを使います。件数は Windows で測定したもので、ほかに 4 件が ignored と指定されており、Linux ではモジュール内が 1 件多くなります。
+テストは 1612 件です（`cargo test --workspace`、CI では Windows と Linux で実行）。モジュール内が 26 件（メタデータとその検証、アラーム コードと機械の状態、配色と WCAG コントラスト、ビルド テキスト（形式、拒否、コード））、コンテナが 35 件（うち 14 件はフォーマットの現在の挙動を記録します：エントリの順序、正確な JSON、ZIP フラグ、19 個の破損パッケージに対する判定。残りはメモリとファイルでの往復、同じ内容なら同じバイト列、整合性記録、変更されたエントリ、変更されたサイズ、未記載のエントリ、欠けたエントリ、編集されたメタデータ、パッケージでないファイル、危険・悪意あるエントリ名、置き換えられたエントリ、無効なプロジェクト、そしてフォーマットの説明とコードの照合）です。CI は `cargo fmt --check`、警告をエラーとする `cargo clippy`、`python -I tools/ci_validate.py`（マニフェスト、バージョン、変更履歴、8 つの README）、`tools/sync_firmware_base.py check`（ファームウェア基盤のコピー）も実行します。ファームウェア基盤のホスト テスト（`firmware_base/tests/`）は、ここではなく EH3D-NODE-BUNGARD の中で動きます。三十一の共有クレートがさらに 1551 件を加えます：作業アーカイブ（8）、HP-GL の円弧・円・スケーリングと Gerber・DXF の外形を含む Bungard 機械のファイルと、相対モード、および推定した形式や実行しないコマンドの通知（99）、スクリプト化した回線上の機械コントローラー（214）、シーン、ビュー、テーマ、八言語のインターフェースの言葉（90）、開く・保存ウィンドウ（7）、サーバーの機械とステーション（8）、テーブルの高さマップ（17）、ドリルヘッドのノードのクライアント（LED リングと画像を含む、10）、PGM と PNG の画像リーダー（7）、作業前のドライランと概要（23）、品質アナライザー（43）：穴、フライス溝、画像の品質、プロファイル、判定、そしてコンテナ形式が共有する部品：完全性レコード、内容ハッシュ、名前の規則、正規化 JSON、そして厳格な方針を持つ汎用のリーダーとライター、`EH3D-PKG` コード、アトミックな置き換え（89 件）、枝を持つ `.eh3d` プロジェクトコンテナ：レコード、参照、権限、封印、署名、壊れたファイル、添付ファイル、コマンドライン（160 件）、そしてサーバーのクライアント：ログインと更新、コード別の拒否と 8 言語の文、間隔を延ばす再試行、接続状態、決して表示されないトークン（173 件）、そしてドッキングフレーム：レイアウトとその修復、ドラッグの幾何、テキスト形式とワークスペース、ショートカットとメニュー、各分野の提案、egui による描画（136 件）。共通の診断（6 件）、材料データベース（基板と加工、104 件）、3D プリント材料データベース（38 件）も同じ合計に含まれます。3D プリンターカタログ（26 件）も加わります。添付ファイルのビューアーのテストは 64 件です。ファイル分類のテストは 18 件、添付ファイルパネルは 18 件です。ファイルの安全な読み込みは 49 件、非公開サンプルの補助は 14 件です。言語・ウィンドウ・コマンドラインの三つのキットは 50 件（6、25、19）です。 三つのカタログは 61 件（21、19、21）です。グラフィックカードのキャンバスには 6 件あり、ウィンドウなしで描画して読み戻します。任意の機能を有効にするとさらに 66 件が加わり、すべて CI で実行されます：クライアントの mDNS 解決（クライアントのテストは合計 194 件）、ドッキングフレーム（合計 170 件）、ビューアー（66 件）、添付ファイルパネル（22 件）、サーバーパネル（ビューのクレートのテストは合計 95 件）の egui 描画です。ビューアーのテストのうち 4 件は実際の PDF ライブラリを使います。件数は Windows で測定したもので、ほかに 4 件が ignored と指定されており、Linux ではモジュール内が 1 件多くなります。
 
 ## 🏗️ ビルドとリリース
 
@@ -251,16 +281,16 @@ EH3D-COMMON/
 
 **現時点で分かっている制限**
 
-* まだどのプログラムもプロジェクトコンテナを使っていないため、フォーマットは自身のテストでしか読み書きされていません。
-* パッケージは署名も暗号化もされておらず、ライブラリは独立したレビューを受けていません。
+* プロジェクト形式はコンピューター上でしか試しておらず、実機では一度もありません。
+* `.eh3dproj` パッケージは署名も暗号化もされておらず、ライブラリは独立したレビューを受けていません。
 * 1.0.0 が最初のフォーマットなので、移行はありません。
-* ファームウェア基盤は EH3D-NODE-BUNGARD 経由でしか試しておらず、基板では動いたことがありません。2 つ目のノードはまだありません。
+* ファームウェア基盤は基板で動いたことがありません。
 * ライブラリは crates.io では公開していません。
 
 **次のステップ**
 
 * スイートの最初のプログラムに、これでプロジェクトを開いて保存させる（まず EH3D-CORE-LIBS）。
-* ファームウェア基盤に 2 つ目のノードを加え、コピーが同一のままか確かめる。
+* すべてのノードにあるファームウェア基盤のコピーが同一のままか確かめる。
 * パッケージに任意の署名が必要かを決める。
 
 ## 🌍 言語

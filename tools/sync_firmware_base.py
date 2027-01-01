@@ -68,7 +68,7 @@ HMI_CANDIDATES = [
     "core/rack.hpp", "core/sdfiles.hpp", "core/server_link.hpp", "core/session.hpp", "core/server_errors.hpp", "core/server_errors_gen.hpp", "core/stage_notice.hpp", "core/stop_latch.hpp", "core/voice.hpp", "core/wav.hpp", "core/workflow.hpp",
     "main/board.hpp", "main/board_p4.cpp", "main/module_p4.h", "main/module_p4.c", "main/touch_gsl3680.cpp", "core/gsl3680.hpp", "tests/test_touch.cpp", "main/server_link.cpp", "main/server_link.hpp", "main/tls_pin.hpp", "tests/test_tls_pin.cpp",
     "tests/test_hmi.cpp", "tests/test_notices.cpp", "tests/test_quality.cpp", "tests/test_workflow.cpp", "tests/test_keyboard.cpp", "tests/test_locales.cpp",
-    "tests/test_session.cpp", "tools/gen_server_errors.py", "tools/test_gen_server_errors.py",
+    "tests/test_session.cpp", "tools/gen_server_errors.py", "tools/test_gen_server_errors.py", "main/image_confirm.hpp",
     # the settings, the gate, the keyboard, the texts and the kind of machine are one file for both screens: what only one screen has (the panel that moves the machine by hand, the kinds of machine) is in
     # the file for both, and the screen that does not use it ignores it
     "core/hmi_config.hpp", "core/gate.hpp", "core/keyboard.hpp", "core/status.hpp", "core/ui_text.hpp", "core/locales.hpp", "core/machine.hpp", "core/ops.hpp",
@@ -135,7 +135,7 @@ def write_text(path: Path, text: str) -> None:
     path.write_bytes(text.encode("utf-8"))
 
 
-def command_import(project: str, only: list[str] | None = None) -> int:
+def command_import(project: str, only: list[str] | None = None, widen: bool = False) -> int:
     if project not in PROJECTS:
         print(f"unknown project {project}; known: {', '.join(PROJECTS)}")
         return 2
@@ -162,7 +162,8 @@ def command_import(project: str, only: list[str] | None = None) -> int:
         entry = manifest["files"].setdefault(rel, {"targets": {}})
         if rel in RESTRICTED:
             entry["targets"] = {target_project: rel for target_project in RESTRICTED[rel]}
-        else:
+        elif widen or not entry["targets"]:
+            # a file the base already has keeps its projects: the others do not carry it
             for target_project in sharing:
                 entry["targets"][target_project] = rel
         taken += 1
@@ -227,6 +228,7 @@ def main() -> int:
     parser.add_argument("command", choices=["check", "sync", "import", "status"])
     parser.add_argument("project", nargs="?", default="EH3D-NODE-BUNGARD", help="for import: the project whose files become the base")
     parser.add_argument("--only", nargs="+", metavar="FILE", help="for import: take only these files of the group of the project (a file that the base has and a project changed alone)")
+    parser.add_argument("--widen", action="store_true", help="for import: give a file the base already has to every project of its group too")
     parser.add_argument("--strict", action="store_true", help="for check: a project whose folder is not next to this repository is a failure (CI), not a skip")
     args = parser.parse_args()
     if args.command == "check":
@@ -234,7 +236,7 @@ def main() -> int:
     if args.command == "sync":
         return command_sync(False)
     if args.command == "import":
-        return command_import(args.project, args.only)
+        return command_import(args.project, args.only, args.widen)
     return command_status()
 
 

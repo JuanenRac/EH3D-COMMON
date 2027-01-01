@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import headers  # noqa: E402
 import sync_firmware_base as sync  # noqa: E402
 
 
@@ -53,6 +54,39 @@ class RestrictedFilesTest(unittest.TestCase):
                 self.assertEqual((base / "main" / "improv_serial.cpp").read_text(encoding="utf-8"), "// @PROJECT@\n")
             targets = json.loads(manifest.read_text(encoding="utf-8"))["files"]["main/improv_serial.cpp"]["targets"]
             self.assertEqual(sorted(targets), sorted(sync.RESTRICTED["main/improv_serial.cpp"]))   # the other project lost the file in the manifest
+
+    def test_an_import_does_not_give_a_file_to_projects_that_do_not_carry_it(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            base = root / "EH3D-COMMON" / "firmware_base"
+            base.mkdir(parents=True)
+            manifest = base / "manifest.json"
+            manifest.write_text(json.dumps({"files": {"core/auth.hpp": {"targets": {"EH3D-NODE-BUNGARD": "core/auth.hpp"}}}}), encoding="utf-8")
+            (root / "EH3D-NODE-BUNGARD" / "core").mkdir(parents=True)
+            (root / "EH3D-NODE-BUNGARD" / "core" / "auth.hpp").write_text("// x\n", encoding="utf-8")
+
+            def targets() -> list[str]:
+                return sorted(json.loads(manifest.read_text(encoding="utf-8"))["files"]["core/auth.hpp"]["targets"])
+
+            with mock.patch.object(sync, "BASE_DIR", base), mock.patch.object(sync, "MANIFEST", manifest), mock.patch.object(sync, "ROOT", root):
+                self.assertEqual(sync.command_import("EH3D-NODE-BUNGARD", ["core/auth.hpp"]), 0)
+                self.assertEqual(targets(), ["EH3D-NODE-BUNGARD"])
+                self.assertEqual(sync.command_import("EH3D-NODE-BUNGARD", ["core/auth.hpp"], widen=True), 0)
+                self.assertIn("EH3D-NODE-PNP-HEAD", targets())
+
+    def test_every_file_of_the_screens_in_the_manifest_is_in_their_list(self) -> None:
+        self.assertIn("main/image_confirm.hpp", sync.HMI_CANDIDATES)
+
+    def test_a_header_of_another_repository_or_file_is_not_accepted(self) -> None:
+        def banner(owner: str, path: str) -> str:
+            return headers.header(owner, path, "#") + "print()\n"
+
+        self.assertFalse(headers.needs(banner("EH3D-COMMON", "tools/a.py"), "EH3D-COMMON", "tools/a.py"))
+        self.assertTrue(headers.needs(banner("A.R.M.O.R.", "tools/a.py"), "EH3D-COMMON", "tools/a.py"))
+        self.assertTrue(headers.needs(banner("EH3D-COMMON", "other/b.py"), "EH3D-COMMON", "tools/a.py"))
+        self.assertFalse(headers.needs(banner("@PROJECT@", "core/a.py"), "EH3D-COMMON", "firmware_base/core/a.py"))
+        fixed = headers.with_header(banner("A.R.M.O.R.", "tools/a.py"), "EH3D-COMMON", "tools/a.py", "#")
+        self.assertFalse(headers.needs(fixed, "EH3D-COMMON", "tools/a.py"))
 
     def test_the_base_keeps_the_hardened_copies_of_the_bungard_nodes(self) -> None:
         # a node's fix that is not in the base would be written over by the next sync

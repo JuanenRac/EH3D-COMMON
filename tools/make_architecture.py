@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# A.R.M.O.R. - tools/make_architecture.py
+# EH3D-COMMON - tools/make_architecture.py
 # Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 # GPL-3.0-or-later - see LICENSE
 # =============================================================================

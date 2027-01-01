@@ -637,6 +637,7 @@ impl<T: JsonRpcTransport> Controller for KlipperController<T> {
             emergency_stop: true,
             tool_changer: false,
             gcode: true,
+            pause_between_lines: true,
         }
     }
 

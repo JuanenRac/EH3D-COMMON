@@ -19,24 +19,24 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Stack-Rust-DEA584.svg" alt="Rust">
   <img src="https://img.shields.io/badge/Languages-8-00E5FF.svg" alt="Languages">
   <img src="https://img.shields.io/badge/Version-0.5.7-0f6cbd.svg" alt="Version">
-  <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
+  <img src="https://img.shields.io/badge/Maturity-functional-2EA043.svg" alt="Maturity">
 </p>
 
 ---
 
-**Verifica di onestà - cosa funziona oggi:** una libreria Rust con il contenitore di progetto (`.eh3dproj`), i metadati di un progetto, i controlli di integrità SHA-256, i tipi di telemetria macchina e i colori della suite, più la base del firmware che ogni nodo ESP32 della suite copia (95 file e lo strumento che mantiene le copie identiche). 1589 test girano su un computer. I programmi di foratura e fresatura e l'interfaccia moderna leggono i loro file e disegnano i loro lavori con i crate condivisi; nulla di qui è stato eseguito su una macchina o su una scheda.
+**Verifica di onestà - cosa funziona oggi:** una libreria Rust con il contenitore di progetto (`.eh3dproj`), i metadati di un progetto, i controlli di integrità SHA-256, i tipi di telemetria macchina e i colori della suite, più la base del firmware che ogni nodo ESP32 della suite copia (95 file e lo strumento che mantiene le copie identiche). 1612 test girano su un computer. I programmi di foratura e fresatura e l'interfaccia moderna leggono i loro file e disegnano i loro lavori con i crate condivisi; nulla di qui è stato eseguito su una macchina o su una scheda.
 
 ---
 
-> **Stato di sicurezza funzionale e informatica:** questa libreria non è un sistema di sicurezza funzionale e nessuna macchina è stata controllata con essa. Il contenitore rileva un pacchetto danneggiato o alterato per errore, ma non è firmato né cifrato: non prova chi ha scritto un progetto. Un pacchetto di un'altra persona è un input non fidato, per questo nomi, dimensioni e numero delle voci sono limitati.
+> **Stato di sicurezza funzionale e informatica:** questa libreria non è un sistema di sicurezza funzionale e nessuna macchina è stata controllata con essa. Il contenitore rileva un pacchetto danneggiato o alterato per errore, ma il pacchetto `.eh3dproj` non è firmato né cifrato: non prova chi ha scritto un progetto (il progetto `.eh3d` di `eh3d-project` si può firmare, e i suoi rami cifrare). Un pacchetto di un'altra persona è un input non fidato, per questo nomi, dimensioni e numero delle voci sono limitati.
 
 ## 📋 In breve
 
 | | |
 |---|---|
 | Versione | `0.5.7` |
-| Maturità | Impalcatura |
-| Test | 1589 |
+| Maturità | Funzionale |
+| Test | 1612 |
 | Stack tecnologico | Rust (crate di libreria) e C++17 (base del firmware) |
 | Su hardware reale | Non applicabile: una libreria di dati, nulla qui parla con una macchina; la base del firmware non è mai stata eseguita su una scheda |
 
@@ -53,10 +53,10 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 | Contenitore | 🟡 | `.eh3dproj` è uno ZIP standard con un registro SHA-256 di ogni voce; legge, scrive e rifiuta voci danneggiate, alterate, non elencate o non sicure. Finora lo leggono e scrivono solo i suoi test. |
 | Metadati | 🟡 | I metadati di un progetto (unità, zero, livelli, utensili, percorsi, fiduciali) sono convalidati e portano una versione di formato semantica; non c'è ancora migrazione perché 1.0.0 è il primo formato. |
 | Telemetria e tema | 🟡 | Assi, mandrino, stati della macchina, codici di allarme GRBL con la loro gravità e colori della suite con controllo del contrasto, tutto testato. |
-| Test | 🟡 | Passano 1589 test (`cargo test --workspace`): 26 nei moduli e 35 sul contenitore del crate principale, e 1528 nei trentadue crate condivisi. |
+| Test | 🟡 | Passano 1612 test (`cargo test --workspace`): 26 nei moduli e 35 sul contenitore del crate principale, e 1551 nei trentadue crate condivisi. |
 | Sicurezza | 🟡 | Nomi non sicuri, voci troppo grandi o troppo numerose e qualsiasi voce alterata vengono rifiutati; il pacchetto non è firmato né cifrato e non ha avuto una revisione indipendente. |
 | Base del firmware | 🟠 | 95 file mantenuti identici da `tools/sync_firmware_base.py`: 50 condivisi dai nodi ESP32 EH3D-NODE-BUNGARD ed EH3D-NODE-BUNGARD-AUX (48 di essi da entrambi, e 33 anche da EH3D-NODE-PNP-HEAD e EH3D-NODE-PNP-FEEDER; provati solo su un computer, con i test host di quei due nodi) e 45 condivisi dai due schermi tattili EH3D-NODE-BUNGARD-HMI e EH3D-NODE-HMI-GUI; mai eseguita su una scheda. |
-| Uso da altri programmi | 🟡 | I crate del workspace sono usati da EH3D-DRILLPRO, EH3D-ROUTEPRO, EH3D-BUNGARD-GUI, EH3D-PHOENIX-CNC ed EH3D-SERVER (per percorso, con i repository affiancati); il contenitore di progetto in sé non è ancora usato da alcun programma. |
+| Uso da altri programmi | 🟡 | I crate del workspace sono usati da programmi della suite (per percorso, con i repository affiancati); la tabella sotto l'introduzione dice quali. |
 | Documentazione | 🟡 | README in otto lingue, la descrizione del formato e la guida alla base del firmware; la CI le confronta con il manifesto e il registro delle modifiche. |
 
 ## 🎯 Panoramica
@@ -75,7 +75,37 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 
 ## 🧩 Ruolo in EH3D
 
-EH3D-COMMON è la base della suite. I crate del suo workspace (la vista e i temi, gli archivi ZIP, i file delle macchine Bungard, i controllori di macchina, le finestre dei file e la flotta del server) sono usati oggi da EH3D-DRILLPRO, EH3D-ROUTEPRO, EH3D-BUNGARD-GUI, EH3D-PHOENIX-CNC ed EH3D-SERVER; le librerie e i programmi che aprono o salvano un progetto dovranno dipendere dal contenitore, e nessuno esiste ancora. Anche la base del firmware dei nodi vive qui: EH3D-NODE-BUNGARD è il primo nodo che la usa.
+EH3D-COMMON è la base della suite. Ogni programma prende i crate del suo workspace che gli servono (tabella seguente). Ha due formati di progetto: il pacchetto `.eh3dproj` e il progetto `.eh3d` con un ramo per programma (`eh3d-project`). Anche la base del firmware dei nodi vive qui, e i nodi EH3D ne portano una copia.
+
+| Crate (`eh3d-`) | Usato da (`EH3D-`) |
+|---|---|
+| archive | BUNGARD-GUI, DRILLPRO |
+| attachpanel | PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP |
+| auxnode | BUNGARD-GUI |
+| cli-kit | COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, LAB-BRIDGE, MANUFACTURING-PROFILE, PROJECT-PASSPORT, THERMAL-LAB, VALIDATION-LAB |
+| container | DESIGN-HISTORY, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, SERVER, SUITE-LAUNCHER |
+| controller | AUTOLEVEL, PHOENIX-CNC, SERVER |
+| corpus | AUTOLEVEL, CORE-LIBS, GERBERVIEWER, ISOCAM, STENCILCAM |
+| diagnostic | PHOENIX-PCB, SERVER |
+| dock | PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP |
+| filedialog | PHOENIX-CNC, PHOENIX-PCB |
+| fleet | BUNGARD-GUI, DRILLPRO, SERVER |
+| formats | BUNGARD-GUI, CORE-LIBS, DRILLPRO, ISOCAM, ROUTEPRO |
+| gpucanvas | PHOENIX-PCB |
+| gui-kit | AUTOLEVEL, CAM-DEBUGGER, GERBERVIEWER, ISOCAM, STENCILCAM |
+| i18n | AUTOLEVEL, BUNGARD-GUI, CAM-DEBUGGER, COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, GERBERVIEWER, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PNP, PROJECT-PASSPORT, STENCILCAM, THERMAL-LAB, TOOL-MANAGER, VALIDATION-LAB |
+| image | PHOENIX-LASER, VISION-STUDIO |
+| inspect | BUNGARD-GUI, SERVER |
+| levelling | AUTOLEVEL, BUNGARD-GUI, DRILLPRO, PHOENIX-CNC, ROUTEPRO |
+| materials | BUNGARD-GUI, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, SERVER, THERMAL-LAB, TOOL-MANAGER |
+| printers, printmaterials | PHOENIX-3DP |
+| project | AUTOLEVEL, CAM-DEBUGGER, DESIGN-HISTORY, DRILLPRO, GERBERVIEWER, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, PROJECT-PASSPORT, ROUTEPRO, SERVER, STENCILCAM, SUITE-LAUNCHER |
+| safepath | COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, MANUFACTURING-PROFILE, PROJECT-PASSPORT, THERMAL-LAB, VALIDATION-LAB |
+| serverclient | AUTOLEVEL, BUNGARD-GUI, CAM-DEBUGGER, DRILLPRO, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, STENCILCAM, TOOL-MANAGER, VISION-STUDIO, WATCH |
+| summary | DRILLPRO, PHOENIX-CNC, ROUTEPRO, SERVER |
+| tools | TOOL-MANAGER |
+| updatenotice | BUNGARD-GUI, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PNP, STENCILCAM |
+| view | BUNGARD-GUI, DRILLPRO, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, VISION-STUDIO |
 
 ## 🏛️ Architettura
 
@@ -120,7 +150,7 @@ Il contenitore legge file che altre persone possono inviare, quindi ogni control
 | Metadati incoerenti (nome vuoto, id utensile ripetuto, NaN, diametro negativo, un livello fuori da `layers/`) | `validate` gira prima della scrittura e dopo la lettura; un progetto non valido non si può scrivere |
 | Nessun codice unsafe | il crate è `#![forbid(unsafe_code)]` |
 
-**Ciò che non è difeso:** il pacchetto non è firmato né cifrato. Chi può riscrivere le voci può riscrivere anche il registro di integrità, quindi rileva danni e incidenti, non un autore. La libreria non ha avuto una revisione indipendente. Segnala una vulnerabilità in privato (vedi [SECURITY.md](SECURITY.md)).
+**Ciò che non è difeso:** il pacchetto `.eh3dproj` non è firmato né cifrato. Chi può riscrivere le voci può riscrivere anche il registro di integrità, quindi rileva danni e incidenti, non un autore. La libreria non ha avuto una revisione indipendente. Segnala una vulnerabilità in privato (vedi [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Interfacce
 
@@ -200,7 +230,7 @@ python -I tools/sync_firmware_base.py check
 
 ## 🧪 Test
 
-La suite ha 1589 test (`cargo test --workspace`, eseguiti su Windows e Linux nella CI): 26 nei moduli (i metadati e la loro validazione, i codici di allarme e gli stati della macchina, i colori e il loro contrasto WCAG, il testo di build (il formato, i rifiuti e i codici)) e 35 sul contenitore (14 di essi registrano il comportamento attuale del formato: ordine delle voci, JSON esatto, flag ZIP e verdetto su 19 pacchetti danneggiati; gli altri coprono andata e ritorno in memoria e su file, stessi byte per lo stesso contenuto, il registro di integrità, una voce cambiata, una dimensione cambiata, una voce non elencata, una voce mancante, metadati modificati, un file che non è un pacchetto, nomi di voce non sicuri e ostili, una voce sostituita e un progetto non valido, e un confronto della descrizione del formato con il codice). La CI esegue anche `cargo fmt --check` e `cargo clippy` con gli avvisi come errori, `python -I tools/ci_validate.py` (manifesto, versioni, registro delle modifiche e gli otto README) e `tools/sync_firmware_base.py check` (le copie della base del firmware). I test su computer della base del firmware (`firmware_base/tests/`) girano dentro EH3D-NODE-BUNGARD, non qui. I trentuno crate condivisi ne aggiungono 1528: gli archivi di lavoro (8), i file delle macchine Bungard, con archi, cerchi e scalatura HP-GL e i contorni Gerber e DXF, e il modo relativo e gli avvisi su un formato presunto o un comando non seguito (98), i controllori di macchina su una linea simulata (196) e la scena, le viste, i temi e le parole dell'interfaccia in otto lingue (88), le finestre Apri e Salva (7), le macchine e stazioni del server (8) e la mappa delle altezze del tavolo (17) il client del nodo della testa di foratura, con l'anello di LED e la foto (10), il lettore di immagini PGM e PNG (7), la simulazione a secco e il riepilogo prima di un lavoro (23) e l'analizzatore di qualità (43): i fori, i canali fresati, la qualità della foto, il profilo e il verdetto, e i pezzi condivisi dei formati di contenitore: il registro di integrità, l'hash del contenuto, la regola dei nomi e il JSON canonico, e il lettore e scrittore generici con la politica rigorosa, i codici `EH3D-PKG` e la sostituzione atomica (89), il contenitore di progetto `.eh3d` a rami: record, riferimenti, permessi, sigillo, firme, file danneggiati, allegati e riga di comando (160), e il client del server: accesso e rinnovo, i rifiuti per codice con il loro testo in otto lingue, i tentativi con pause crescenti, lo stato del collegamento e un token che non viene mai stampato (172) e la cornice a pannelli: la disposizione e le sue riparazioni, la geometria del trascinamento, la forma testuale e le aree di lavoro, le scorciatoie e i menu, le proposte di ogni settore e il disegno con egui (136). La diagnostica comune (6), il database dei materiali, per circuiti e per lavorazione (104) e quello dei materiali di stampa 3D (38) sono compresi nello stesso totale. Il catalogo delle stampanti 3D ne ha altri 26. Il visualizzatore degli allegati ne ha 63. La classificazione unica dei file ne ha 18 e il pannello degli allegati 18. La lettura sicura dei file ne ha 49 e l'aiuto per i campioni privati 14. I tre kit (le lingue, la finestra e la riga di comando) ne hanno 50: 6, 25 e 19. I tre cataloghi ne hanno 61: 21, 19 e 21. La tela della scheda grafica ne ha 6, disegnati senza finestra e riletti. Le funzionalità opzionali ne aggiungono 65, tutti eseguiti nella CI: il risolutore mDNS del client (193 test del client in tutto) e il disegno con egui della cornice a pannelli (170 in tutto), del visualizzatore (65) e del pannello degli allegati (22) e del pannello del server (92 test del crate delle viste in tutto); 4 test del visualizzatore usano la vera libreria PDF. Le cifre sono quelle misurate su Windows; altri 4 test sono marcati come ignorati e Linux ne esegue uno in più nei moduli.
+La suite ha 1612 test (`cargo test --workspace`, eseguiti su Windows e Linux nella CI): 26 nei moduli (i metadati e la loro validazione, i codici di allarme e gli stati della macchina, i colori e il loro contrasto WCAG, il testo di build (il formato, i rifiuti e i codici)) e 35 sul contenitore (14 di essi registrano il comportamento attuale del formato: ordine delle voci, JSON esatto, flag ZIP e verdetto su 19 pacchetti danneggiati; gli altri coprono andata e ritorno in memoria e su file, stessi byte per lo stesso contenuto, il registro di integrità, una voce cambiata, una dimensione cambiata, una voce non elencata, una voce mancante, metadati modificati, un file che non è un pacchetto, nomi di voce non sicuri e ostili, una voce sostituita e un progetto non valido, e un confronto della descrizione del formato con il codice). La CI esegue anche `cargo fmt --check` e `cargo clippy` con gli avvisi come errori, `python -I tools/ci_validate.py` (manifesto, versioni, registro delle modifiche e gli otto README) e `tools/sync_firmware_base.py check` (le copie della base del firmware). I test su computer della base del firmware (`firmware_base/tests/`) girano dentro EH3D-NODE-BUNGARD, non qui. I trentuno crate condivisi ne aggiungono 1551: gli archivi di lavoro (8), i file delle macchine Bungard, con archi, cerchi e scalatura HP-GL e i contorni Gerber e DXF, e il modo relativo e gli avvisi su un formato presunto o un comando non seguito (99), i controllori di macchina su una linea simulata (214) e la scena, le viste, i temi e le parole dell'interfaccia in otto lingue (90), le finestre Apri e Salva (7), le macchine e stazioni del server (8) e la mappa delle altezze del tavolo (17) il client del nodo della testa di foratura, con l'anello di LED e la foto (10), il lettore di immagini PGM e PNG (7), la simulazione a secco e il riepilogo prima di un lavoro (23) e l'analizzatore di qualità (43): i fori, i canali fresati, la qualità della foto, il profilo e il verdetto, e i pezzi condivisi dei formati di contenitore: il registro di integrità, l'hash del contenuto, la regola dei nomi e il JSON canonico, e il lettore e scrittore generici con la politica rigorosa, i codici `EH3D-PKG` e la sostituzione atomica (89), il contenitore di progetto `.eh3d` a rami: record, riferimenti, permessi, sigillo, firme, file danneggiati, allegati e riga di comando (160), e il client del server: accesso e rinnovo, i rifiuti per codice con il loro testo in otto lingue, i tentativi con pause crescenti, lo stato del collegamento e un token che non viene mai stampato (173) e la cornice a pannelli: la disposizione e le sue riparazioni, la geometria del trascinamento, la forma testuale e le aree di lavoro, le scorciatoie e i menu, le proposte di ogni settore e il disegno con egui (136). La diagnostica comune (6), il database dei materiali, per circuiti e per lavorazione (104) e quello dei materiali di stampa 3D (38) sono compresi nello stesso totale. Il catalogo delle stampanti 3D ne ha altri 26. Il visualizzatore degli allegati ne ha 64. La classificazione unica dei file ne ha 18 e il pannello degli allegati 18. La lettura sicura dei file ne ha 49 e l'aiuto per i campioni privati 14. I tre kit (le lingue, la finestra e la riga di comando) ne hanno 50: 6, 25 e 19. I tre cataloghi ne hanno 61: 21, 19 e 21. La tela della scheda grafica ne ha 6, disegnati senza finestra e riletti. Le funzionalità opzionali ne aggiungono 66, tutti eseguiti nella CI: il risolutore mDNS del client (194 test del client in tutto) e il disegno con egui della cornice a pannelli (170 in tutto), del visualizzatore (66) e del pannello degli allegati (22) e del pannello del server (95 test del crate delle viste in tutto); 4 test del visualizzatore usano la vera libreria PDF. Le cifre sono quelle misurate su Windows; altri 4 test sono marcati come ignorati e Linux ne esegue uno in più nei moduli.
 
 ## 🏗️ Compilazione e rilascio
 
@@ -251,16 +281,16 @@ EH3D-COMMON/
 
 **Limiti noti oggi**
 
-* Nessun programma usa ancora il contenitore di progetto, quindi il formato è stato letto e scritto solo dai suoi test.
-* Il pacchetto non è firmato né cifrato e la libreria non ha avuto una revisione indipendente.
+* I formati di progetto sono stati provati solo su un computer, mai con una macchina reale.
+* Il pacchetto `.eh3dproj` non è firmato né cifrato e la libreria non ha avuto una revisione indipendente.
 * Non c'è migrazione, perché 1.0.0 è il primo formato.
-* La base del firmware è stata esercitata solo tramite EH3D-NODE-BUNGARD e non è mai stata eseguita su una scheda; un secondo nodo non esiste ancora.
+* La base del firmware non è mai stata eseguita su una scheda.
 * La libreria non è pubblicata su crates.io.
 
 **Prossimi passi**
 
 * Far aprire e salvare un progetto con essa al primo programma della suite (prima EH3D-CORE-LIBS).
-* Aggiungere il secondo nodo alla base del firmware e verificare che le copie restino identiche.
+* Verificare che le copie della base del firmware in tutti i nodi restino identiche.
 * Decidere se i pacchetti richiedono una firma facoltativa.
 
 ## 🌍 Lingue

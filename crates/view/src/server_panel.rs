@@ -7,7 +7,8 @@
 //! draws it (`server_gui` draws it with egui when the feature `gui` is on).
 //!
 //! * [`ServerForm`]: the six keys the person sees (`server_address`, `server_token` (never shown), `server_machine`, `server_timeout_s`, `server_retries`,
-//!   `server_mdns`) as text in boxes, checked against the same ranges as `eh3d_serverclient::Settings`, plus the shape of an address.
+//!   `server_mdns`) as text in boxes, checked against the same ranges as `eh3d_serverclient::Settings`, plus the shape of an address. A program
+//!   that keeps them in its file also asks for the advanced ones ([`ServerPanel::with_advanced_settings`], [`Field::ADVANCED`]).
 //! * [`LinkTracker`] and [`LinkState`]: connected, disconnected, session expired, no session, not checked yet, no server set.
 //! * [`LoginDialog`]: the name and password (the password is wiped as soon as the call is made), the application the program is, the error of the last try.
 //! * [`error_text`]: any failure of the client in the language of the person, with the text of the code of the server when there is one.
@@ -24,6 +25,10 @@ use sc::{Client, ClientError, Health, Link, Session, SessionInfo, Settings};
 /// The limits of the numbers of the form (the same as the ones of `Settings`).
 pub const TIMEOUT_RANGE: (u64, u64) = (1, 120);
 pub const RETRIES_RANGE: (u64, u64) = (0, 5);
+pub const MAX_ANSWER_RANGE: (u64, u64) = (1, 256);
+
+/// The keys of the link that no window shows: they are for a node with a token written in its file and for finding a fault, and are set by hand.
+pub const KEYS_NOT_IN_THE_FORM: [&str; 2] = ["server_token_fixed", "server_error_body_bytes"];
 
 /// A box of the form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -36,6 +41,12 @@ pub enum Field {
     Mdns,
     /// The key of the station this program runs at (`server_station_key`, never shown).
     StationKey,
+    /// The pins of the certificate of the server (`server_tls_pin`).
+    TlsPin,
+    TlsPinning,
+    PlainAnyHost,
+    TokenKeychain,
+    MaxAnswerMib,
 }
 
 impl Field {
@@ -49,6 +60,15 @@ impl Field {
         Field::StationKey,
     ];
 
+    /// The boxes of the advanced section, in its order.
+    pub const ADVANCED: [Field; 5] = [
+        Field::TlsPin,
+        Field::TlsPinning,
+        Field::PlainAnyHost,
+        Field::TokenKeychain,
+        Field::MaxAnswerMib,
+    ];
+
     /// The key of the machine file.
     pub fn key(self) -> &'static str {
         match self {
@@ -59,6 +79,11 @@ impl Field {
             Field::Retries => "server_retries",
             Field::Mdns => "server_mdns",
             Field::StationKey => "server_station_key",
+            Field::TlsPin => "server_tls_pin",
+            Field::TlsPinning => "server_tls_pinning",
+            Field::PlainAnyHost => "server_plain_any_host",
+            Field::TokenKeychain => "server_token_keychain",
+            Field::MaxAnswerMib => "server_max_answer_mib",
         }
     }
 
@@ -71,6 +96,11 @@ impl Field {
             Field::Retries => ServerText::FieldRetries,
             Field::Mdns => ServerText::FieldMdns,
             Field::StationKey => ServerText::FieldStationKey,
+            Field::TlsPin => ServerText::FieldTlsPin,
+            Field::TlsPinning => ServerText::FieldTlsPinning,
+            Field::PlainAnyHost => ServerText::FieldPlainAnyHost,
+            Field::TokenKeychain => ServerText::FieldTokenKeychain,
+            Field::MaxAnswerMib => ServerText::FieldMaxAnswer,
         }
     }
 }
@@ -82,6 +112,8 @@ pub enum Problem {
     Spaces,
     /// Not `host:port`.
     BadAddress,
+    /// Not the pins of certificates.
+    BadPin,
     /// Not a whole number inside the range.
     Range { lo: u64, hi: u64 },
 }
@@ -99,6 +131,7 @@ impl Issue {
         let what = match self.problem {
             Problem::Spaces => tr(lang, ServerText::ProblemSpaces).to_string(),
             Problem::BadAddress => tr(lang, ServerText::ProblemAddress).to_string(),
+            Problem::BadPin => tr(lang, ServerText::ProblemPin).to_string(),
             Problem::Range { lo, hi } => range_text(lang, lo, hi),
         };
         format!("{}: {}", tr(lang, self.field.label()), what)
@@ -132,7 +165,7 @@ fn in_range(text: &str, (lo, hi): (u64, u64)) -> bool {
     matches!(text.trim().parse::<u64>(), Ok(v) if (lo..=hi).contains(&v))
 }
 
-/// The six boxes of the settings of the server.
+/// The boxes of the settings of the server.
 #[derive(Clone)]
 pub struct ServerForm {
     pub address: String,
@@ -144,6 +177,12 @@ pub struct ServerForm {
     pub mdns: bool,
     /// What the person types for a new key of the station. It starts empty: the saved key is never copied here.
     pub station_input: String,
+    /// The pins of the certificate of the server, separated by commas.
+    pub tls_pin: String,
+    pub tls_pinning: bool,
+    pub plain_any_host: bool,
+    pub token_keychain: bool,
+    pub max_answer_mib: String,
     token_was_set: bool,
     remove_token: bool,
     station_was_set: bool,
@@ -162,6 +201,11 @@ impl std::fmt::Debug for ServerForm {
             .field("retries", &self.retries)
             .field("mdns", &self.mdns)
             .field("station_state", &self.station_state())
+            .field("tls_pin", &self.tls_pin)
+            .field("tls_pinning", &self.tls_pinning)
+            .field("plain_any_host", &self.plain_any_host)
+            .field("token_keychain", &self.token_keychain)
+            .field("max_answer_mib", &self.max_answer_mib)
             .finish()
     }
 }
@@ -176,6 +220,11 @@ impl ServerForm {
             retries: settings.server_retries.to_string(),
             mdns: settings.server_mdns,
             station_input: String::new(),
+            tls_pin: settings.server_tls_pin.join(","),
+            tls_pinning: settings.server_tls_pinning,
+            plain_any_host: settings.server_plain_any_host,
+            token_keychain: settings.server_token_keychain,
+            max_answer_mib: settings.server_max_answer_mib.to_string(),
             token_was_set: !settings.server_token.is_empty(),
             remove_token: false,
             station_was_set: !settings.server_station_key.is_empty(),
@@ -277,6 +326,25 @@ impl ServerForm {
                 },
             });
         }
+        // the one rule for the pins is the one of the settings
+        if Settings::default()
+            .set(Field::TlsPin.key(), self.tls_pin.trim())
+            .is_err()
+        {
+            out.push(Issue {
+                field: Field::TlsPin,
+                problem: Problem::BadPin,
+            });
+        }
+        if !in_range(&self.max_answer_mib, MAX_ANSWER_RANGE) {
+            out.push(Issue {
+                field: Field::MaxAnswerMib,
+                problem: Problem::Range {
+                    lo: MAX_ANSWER_RANGE.0,
+                    hi: MAX_ANSWER_RANGE.1,
+                },
+            });
+        }
         out
     }
 
@@ -289,7 +357,7 @@ impl ServerForm {
         self.issues().into_iter().find(|i| i.field == field)
     }
 
-    /// The settings the boxes make: the saved ones with the boxes written over them (so the keys the form does not show, `server_max_answer_mib`, stay).
+    /// The settings the boxes make: the saved ones with the boxes written over them (so the keys of [`KEYS_NOT_IN_THE_FORM`] stay).
     /// The token stays as it was unless a new one was typed or its removal was asked.
     pub fn build(&self) -> Result<Settings, Vec<Issue>> {
         let issues = self.issues();
@@ -313,7 +381,13 @@ impl ServerForm {
         push(set(Field::Machine, self.machine.trim()));
         push(set(Field::TimeoutS, self.timeout_s.trim()));
         push(set(Field::Retries, self.retries.trim()));
-        push(set(Field::Mdns, if self.mdns { "on" } else { "off" }));
+        let on = |b: bool| if b { "on" } else { "off" };
+        push(set(Field::Mdns, on(self.mdns)));
+        push(set(Field::TlsPin, self.tls_pin.trim()));
+        push(set(Field::TlsPinning, on(self.tls_pinning)));
+        push(set(Field::PlainAnyHost, on(self.plain_any_host)));
+        push(set(Field::TokenKeychain, on(self.token_keychain)));
+        push(set(Field::MaxAnswerMib, self.max_answer_mib.trim()));
         match self.token_state() {
             TokenState::Replaced => push(set(Field::Token, self.token_input.trim())),
             TokenState::WillRemove => push(set(Field::Token, "")),
@@ -756,6 +830,10 @@ pub struct ServerPanel {
     tracker: LinkTracker,
     state: LinkState,
     who: Option<Session>,
+    /// The client holds a login of which the panel knows no user (a token kept from another run).
+    kept_login: bool,
+    /// The window shows the advanced section.
+    advanced: bool,
 }
 
 impl ServerPanel {
@@ -769,7 +847,26 @@ impl ServerPanel {
             tracker: LinkTracker::default(),
             state: LinkState::Unknown,
             who: None,
+            kept_login: false,
+            advanced: false,
         }
+    }
+
+    /// Shows the advanced section in the window ([`Field::ADVANCED`]). Only for a program that keeps all of those keys in its settings file:
+    /// what one does not keep would be lost at its next start.
+    pub fn with_advanced_settings(mut self) -> ServerPanel {
+        self.advanced = true;
+        self
+    }
+
+    /// Whether the window shows the advanced section.
+    pub fn offers_advanced(&self) -> bool {
+        self.advanced
+    }
+
+    /// Whether the panel offers to close the session: there is a person logged in, or a token kept from another run.
+    pub fn offers_logout(&self) -> bool {
+        self.who.is_some() || self.kept_login
     }
 
     pub fn state(&self) -> LinkState {
@@ -789,6 +886,7 @@ impl ServerPanel {
         } else if !client.has_token() {
             self.who = None;
         }
+        self.kept_login = self.who.is_none() && client.has_token() && !client.is_token_fixed();
         if !client.has_token() {
             // a list of logins is of a person who is logged in
             self.sessions.clear();
@@ -884,7 +982,11 @@ impl ServerPanel {
             }
             Action::Logout => {
                 self.notice = match client.logout() {
-                    Ok(()) => Notice::None,
+                    // the server closed it, but the token is still kept on this computer
+                    Ok(()) => match client.store_warning() {
+                        Some(w) => Notice::Failed(ClientError::Config(w.to_string())),
+                        None => Notice::None,
+                    },
                     Err(e) => Notice::Failed(e),
                 };
                 self.tracker.forget_login();
@@ -958,6 +1060,34 @@ mod tests {
     fn typed(panel: &mut ServerPanel, name: &str, password: &str) {
         panel.login.name = name.to_string();
         panel.login.password = password.to_string();
+    }
+
+    struct KeptToken;
+
+    impl sc::TokenStore for KeptToken {
+        fn load(&self, _: &str) -> Option<sc::Secret> {
+            Some(sc::Secret::new("kept-token"))
+        }
+        fn save(&self, _: &str, _: &sc::Secret) -> Result<(), String> {
+            Ok(())
+        }
+        fn clear(&self, _: &str) {}
+        fn try_clear(&self, _: &str) -> Result<(), String> {
+            Err("token file: locked".to_string())
+        }
+    }
+
+    #[test]
+    fn a_login_kept_from_another_run_can_be_closed_and_a_token_that_stays_is_told() {
+        let sim = SimServer::new();
+        let mut c = client(&sim).with_store(Box::new(KeptToken));
+        let mut panel = ServerPanel::new(&settings(), "phoenix-cnc");
+        panel.refresh(&c);
+        assert!(panel.who().is_none());
+        assert!(panel.offers_logout());
+        panel.handle(Action::Logout, &mut c);
+        assert!(!panel.offers_logout());
+        assert!(!panel.notice_text(Lang::En).is_empty());
     }
 
     #[test]
@@ -1172,13 +1302,59 @@ mod tests {
     }
 
     #[test]
+    fn every_key_of_the_link_has_a_box_or_is_said_to_have_none() {
+        for spec in sc::KEYS {
+            let boxed = Field::ALL
+                .iter()
+                .chain(Field::ADVANCED.iter())
+                .any(|f| f.key() == spec.key);
+            assert!(
+                boxed != KEYS_NOT_IN_THE_FORM.contains(&spec.key),
+                "{}",
+                spec.key
+            );
+        }
+    }
+
+    #[test]
+    fn the_advanced_boxes_are_checked_and_written() {
+        let pin = "ab".repeat(32);
+        let mut f = ServerForm::from_settings(&settings());
+        assert!(!f.is_dirty());
+        f.tls_pin = format!("  {pin} ");
+        f.tls_pinning = false;
+        f.plain_any_host = true;
+        f.token_keychain = false;
+        f.max_answer_mib = "32".to_string();
+        let built = f.build().unwrap();
+        assert_eq!(built.server_tls_pin, vec![pin]);
+        assert!(!built.server_tls_pinning && built.server_plain_any_host);
+        assert!(!built.server_token_keychain);
+        assert_eq!(built.server_max_answer_mib, 32);
+        assert!(f.is_dirty());
+        f.tls_pin = "1234".to_string();
+        f.max_answer_mib = "257".to_string();
+        assert_eq!(
+            f.issue_of(Field::TlsPin).map(|i| i.problem),
+            Some(Problem::BadPin)
+        );
+        assert!(f.issue_of(Field::MaxAnswerMib).is_some());
+        assert!(f.build().is_err());
+        let panel = ServerPanel::new(&settings(), "phoenix-cnc");
+        assert!(!panel.offers_advanced());
+        assert!(panel.with_advanced_settings().offers_advanced());
+    }
+
+    #[test]
     fn the_keys_the_form_does_not_show_are_kept() {
         let mut s = settings();
+        s.set("server_token_fixed", "on").unwrap();
         s.set("server_max_answer_mib", "64").unwrap();
         let mut f = ServerForm::from_settings(&s);
         f.mdns = true;
         let built = f.build().unwrap();
         assert_eq!(built.server_max_answer_mib, 64);
+        assert!(built.server_token_fixed);
         assert!(built.server_mdns);
     }
 

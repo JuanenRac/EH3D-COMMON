@@ -7,8 +7,10 @@
 //! the controller of the suite is tried on its dialect and not on canned lines. The machine in it is a point that jumps to its target; what
 //! it keeps is the position, the offsets of the work systems (`G54` to `G59`), the spindle, the hold, the safety door and the alarm. grblHAL differs where it is seen on the line: its
 //! greeting, its build report with the extra options, the pins and the accessories in the status report, and the alarm that asks for homing
-//! at the start. A line can be made to fail by its number, with the code the firmware would give. This is not the firmware: it answers
-//! what the program asks and nothing else, and evidence from it is `simulator`.
+//! at the start. A line can be made to fail by its number, with the code the firmware would give. As the firmware does, `M0` keeps its `ok`
+//! (and the lines behind it) until the resume, a move sent while the feed is held or the safety door is open is taken and made only at the
+//! resume, and a jog is refused there. This is not the firmware: it answers what the program asks and nothing else, and evidence from it is
+//! `simulator`.
 
 use std::collections::BTreeMap;
 
@@ -48,6 +50,8 @@ pub struct GrblDevice {
     /// A firmware that does not take the safety door byte.
     pub no_door: bool,
     relative: bool,
+    /// `G20`: the numbers of the lines are inches.
+    inches: bool,
     rx: Vec<u8>,
     /// How many lines of G-code (not the `$` ones) were taken, from 1.
     lines: usize,
@@ -55,6 +59,12 @@ pub struct GrblDevice {
     pub fail: BTreeMap<usize, u32>,
     /// A status report of a move says `Run` this many more times before it says `Idle`.
     busy: u8,
+    /// Where the moves taken while the machine was held end; they are made at the resume.
+    planned: Option<[f64; 3]>,
+    /// An `M0` that has not been answered yet.
+    owed_ok: bool,
+    /// The lines that wait behind that `M0`.
+    waiting: Vec<String>,
     reports: usize,
     /// What the program asked, line by line.
     pub log: Vec<String>,
@@ -76,10 +86,14 @@ impl GrblDevice {
             door_spindle: 0.0,
             no_door: false,
             relative: false,
+            inches: false,
             rx: Vec::new(),
             lines: 0,
             fail: BTreeMap::new(),
             busy: 0,
+            planned: None,
+            owed_ok: false,
+            waiting: Vec::new(),
             reports: 0,
             log: Vec::new(),
             resets: 0,
@@ -210,10 +224,17 @@ impl GrblDevice {
             Ok(w) => w,
             Err(code) => return format!("error:{code}\n"),
         };
-        let mut target = self.machine;
+        let held = matches!(self.mode, Mode::Hold | Mode::Door);
+        if jog && held {
+            return "error:8\n".to_string();
+        }
+        // what was planned while the machine is held is where the next move starts from
+        let from = self.planned.unwrap_or(self.machine);
+        let mut target = from;
         let mut feed = None;
         let mut moved = false;
         let mut relative = self.relative;
+        let mut inches = self.inches;
         let mut spindle = None;
         let mut system = self.system;
         for (letter, n) in &words {
@@ -222,10 +243,12 @@ impl GrblDevice {
                 ('G', g) if g == 2.0 || g == 3.0 => return "error:20\n".to_string(),
                 ('G', 90.0) => relative = false,
                 ('G', 91.0) => relative = true,
+                ('G', 20.0) => inches = true,
+                ('G', 21.0) => inches = false,
                 ('G', g) if [54.0, 55.0, 56.0, 57.0, 58.0, 59.0].contains(&g) => {
                     system = (g - 54.0) as usize;
                 }
-                ('G', g) if [4.0, 17.0, 18.0, 19.0, 20.0, 21.0, 92.0, 94.0, 10.0].contains(&g) => {}
+                ('G', g) if [4.0, 17.0, 18.0, 19.0, 92.0, 94.0, 10.0].contains(&g) => {}
                 ('G', _) => return "error:20\n".to_string(),
                 ('M', m) if m == 3.0 || m == 4.0 || m == 5.0 => {
                     spindle = Some(m);
@@ -249,6 +272,15 @@ impl GrblDevice {
             // the next report brings the offset of the system now in use
             self.reports = 0;
         }
+        // a line with coordinates and no word that takes them for itself moves, as the motion mode of the line before it does
+        let taken = words
+            .iter()
+            .any(|(l, n)| *l == 'G' && [4.0, 10.0, 92.0].contains(n));
+        if !taken && words.iter().any(|(l, _)| matches!(l, 'X' | 'Y' | 'Z')) {
+            moved = true;
+        }
+        // the units in force; a jog that names its own leaves those of the program alone
+        let scale = if inches { 25.4 } else { 1.0 };
         if moved || jog {
             let has_feed = feed.is_some() || self.feed > 0.0;
             for (letter, n) in &words {
@@ -259,9 +291,9 @@ impl GrblDevice {
                     _ => continue,
                 };
                 target[ax] = if relative || jog && text.contains("G91") {
-                    self.machine[ax] + n
+                    from[ax] + n * scale
                 } else {
-                    *n + self.offsets[self.system][ax]
+                    n * scale + self.offsets[self.system][ax]
                 };
             }
             if !jog && words.iter().any(|(l, n)| *l == 'G' && *n == 1.0) && !has_feed {
@@ -274,8 +306,12 @@ impl GrblDevice {
                 self.mode = Mode::Alarm(2);
                 return "ALARM:2\n".to_string();
             }
-            self.machine = target;
-            self.busy = 1;
+            if held {
+                self.planned = Some(target);
+            } else {
+                self.machine = target;
+                self.busy = 1;
+            }
         } else if words.iter().any(|(l, n)| *l == 'G' && *n == 10.0) {
             // G10 L20 Pn X0 Y0: the work position here is what the line says; P0 is the system in use, P1 to P6 are G54 to G59
             let p = words
@@ -299,21 +335,46 @@ impl GrblDevice {
                     'Z' => 2,
                     _ => continue,
                 };
-                self.offsets[written][ax] = self.machine[ax] - n;
+                self.offsets[written][ax] = self.machine[ax] - n * scale;
             }
         }
         if !jog {
             self.relative = relative;
+            self.inches = inches;
         }
         if let Some(f) = feed {
-            self.feed = f;
+            self.feed = f * scale;
         }
         match spindle {
             Some(5.0) => self.spindle = 0.0,
             Some(_) => {}
             None => {}
         }
+        // a program stop: the firmware holds the machine and answers only when the person resumes
+        if !jog && words.iter().any(|(l, n)| *l == 'M' && *n == 0.0) && self.mode == Mode::Idle {
+            self.mode = Mode::Hold;
+            self.owed_ok = true;
+            return String::new();
+        }
         "ok\n".to_string()
+    }
+
+    /// The machine goes on after a hold or a door: the moves that waited are made, then an `M0` is answered and the lines behind it are taken.
+    fn go_on(&mut self) -> String {
+        self.mode = Mode::Idle;
+        if let Some(target) = self.planned.take() {
+            self.machine = target;
+            self.busy = 1;
+        }
+        let mut out = String::new();
+        if std::mem::take(&mut self.owed_ok) {
+            out.push_str("ok\n");
+        }
+        while !self.owed_ok && !self.waiting.is_empty() {
+            let line = self.waiting.remove(0);
+            out.push_str(&self.line(&line));
+        }
+        out
     }
 
     fn line(&mut self, raw: &str) -> String {
@@ -379,9 +440,9 @@ impl Device for GrblDevice {
                 b'~' => {
                     if self.mode == Mode::Door {
                         self.spindle = self.door_spindle;
-                        self.mode = Mode::Idle;
+                        out.push_str(&self.go_on());
                     } else if self.mode == Mode::Hold {
-                        self.mode = Mode::Idle;
+                        out.push_str(&self.go_on());
                     }
                 }
                 0x84 => {
@@ -394,8 +455,12 @@ impl Device for GrblDevice {
                 0x18 => {
                     self.resets += 1;
                     self.rx.clear();
+                    self.planned = None;
+                    self.owed_ok = false;
+                    self.waiting.clear();
                     self.spindle = 0.0;
                     self.relative = false;
+                    self.inches = false;
                     self.system = 0;
                     self.reports = 0;
                     // a reset in the middle of a move loses the position: the firmware says so with an alarm
@@ -416,7 +481,11 @@ impl Device for GrblDevice {
                 }
                 b'\n' => {
                     let text = String::from_utf8_lossy(&std::mem::take(&mut self.rx)).to_string();
-                    out.push_str(&self.line(&text));
+                    if self.owed_ok {
+                        self.waiting.push(text);
+                    } else {
+                        out.push_str(&self.line(&text));
+                    }
                 }
                 b'\r' => {}
                 _ => self.rx.push(b),
@@ -545,6 +614,65 @@ mod tests {
     }
 
     #[test]
+    fn a_line_of_coordinates_moves_and_inches_are_inches() {
+        let mut c = controller(Flavor::Grbl, Impair::clean());
+        c.send_line("G0 X10").unwrap();
+        c.send_line("X12 Y3").unwrap();
+        let s = c.status().unwrap();
+        assert_eq!(&s.machine_mm[..2], &[12.0, 3.0]);
+        c.send_line("G20").unwrap();
+        c.send_line("X1").unwrap();
+        let s = c.status().unwrap();
+        assert!((s.machine_mm[0] - 25.4).abs() < 1e-3);
+    }
+
+    fn said(device: &mut GrblDevice, bytes: &str) -> String {
+        String::from_utf8(device.input(bytes.as_bytes())).unwrap()
+    }
+
+    #[test]
+    fn a_program_stop_keeps_its_answer_and_the_lines_behind_it_until_the_resume() {
+        let mut d = GrblDevice::new(Flavor::Grbl);
+        assert_eq!(said(&mut d, "M0\n"), "");
+        assert_eq!(said(&mut d, "G1 X5 F500\n"), "");
+        assert_eq!(d.position(), [0.0; 3]);
+        assert!(said(&mut d, "?").starts_with("<Hold:0"));
+        assert_eq!(said(&mut d, "~"), "ok\nok\n");
+        assert_eq!(d.position(), [5.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_move_sent_while_the_machine_is_held_or_the_door_is_open_waits_for_the_resume() {
+        let mut d = GrblDevice::new(Flavor::Grbl);
+        d.input(b"!");
+        assert_eq!(said(&mut d, "G1 X5 F500\n"), "ok\n");
+        assert_eq!(said(&mut d, "G91 X2\n"), "ok\n");
+        assert_eq!(said(&mut d, "$J=G91X1F100\n"), "error:8\n");
+        assert_eq!(d.position(), [0.0; 3]);
+        d.input(b"~");
+        assert_eq!(d.position(), [7.0, 0.0, 0.0]);
+        d.input(&[0x84]);
+        assert_eq!(said(&mut d, "G90 G0 X3\n"), "ok\n");
+        assert_eq!(d.position(), [7.0, 0.0, 0.0]);
+        d.input(b"~");
+        assert_eq!(d.position(), [3.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_reset_drops_what_waited_for_the_resume() {
+        let mut d = GrblDevice::new(Flavor::Grbl);
+        d.input(b"M0\nG0 X9\n");
+        d.input(&[0x18]);
+        d.input(b"~");
+        assert_eq!(d.position(), [0.0; 3]);
+        d.input(b"!");
+        d.input(b"G0 X9\n");
+        d.input(&[0x18]);
+        d.input(b"~");
+        assert_eq!(d.position(), [0.0; 3]);
+    }
+
+    #[test]
     fn a_pause_stops_the_spindle_only_when_asked_and_the_resume_starts_it_again() {
         for stop in [false, true] {
             let link = WireLink::new(GrblDevice::new(Flavor::Grbl), Impair::clean());
@@ -561,6 +689,27 @@ mod tests {
             let s = c.status().unwrap();
             assert_eq!((s.state, s.spindle_rpm), (State::Idle, 8000.0));
         }
+    }
+
+    #[test]
+    fn a_move_that_gets_no_answer_is_held_with_the_spindle_off() {
+        // the answer to the move, the second line, is lost, and so is the one to the question behind it
+        let impair = Impair {
+            mute_from: Some(2),
+            mute_lines: 1,
+            ..Impair::clean()
+        };
+        let link = WireLink::new(GrblDevice::new(Flavor::Grbl), impair);
+        let mut c = GrblController::new(link).with_timeout(std::time::Duration::from_millis(5));
+        c.send_line("M3 S8000").unwrap();
+        assert_eq!(c.send_line("G1 X10 F100"), Err(Error::Timeout));
+        assert_eq!(c.transport().device().spindle_rpm(), 0.0);
+        // the link is good again: the board says it is in the door state, and the resume of the operator starts the spindle again
+        c.send_line("G4 P0").unwrap();
+        let s = c.status().unwrap();
+        assert_eq!((s.state, s.spindle_rpm), (State::Door, 0.0));
+        c.command(Command::Resume).unwrap();
+        assert_eq!(c.transport().device().spindle_rpm(), 8000.0);
     }
 
     #[test]

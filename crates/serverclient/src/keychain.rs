@@ -78,6 +78,75 @@ pub struct Loaded {
     pub warning: Option<String>,
 }
 
+/// How long a tool of the keychain of the system may take: a password window of the system must not hang the start of a program.
+#[cfg(unix)]
+const TOOL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// What a lookup of a tool of the keychain came to: `code` is its exit code, `absent` the code that means there is no such entry, `out` what it
+/// wrote and `complaint` what it said on its error output. A keychain that is locked or broken is an error, never "there is no token".
+#[cfg(any(unix, test))]
+fn lookup_result(
+    code: Option<i32>,
+    absent: Option<i32>,
+    out: &str,
+    complaint: &str,
+) -> Result<Option<String>, String> {
+    let complaint = complaint.trim();
+    match code {
+        Some(0) => Ok((!out.is_empty()).then(|| out.to_string())),
+        Some(c) if Some(c) == absent => Ok(None),
+        // `secret-tool` has no code of its own for "not found": it ends with 1 and says nothing
+        Some(1) if absent.is_none() && complaint.is_empty() => Ok(None),
+        Some(c) if complaint.is_empty() => Err(format!("error {c}")),
+        _ => Err(complaint
+            .lines()
+            .next()
+            .unwrap_or("it was stopped")
+            .to_string()),
+    }
+}
+
+/// Runs a program with `input` on its standard input and waits at most `limit`; then it is ended. Gives its exit code, its output and its error output.
+#[cfg(any(unix, test))]
+fn run_limited(
+    cmd: &mut std::process::Command,
+    input: Option<&str>,
+    limit: std::time::Duration,
+) -> Result<(Option<i32>, String, String), String> {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    cmd.stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+        stdin
+            .write_all(text.as_bytes())
+            .map_err(|e| e.to_string())?;
+    }
+    let until = std::time::Instant::now() + limit;
+    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+        if std::time::Instant::now() >= until {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("it did not answer in time".to_string());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    Ok((
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout)
+            .trim_end_matches('\n')
+            .to_string(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    ))
+}
+
 /// The keychain of this system, or `None` where there is none (a Linux without `secret-tool`).
 pub fn system_vault() -> Option<Box<dyn Vault>> {
     #[cfg(windows)]
@@ -140,6 +209,12 @@ pub fn load_token(
         warning: if file_token.is_empty() { None } else { warning },
     };
     if !use_keychain {
+        // switched off: what was kept before is forgotten, or it would come back when the keychain is switched on again
+        if let (Some(vault), Some(origin)) = (vault, crate::server_origin(address)) {
+            let service = service_of(app);
+            let _ = vault.remove(&service, &account_of(&origin));
+            let _ = vault.remove(&service, ACCOUNT);
+        }
         return in_file(None);
     }
     let Some(vault) = vault else {
@@ -490,31 +565,17 @@ mod tools {
     //! The keychain through the tools of the system: `security` on macOS and `secret-tool` (libsecret) on Linux. The secret never goes on a
     //! command line, where the other processes could read it: it goes through the standard input of `secret-tool`, and `security` is started in
     //! its interactive mode (`security -i`) and given the whole order on its standard input ([`super::mac_order`]).
-    use super::Vault;
-    use std::io::Write;
+    use super::{lookup_result, run_limited, Vault, TOOL_TIMEOUT};
     use std::process::{Command, Stdio};
 
-    fn run(cmd: &mut Command, input: Option<&str>) -> Result<(bool, String), String> {
-        cmd.stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-        let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-        if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
-            stdin
-                .write_all(text.as_bytes())
-                .map_err(|e| e.to_string())?;
-        }
-        let out = child.wait_with_output().map_err(|e| e.to_string())?;
-        Ok((
-            out.status.success(),
-            String::from_utf8_lossy(&out.stdout)
-                .trim_end_matches('\n')
-                .to_string(),
-        ))
+    /// `errSecItemNotFound` as `security` ends with it.
+    const MAC_NOT_FOUND: i32 = 44;
+
+    fn run(
+        cmd: &mut Command,
+        input: Option<&str>,
+    ) -> Result<(Option<i32>, String, String), String> {
+        run_limited(cmd, input, TOOL_TIMEOUT)
     }
 
     pub struct MacKeychain;
@@ -525,7 +586,7 @@ mod tools {
         }
 
         fn get(&self, service: &str, account: &str) -> Result<Option<String>, String> {
-            let (ok, out) = run(
+            let (code, out, complaint) = run(
                 Command::new("/usr/bin/security").args([
                     "find-generic-password",
                     "-s",
@@ -536,7 +597,7 @@ mod tools {
                 ]),
                 None,
             )?;
-            Ok(ok.then_some(out))
+            lookup_result(code, Some(MAC_NOT_FOUND), &out, &complaint)
         }
 
         fn set(&self, service: &str, account: &str, secret: &str) -> Result<(), String> {
@@ -589,23 +650,24 @@ mod tools {
         }
 
         fn get(&self, service: &str, account: &str) -> Result<Option<String>, String> {
-            let (ok, out) = run(
+            let (code, out, complaint) = run(
                 Command::new("secret-tool")
                     .args(["lookup", "service", service, "account", account]),
                 None,
             )?;
-            Ok((ok && !out.is_empty()).then_some(out))
+            lookup_result(code, None, &out, &complaint)
         }
 
         fn set(&self, service: &str, account: &str, secret: &str) -> Result<(), String> {
             let label = format!("{service} ({account})");
-            let (ok, _) = run(
+            let (code, _, _) = run(
                 Command::new("secret-tool").args([
                     "store", "--label", &label, "service", service, "account", account,
                 ]),
                 Some(secret),
             )?;
-            ok.then_some(())
+            (code == Some(0))
+                .then_some(())
                 .ok_or_else(|| "the Secret Service refused it".to_string())
         }
 
@@ -701,6 +763,46 @@ mod tests {
             load_token(Some(&v), "app-y", S, "", true).place,
             Place::Nowhere
         );
+    }
+
+    #[test]
+    fn switching_the_keychain_off_forgets_the_old_entry() {
+        let v = MemoryVault::default();
+        load_token(Some(&v), "app", S, "old-token", true);
+        load_token(Some(&v), "app", S, "", false);
+        let back = load_token(Some(&v), "app", S, "", true);
+        assert_eq!(back.place, Place::Nowhere);
+        assert!(back.token.is_empty());
+    }
+
+    #[test]
+    fn a_locked_keychain_is_not_taken_for_no_token() {
+        assert_eq!(
+            lookup_result(Some(0), None, "tok", ""),
+            Ok(Some("tok".into()))
+        );
+        assert_eq!(lookup_result(Some(1), None, "", ""), Ok(None));
+        assert_eq!(lookup_result(Some(44), Some(44), "", "not found"), Ok(None));
+        assert!(lookup_result(Some(1), None, "", "Cannot unlock the collection").is_err());
+        assert!(lookup_result(Some(51), Some(44), "", "").is_err());
+        assert!(lookup_result(None, None, "", "").is_err());
+    }
+
+    #[test]
+    fn a_tool_that_does_not_answer_is_ended() {
+        let mut slow = if cfg!(windows) {
+            let mut c = std::process::Command::new("ping");
+            c.args(["-n", "30", "127.0.0.1"]);
+            c
+        } else {
+            let mut c = std::process::Command::new("sleep");
+            c.arg("30");
+            c
+        };
+        let started = std::time::Instant::now();
+        let limit = std::time::Duration::from_millis(200);
+        assert!(run_limited(&mut slow, None, limit).is_err());
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
     }
 
     #[test]
