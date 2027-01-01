@@ -67,6 +67,10 @@ All notable changes to this project are documented here.
 - When the thread that draws a PDF ended by itself, the viewer went on waiting for it for ever. It now says that it stopped.
 - The simulated controllers hid faults: the simulated GRBL did not move for a line of coordinates alone and took inches as millimetres, and the simulated machine read `G91.1` as `G91`.
 
+### Added
+
+- An example of the client of the server that runs against the simulated server (`cargo run -p eh3d-serverclient --example sim_server`); the tests run it.
+
 ## [0.5.7] - Stops that are honest: Klipper, Marlin and the touch screens
 
 - **Firmware base: an order that waited in the screen is not sent after a stop (touch screens; not tried on a screen or a machine).** The stop latch counts the stops, the link gives a request up between its tries when one was asked, and the screens do not send a start, a resume or a "tool changed" older than a stop.
