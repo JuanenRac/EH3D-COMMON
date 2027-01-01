@@ -6,6 +6,8 @@
 //! The canvas drawn into a picture, with the pixels read back. Without a graphics adapter the tests say so and
 //! end; with `EH3D_GPU_REQUIRED=1` (the CI) a computer without one is a failure.
 
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+
 use eh3d_gpucanvas::offscreen::Offscreen;
 use eh3d_gpucanvas::{Canvas, View};
 
@@ -14,9 +16,17 @@ const RED: [u8; 4] = [255, 0, 0, 255];
 const GREEN: [u8; 4] = [0, 255, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 255, 255];
 
-fn card() -> Option<Offscreen> {
-    match Offscreen::new() {
-        Ok(card) => Some(card),
+/// The one card of this program, and one test at a time on it.
+///
+/// The tests run in parallel threads. A card for each of them means as many graphics drivers started, used and
+/// closed at the same time, and the software cards of Linux (Mesa) crash now and then when that happens: the
+/// program ends with SIGSEGV before any test reports. So the card is made once, is never closed, and the
+/// tests take turns.
+fn card() -> Option<MutexGuard<'static, Offscreen>> {
+    static CARD: OnceLock<Result<Mutex<Offscreen>, String>> = OnceLock::new();
+    match CARD.get_or_init(|| Offscreen::new().map(Mutex::new)) {
+        // a test that failed with the card in hand does not take it from the others: each one uploads its drawing
+        Ok(card) => Some(card.lock().unwrap_or_else(PoisonError::into_inner)),
         Err(reason) => {
             assert!(
                 std::env::var("EH3D_GPU_REQUIRED").as_deref() != Ok("1"),
