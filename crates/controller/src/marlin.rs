@@ -953,6 +953,7 @@ impl<T: LineTransport> Controller for MarlinController<T> {
             emergency_stop: true,
             tool_changer: false,
             gcode: true,
+            pause_between_lines: true,
         }
     }
 

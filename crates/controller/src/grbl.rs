@@ -714,6 +714,7 @@ impl<T: LineTransport> Controller for GrblController<T> {
             emergency_stop: true,
             tool_changer: false,
             gcode: true,
+            pause_between_lines: false,
         }
     }
 

@@ -7,8 +7,10 @@
 //! the controller of the suite is tried on its dialect and not on canned lines. The machine in it is a point that jumps to its target; what
 //! it keeps is the position, the offsets of the work systems (`G54` to `G59`), the spindle, the hold, the safety door and the alarm. grblHAL differs where it is seen on the line: its
 //! greeting, its build report with the extra options, the pins and the accessories in the status report, and the alarm that asks for homing
-//! at the start. A line can be made to fail by its number, with the code the firmware would give. This is not the firmware: it answers
-//! what the program asks and nothing else, and evidence from it is `simulator`.
+//! at the start. A line can be made to fail by its number, with the code the firmware would give. As the firmware does, `M0` keeps its `ok`
+//! (and the lines behind it) until the resume, a move sent while the feed is held or the safety door is open is taken and made only at the
+//! resume, and a jog is refused there. This is not the firmware: it answers what the program asks and nothing else, and evidence from it is
+//! `simulator`.
 
 use std::collections::BTreeMap;
 
@@ -57,6 +59,12 @@ pub struct GrblDevice {
     pub fail: BTreeMap<usize, u32>,
     /// A status report of a move says `Run` this many more times before it says `Idle`.
     busy: u8,
+    /// Where the moves taken while the machine was held end; they are made at the resume.
+    planned: Option<[f64; 3]>,
+    /// An `M0` that has not been answered yet.
+    owed_ok: bool,
+    /// The lines that wait behind that `M0`.
+    waiting: Vec<String>,
     reports: usize,
     /// What the program asked, line by line.
     pub log: Vec<String>,
@@ -83,6 +91,9 @@ impl GrblDevice {
             lines: 0,
             fail: BTreeMap::new(),
             busy: 0,
+            planned: None,
+            owed_ok: false,
+            waiting: Vec::new(),
             reports: 0,
             log: Vec::new(),
             resets: 0,
@@ -213,7 +224,13 @@ impl GrblDevice {
             Ok(w) => w,
             Err(code) => return format!("error:{code}\n"),
         };
-        let mut target = self.machine;
+        let held = matches!(self.mode, Mode::Hold | Mode::Door);
+        if jog && held {
+            return "error:8\n".to_string();
+        }
+        // what was planned while the machine is held is where the next move starts from
+        let from = self.planned.unwrap_or(self.machine);
+        let mut target = from;
         let mut feed = None;
         let mut moved = false;
         let mut relative = self.relative;
@@ -274,7 +291,7 @@ impl GrblDevice {
                     _ => continue,
                 };
                 target[ax] = if relative || jog && text.contains("G91") {
-                    self.machine[ax] + n * scale
+                    from[ax] + n * scale
                 } else {
                     n * scale + self.offsets[self.system][ax]
                 };
@@ -289,8 +306,12 @@ impl GrblDevice {
                 self.mode = Mode::Alarm(2);
                 return "ALARM:2\n".to_string();
             }
-            self.machine = target;
-            self.busy = 1;
+            if held {
+                self.planned = Some(target);
+            } else {
+                self.machine = target;
+                self.busy = 1;
+            }
         } else if words.iter().any(|(l, n)| *l == 'G' && *n == 10.0) {
             // G10 L20 Pn X0 Y0: the work position here is what the line says; P0 is the system in use, P1 to P6 are G54 to G59
             let p = words
@@ -329,7 +350,31 @@ impl GrblDevice {
             Some(_) => {}
             None => {}
         }
+        // a program stop: the firmware holds the machine and answers only when the person resumes
+        if !jog && words.iter().any(|(l, n)| *l == 'M' && *n == 0.0) && self.mode == Mode::Idle {
+            self.mode = Mode::Hold;
+            self.owed_ok = true;
+            return String::new();
+        }
         "ok\n".to_string()
+    }
+
+    /// The machine goes on after a hold or a door: the moves that waited are made, then an `M0` is answered and the lines behind it are taken.
+    fn go_on(&mut self) -> String {
+        self.mode = Mode::Idle;
+        if let Some(target) = self.planned.take() {
+            self.machine = target;
+            self.busy = 1;
+        }
+        let mut out = String::new();
+        if std::mem::take(&mut self.owed_ok) {
+            out.push_str("ok\n");
+        }
+        while !self.owed_ok && !self.waiting.is_empty() {
+            let line = self.waiting.remove(0);
+            out.push_str(&self.line(&line));
+        }
+        out
     }
 
     fn line(&mut self, raw: &str) -> String {
@@ -395,9 +440,9 @@ impl Device for GrblDevice {
                 b'~' => {
                     if self.mode == Mode::Door {
                         self.spindle = self.door_spindle;
-                        self.mode = Mode::Idle;
+                        out.push_str(&self.go_on());
                     } else if self.mode == Mode::Hold {
-                        self.mode = Mode::Idle;
+                        out.push_str(&self.go_on());
                     }
                 }
                 0x84 => {
@@ -410,6 +455,9 @@ impl Device for GrblDevice {
                 0x18 => {
                     self.resets += 1;
                     self.rx.clear();
+                    self.planned = None;
+                    self.owed_ok = false;
+                    self.waiting.clear();
                     self.spindle = 0.0;
                     self.relative = false;
                     self.inches = false;
@@ -433,7 +481,11 @@ impl Device for GrblDevice {
                 }
                 b'\n' => {
                     let text = String::from_utf8_lossy(&std::mem::take(&mut self.rx)).to_string();
-                    out.push_str(&self.line(&text));
+                    if self.owed_ok {
+                        self.waiting.push(text);
+                    } else {
+                        out.push_str(&self.line(&text));
+                    }
                 }
                 b'\r' => {}
                 _ => self.rx.push(b),
@@ -572,6 +624,52 @@ mod tests {
         c.send_line("X1").unwrap();
         let s = c.status().unwrap();
         assert!((s.machine_mm[0] - 25.4).abs() < 1e-3);
+    }
+
+    fn said(device: &mut GrblDevice, bytes: &str) -> String {
+        String::from_utf8(device.input(bytes.as_bytes())).unwrap()
+    }
+
+    #[test]
+    fn a_program_stop_keeps_its_answer_and_the_lines_behind_it_until_the_resume() {
+        let mut d = GrblDevice::new(Flavor::Grbl);
+        assert_eq!(said(&mut d, "M0\n"), "");
+        assert_eq!(said(&mut d, "G1 X5 F500\n"), "");
+        assert_eq!(d.position(), [0.0; 3]);
+        assert!(said(&mut d, "?").starts_with("<Hold:0"));
+        assert_eq!(said(&mut d, "~"), "ok\nok\n");
+        assert_eq!(d.position(), [5.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_move_sent_while_the_machine_is_held_or_the_door_is_open_waits_for_the_resume() {
+        let mut d = GrblDevice::new(Flavor::Grbl);
+        d.input(b"!");
+        assert_eq!(said(&mut d, "G1 X5 F500\n"), "ok\n");
+        assert_eq!(said(&mut d, "G91 X2\n"), "ok\n");
+        assert_eq!(said(&mut d, "$J=G91X1F100\n"), "error:8\n");
+        assert_eq!(d.position(), [0.0; 3]);
+        d.input(b"~");
+        assert_eq!(d.position(), [7.0, 0.0, 0.0]);
+        d.input(&[0x84]);
+        assert_eq!(said(&mut d, "G90 G0 X3\n"), "ok\n");
+        assert_eq!(d.position(), [7.0, 0.0, 0.0]);
+        d.input(b"~");
+        assert_eq!(d.position(), [3.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_reset_drops_what_waited_for_the_resume() {
+        let mut d = GrblDevice::new(Flavor::Grbl);
+        d.input(b"M0\nG0 X9\n");
+        d.input(&[0x18]);
+        d.input(b"~");
+        assert_eq!(d.position(), [0.0; 3]);
+        d.input(b"!");
+        d.input(b"G0 X9\n");
+        d.input(&[0x18]);
+        d.input(b"~");
+        assert_eq!(d.position(), [0.0; 3]);
     }
 
     #[test]

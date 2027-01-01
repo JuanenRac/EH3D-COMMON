@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Controllers (GRBL simulator):** `M0` keeps its `ok`, and the lines behind it, until the resume; a move sent while the feed is held or the safety door is open is made at the resume, and a jog is refused there (`error:8`), as the firmware does.
+- **Controllers: `Capabilities` says how a pause works** (`pause_between_lines`: Marlin and Klipper can only stop sending lines; holding them out of turn stops the job).
 - **Controllers (`eh3d-controller`, safety):** on GRBL (also grblHAL and FluidNC) a link that fails on a line now gets the stop tried, as a line with no answer does: feed hold or jog cancel with the safety door byte, or a reset during a homing. A reset that could not be written no longer makes the next greeting of the controller pass as expected. Tried on simulated links only.
 - **Controllers (`eh3d-controller`, safety):** on Marlin a line of coordinates with no `G` code (`X10`) that gets no answer is stopped, and the spindle and the coolant are turned off, as for any other move. Tried on the simulator only.
 - **Controllers (`eh3d-controller`, behaviour change):** the basic simulator of a demo machine runs the programs the CAM of the suite writes: the arcs `G2`/`G3` of the XY plane (the whole path is held to the travel), the probe `G38.2` on a surface at the work zero (`probe_surface_z_mm`), the dwell `G4`, the pauses `M0` and `M6` (the machine is held until it is resumed or the program goes on), `G40`, `G80`, and the tool length `G43 H`/`G49` from a table that is empty by default (`tool_lengths_mm`). It now says it can probe. A line it refuses changes nothing, and `G41`, `G42`, `G43.1`, `G38.3` and an arc given by its radius are still refused.
