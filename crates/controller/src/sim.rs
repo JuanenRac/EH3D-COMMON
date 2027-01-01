@@ -325,6 +325,7 @@ impl Controller for SimController {
             state: self.state,
             machine_mm: self.machine,
             work_mm: work,
+            work_known: true,
             feed_mm_min: self.feed,
             spindle_rpm: if self.spindle_on {
                 self.spindle_rpm

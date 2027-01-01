@@ -64,6 +64,12 @@ impl Status {
                 .and_then(Value::as_bool)
                 .ok_or_else(|| format!("no `{k}` in the status"))
         };
+        // a node with a sensor says the speed: one that is missing is not a stopped spindle
+        let rpm_sensor = flag("rpm_sensor")?;
+        let rpm = v.get("rpm").and_then(Value::as_f64);
+        if rpm_sensor && rpm.is_none() {
+            return Err("no `rpm` in the status".to_string());
+        }
         Ok(Status {
             node: v
                 .get("node")
@@ -82,8 +88,8 @@ impl Status {
                 .unwrap_or("")
                 .to_string(),
             laser: flag("laser")?,
-            rpm_sensor: flag("rpm_sensor")?,
-            rpm: v.get("rpm").and_then(Value::as_f64).unwrap_or(0.0),
+            rpm_sensor,
+            rpm: rpm.unwrap_or(0.0),
             temp_c: v.get("temp_c").and_then(Value::as_f64),
             heat: Heat::from_word(v.get("heat").and_then(Value::as_str).unwrap_or("")),
             protect_open: flag("protect_open")?,
@@ -858,5 +864,14 @@ mod tests {
         assert!(Link::new("127.0.0.1", 1, "t")
             .put_inspect_profile("{}")
             .is_err());
+    }
+
+    #[test]
+    fn a_status_without_its_speed_is_not_a_stopped_spindle() {
+        let lost = STATUS.replace(r#""rpm":23998,"#, "");
+        assert!(Status::from_json(&lost).is_err());
+        // a node with no sensor has no speed to say
+        let none = lost.replace(r#""rpm_sensor":true"#, r#""rpm_sensor":false"#);
+        assert_eq!(Status::from_json(&none).unwrap().rpm, 0.0);
     }
 }

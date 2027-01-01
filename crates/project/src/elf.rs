@@ -304,6 +304,14 @@ fn rewrite(data: &[u8]) -> Option<Result<Vec<u8>, &'static str>> {
 pub(crate) fn holds_source_path(bytes: &[u8]) -> bool {
     const HOMES: [&str; 4] = ["/home/", "/users/", "\\users\\", ":/users/"];
     const SOURCES: [&str; 8] = [".c", ".h", ".cpp", ".hpp", ".cc", ".rs", ".s", ".ino"];
+    // what ESP-IDF and Rust put in place of the folders of the computer that built: they name no person and no disk
+    const NEUTRAL: [&str; 5] = [
+        "/idf/",
+        "/idf_project/",
+        "/toolchain/",
+        "/component_",
+        "/rustc/",
+    ];
     bytes
         .split(|&b| !(0x20..0x7f).contains(&b))
         .filter(|run| run.len() > 3)
@@ -314,7 +322,7 @@ pub(crate) fn holds_source_path(bytes: &[u8]) -> bool {
             }
             let drive = text.as_bytes().get(1) == Some(&b':')
                 && matches!(text.as_bytes().get(2), Some(b'/' | b'\\'));
-            (drive || text.starts_with('/'))
+            (drive || (text.starts_with('/') && !NEUTRAL.iter().any(|p| text.starts_with(p))))
                 && SOURCES.iter().any(|s| {
                     text.split([':', ' '])
                         .any(|part| part.len() > s.len() && part.ends_with(s))
@@ -406,5 +414,26 @@ pub(crate) mod tests {
         assert!(strip(&image(b"C:/Users/someone/fw/main.c")).is_err());
         assert!(strip(&image(b"/opt/sdk/components/x.c:12")).is_err());
         assert!(strip(&image(b"main/app.c and /dev/ttyS0")).is_ok());
+    }
+
+    #[test]
+    fn the_neutral_paths_of_a_toolchain_are_not_paths_of_a_computer() {
+        for neutral in [
+            "/IDF/components/hal/cache_hal.c",
+            "/IDF_PROJECT/main/app.cpp:12",
+            "/TOOLCHAIN/include/string.h",
+            "/COMPONENT_LWIP_DIR/port/sys_arch.c",
+            "/rustc/0123abcd/library/core/src/fmt/mod.rs",
+        ] {
+            assert!(strip(&image(neutral.as_bytes())).is_ok(), "{neutral}");
+        }
+        for own in [
+            "C:/Users/ana/x.c",
+            "/home/ana/IDF/x.c",
+            "D:/IDF/components/x.c",
+            "/work/fw/x.c",
+        ] {
+            assert!(strip(&image(own.as_bytes())).is_err(), "{own}");
+        }
     }
 }

@@ -130,6 +130,7 @@ pub fn inspect(img: &Gray, expected: &[ExpectedHole], p: &Profile) -> Report {
     if !p.calibrated() {
         // without the scale of the picture nothing can be measured
         findings.push(finding("not_calibrated", None, 0.0, 0.0, false));
+        report.verdict = unjudged(p);
         report.findings = findings;
         return report;
     }
@@ -149,12 +150,8 @@ pub fn inspect(img: &Gray, expected: &[ExpectedHole], p: &Profile) -> Report {
         }
     }
     if blocked {
-        // a poor picture says nothing; the verdict is unknown (or not ok, when the profile does not accept doubt)
-        report.verdict = if p.fail_on_unknown {
-            Verdict::NotOk
-        } else {
-            Verdict::Unknown
-        };
+        // a poor picture says nothing
+        report.verdict = unjudged(p);
         report.findings = findings;
         return report;
     }
@@ -224,13 +221,20 @@ pub fn inspect(img: &Gray, expected: &[ExpectedHole], p: &Profile) -> Report {
         Verdict::NotOk
     } else if judged && !(doubt && p.fail_on_unknown) {
         Verdict::Ok
-    } else if p.fail_on_unknown {
-        Verdict::NotOk
     } else {
-        Verdict::Unknown
+        unjudged(p)
     };
     report.findings = findings;
     report
+}
+
+/// The verdict of a check that could not be judged: not ok, unless the profile accepts doubt.
+fn unjudged(p: &Profile) -> Verdict {
+    if p.fail_on_unknown {
+        Verdict::NotOk
+    } else {
+        Verdict::Unknown
+    }
 }
 
 #[cfg(test)]
@@ -314,7 +318,11 @@ mod tests {
     #[test]
     fn a_dark_picture_is_unknown_not_a_pass_or_a_fail() {
         let img = board(320, 240, 20, 5, &[(0.0, 0.0, 0.8)]);
-        let r = inspect(&img, &[hole(0.0, 0.0, 0.8)], &profile());
+        let lenient = Profile {
+            fail_on_unknown: false,
+            ..profile()
+        };
+        let r = inspect(&img, &[hole(0.0, 0.0, 0.8)], &lenient);
         assert_eq!(r.verdict, Verdict::Unknown);
         assert!(r
             .findings
@@ -347,8 +355,16 @@ mod tests {
     fn without_a_scale_or_without_checks_nothing_is_judged() {
         let img = board(320, 240, 170, 25, &[(0.0, 0.0, 0.8)]);
         let r = inspect(&img, &[hole(0.0, 0.0, 0.8)], &Profile::default());
-        assert_eq!(r.verdict, Verdict::Unknown);
+        assert_eq!(r.verdict, Verdict::NotOk);
         assert_eq!(r.findings[0].code, "not_calibrated");
+        let lenient = Profile {
+            fail_on_unknown: false,
+            ..Profile::default()
+        };
+        assert_eq!(
+            inspect(&img, &[hole(0.0, 0.0, 0.8)], &lenient).verdict,
+            Verdict::Unknown
+        );
         let off = Profile {
             check_holes: false,
             check_milling: false,
@@ -360,7 +376,7 @@ mod tests {
         );
         // holes asked for and none given: said, and nothing is judged
         let r = inspect(&img, &[], &profile());
-        assert_eq!(r.verdict, Verdict::Unknown);
+        assert_eq!(r.verdict, Verdict::NotOk);
         assert_eq!(r.findings[0].code, "no_expected_holes");
     }
 
@@ -370,16 +386,19 @@ mod tests {
         let r = inspect(
             &img,
             &[hole(0.0, 0.0, 0.8), hole(30.0, 0.0, 0.8)],
-            &profile(),
+            &Profile {
+                fail_on_unknown: false,
+                ..profile()
+            },
         );
         assert_eq!(r.verdict, Verdict::Ok);
         assert!(r
             .findings
             .iter()
             .any(|f| f.code == "hole_out_of_view" && !f.fails));
-        // all of them out of view: nothing was judged
+        // all of them out of view: nothing was judged, and from the factory that is not ok
         let r = inspect(&img, &[hole(30.0, 0.0, 0.8)], &profile());
-        assert_eq!(r.verdict, Verdict::Unknown);
+        assert_eq!(r.verdict, Verdict::NotOk);
     }
 
     #[test]

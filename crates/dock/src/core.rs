@@ -106,6 +106,8 @@ pub struct DockCore {
     store: Option<(RecentStore, Vec<String>)>,
     warnings: Vec<LoadWarning>,
     focus: Option<String>,
+    /// Changes when the layout in use is replaced by another one.
+    epoch: u32,
     /// What the window about the program shows.
     pub about: AboutInfo,
 }
@@ -139,6 +141,7 @@ impl DockCore {
             store: None,
             warnings: Vec::new(),
             focus: None,
+            epoch: 0,
             about: AboutInfo::default(),
         }
     }
@@ -156,6 +159,15 @@ impl DockCore {
     /// The title of a panel in the language of the window (its name when the panel is not known).
     pub fn title<'a>(&'a self, id: &'a str) -> &'a str {
         self.def(id).map(|d| d.title.get(self.lang)).unwrap_or(id)
+    }
+
+    /// Which layout is in use: a new number each time it is replaced (another workspace, the factory one, one read from a text).
+    pub fn layout_epoch(&self) -> u32 {
+        self.epoch
+    }
+
+    fn replaced(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
     }
 
     fn known(&self) -> Vec<&str> {
@@ -333,24 +345,32 @@ impl DockCore {
                 let now = self.layout_mut().cycle(&id, delta)?;
                 self.focus = Some(now);
             }
-            DockAction::RestoreLayout => self.workspaces.restore_current(),
+            DockAction::RestoreLayout => {
+                self.workspaces.restore_current();
+                self.replaced();
+            }
             DockAction::ToggleLock => {
                 let now = !self.layout().locked;
                 self.layout_mut().set_locked(now);
             }
-            DockAction::SwitchWorkspace(name) => self.workspaces.switch(name)?,
+            DockAction::SwitchWorkspace(name) => {
+                self.workspaces.switch(name)?;
+                self.replaced();
+            }
             DockAction::AskSaveWorkspace => return Ok(Outcome::NeedsName),
             DockAction::SaveWorkspaceAs(name) => {
                 if self.layout().locked {
                     return Err(DockError::Locked);
                 }
                 self.workspaces.save_as(name)?;
+                self.replaced();
             }
             DockAction::DeleteWorkspace => {
                 if self.layout().locked {
                     return Err(DockError::Locked);
                 }
                 self.workspaces.delete_current()?;
+                self.replaced();
             }
             DockAction::ShowAbout => return Ok(Outcome::ShowAbout),
             DockAction::ShowShortcuts => return Ok(Outcome::ShowShortcuts),
@@ -418,6 +438,7 @@ impl DockCore {
         let known_refs: Vec<&str> = known.iter().map(String::as_str).collect();
         let (w, mut warnings) = Workspaces::from_pairs(&pairs, factory, &known_refs);
         self.workspaces = w;
+        self.replaced();
         let (mut keys, bad) = DockKeys::from_pairs(&pairs);
         for d in &self.defs {
             if let Some(s) = &d.shortcut {
@@ -455,6 +476,7 @@ impl DockCore {
     /// with a warning; a text with problems that can be put right is repaired, with a warning. The warnings are also kept for
     /// [`DockCore::take_warnings`].
     pub fn set_layout_text(&mut self, text: &str) -> Vec<LoadWarning> {
+        self.replaced();
         let name = self.workspaces.current_name().to_string();
         let mut out = Vec::new();
         match Layout::from_text(text) {

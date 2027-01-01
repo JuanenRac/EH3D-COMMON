@@ -644,6 +644,7 @@ impl<T: LineTransport> MarlinController<T> {
                 }
                 Urgent::Reset => {
                     self.halted = true;
+                    self.spindle_rpm = 0.0;
                     Some(b"M112\n")
                 }
                 Urgent::Status | Urgent::Resume => None,
@@ -1025,6 +1026,7 @@ impl<T: LineTransport> Controller for MarlinController<T> {
             Command::Resume => Err(Error::Unsupported("resume")),
             Command::EmergencyStop => {
                 self.halted = true;
+                self.spindle_rpm = 0.0;
                 self.resync = true;
                 self.lose_place();
                 self.transport.write_all(b"M112\n").map_err(Self::link)
@@ -1063,6 +1065,17 @@ impl<T: LineTransport> Controller for MarlinController<T> {
             return Ok(());
         }
         self.run(&text)?;
+        // what the program tells the spindle is what the status says
+        let words = gcode_words(&text);
+        match words.first() {
+            Some(&('M', Some(5.0))) => self.spindle_rpm = 0.0,
+            Some(&('M', Some(m))) if m == 3.0 || m == 4.0 => {
+                if let Some(s) = words.iter().find_map(|&(l, n)| n.filter(|_| l == 'S')) {
+                    self.spindle_rpm = s.max(0.0);
+                }
+            }
+            _ => {}
+        }
         // the feed of the program is what the status says, and its units are what a jog has to put back
         for w in text.to_ascii_uppercase().split_whitespace() {
             match w {
@@ -2757,5 +2770,29 @@ mod tests {
         let e = c.send_line("G1 X6 F100").unwrap_err();
         assert!(matches!(e, Error::Alarm(_)), "{e:?}");
         assert_eq!(e.code(), Some(E_HALTED));
+    }
+
+    #[test]
+    fn the_speed_of_the_spindle_follows_the_lines_of_the_program_and_the_emergency_stop() {
+        let mut c = marlin(Impair::clean(), false);
+        c.send_line("M3 S9000").unwrap();
+        assert_eq!(c.status().unwrap().spindle_rpm, 9000.0);
+        c.send_line("M5").unwrap();
+        assert_eq!(c.status().unwrap().spindle_rpm, 0.0);
+        c.send_line("M4 S7000").unwrap();
+        assert_eq!(c.status().unwrap().spindle_rpm, 7000.0);
+        c.command(Command::EmergencyStop).unwrap();
+        c.command(Command::Unlock).unwrap();
+        assert_eq!(c.status().unwrap().spindle_rpm, 0.0);
+    }
+
+    #[test]
+    fn a_marlin_line_with_a_sign_that_is_not_ascii_is_refused_whole() {
+        let mut c = marlin(Impair::clean(), false);
+        assert!(matches!(
+            c.send_line("G0 Z\u{2212}5"),
+            Err(Error::Refused(_))
+        ));
+        assert!(c.transport().heard_text().is_empty());
     }
 }

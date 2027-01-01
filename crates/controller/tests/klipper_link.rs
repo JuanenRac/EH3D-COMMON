@@ -685,3 +685,27 @@ fn a_long_line_that_does_not_move_is_waited_for_while_the_probes_are_answered() 
         assert!(!c.halted(), "{line}");
     }
 }
+
+#[test]
+fn a_jog_gives_a_klipper_program_its_relative_mode_back() {
+    let mut c = homed_clean();
+    c.send_line("G91").unwrap();
+    c.command(Command::Jog {
+        axis: 0,
+        distance_mm: 5.0,
+        feed_mm_min: 300.0,
+    })
+    .unwrap();
+    assert!(!device(&c).is_absolute());
+}
+
+#[test]
+fn a_klipper_line_with_a_sign_that_is_not_ascii_is_refused_whole() {
+    let mut c = homed_clean();
+    let before = device(&c).position();
+    assert!(matches!(
+        c.send_line("G0 Z\u{2212}5"),
+        Err(Error::Refused(_))
+    ));
+    assert_eq!(device(&c).position(), before);
+}

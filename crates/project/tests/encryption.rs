@@ -87,13 +87,9 @@ fn only_the_branch_that_is_encrypted_changes_and_it_cannot_be_read_without_its_k
     assert_eq!(record.algorithm, "xchacha20-poly1305");
     assert_eq!(record.key_id, "owner");
     assert_eq!(record.parameters["kdf"], "argon2id-v19");
-    // a wrong password gives no key that opens anything
-    let wrong = p.branch_key("pcb", &words(2)).unwrap();
-    assert!(p
-        .read_entry_decrypted(&wrong, "outline.json")
-        .unwrap_err()
-        .to_string()
-        .contains("EH3D-PKG-023"));
+    // a wrong password gives no key
+    let message = p.branch_key("pcb", &words(2)).unwrap_err().to_string();
+    assert!(message.contains("EH3D-PKG-023"), "{message}");
     // the right one opens each file with what was put in
     let key = p.branch_key("pcb", &words(1)).unwrap();
     let outline = p.read_entry_decrypted(&key, "outline.json").unwrap();
@@ -140,6 +136,40 @@ fn a_clear_save_over_an_encrypted_branch_is_refused_and_an_encrypted_one_is_not(
         p.read_entry_decrypted(&key, "outline.json").unwrap(),
         canon(&serde_json::json!({"outline": "rect 50x30"}))
     );
+}
+
+#[test]
+fn an_encrypted_branch_with_no_files_refuses_a_wrong_password() {
+    let dir = tempdir().unwrap();
+    let p = synthetic(dir.path())
+        .save_branch(
+            &Writer::for_app("pcb"),
+            eh3d_project::BranchUpdate::new("pcb", "1.0", "0.1.0"),
+            &options_at("2000-01-01T00:00:08Z"),
+        )
+        .unwrap();
+    let p = reopen(
+        p.encrypt_branch(
+            "pcb",
+            &words(1),
+            "owner",
+            &options_at("2000-01-01T00:00:09Z"),
+        )
+        .unwrap(),
+    );
+    let message = p.branch_key("pcb", &words(2)).unwrap_err().to_string();
+    assert!(message.contains("EH3D-PKG-023"), "{message}");
+    assert!(p.branch_key("pcb", &words(1)).is_ok());
+    // nor is it taken out of its encryption with another password
+    assert!(p
+        .decrypt_branch("pcb", &words(2), &options_at("2000-01-01T00:00:10Z"))
+        .is_err());
+    let p = reopen_path(dir.path());
+    assert!(p.branch("pcb").unwrap().is_encrypted());
+    let p = p
+        .decrypt_branch("pcb", &words(1), &options_at("2000-01-01T00:00:11Z"))
+        .unwrap();
+    assert!(!p.branch("pcb").unwrap().is_encrypted());
 }
 
 fn reopen_path(dir: &std::path::Path) -> Project {

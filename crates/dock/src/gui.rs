@@ -803,7 +803,6 @@ pub struct Dock {
     overlay: Option<String>,
     /// A panel just asked for, whose floating window (when it has one) goes over the others at the next frame.
     raise: Option<String>,
-    generation: u32,
     ask_name: Option<String>,
     name_error: bool,
     show_about: bool,
@@ -828,7 +827,6 @@ impl Dock {
             drag: None,
             overlay: None,
             raise: None,
-            generation: 0,
             ask_name: None,
             name_error: false,
             show_about: false,
@@ -862,7 +860,6 @@ impl Dock {
 
     /// The state of the frame, to change it.
     pub fn core_mut(&mut self) -> &mut DockCore {
-        self.generation = self.generation.wrapping_add(1);
         &mut self.core
     }
 
@@ -931,13 +928,11 @@ impl Dock {
 
     /// Replaces the layout in use with a text (see [`DockCore::set_layout_text`]).
     pub fn set_layout_text(&mut self, text: &str) -> Vec<LoadWarning> {
-        self.generation = self.generation.wrapping_add(1);
         self.core.set_layout_text(text)
     }
 
     /// Reads the lines of the frame out of a settings text.
     pub fn load_config(&mut self, text: &str) {
-        self.generation = self.generation.wrapping_add(1);
         self.core.load_config(text);
     }
 
@@ -961,7 +956,6 @@ impl Dock {
             self.raise = Some(id.clone());
         }
         if restyle {
-            self.generation = self.generation.wrapping_add(1);
             self.overlay = None;
         }
         match out {
@@ -1052,7 +1046,11 @@ impl Dock {
             let active = f.group.active.min(f.group.panels.len().saturating_sub(1));
             let mut open = true;
             let shown = egui::Window::new(v.title(&f.group.panels[active]))
-                .id(Id::unique(("eh3d_dock_float", self.generation, &first)))
+                .id(Id::unique((
+                    "eh3d_dock_float",
+                    self.core.layout_epoch(),
+                    &first,
+                )))
                 .open(&mut open)
                 .default_rect(to_egui(f.rect))
                 .resizable(!v.locked)
@@ -1357,7 +1355,8 @@ impl Dock {
     }
 
     /// Looks for a shortcut pressed this frame (the ones of the menus first, then the ones of the frame) and gives what it stands for. The frame's
-    /// own actions are done here. A key with no modifier is ignored while a text box has the keyboard.
+    /// own actions are done here. While a text box has the keyboard, a key with no modifier and the
+    /// keys that edit text (Ctrl with Z, Y, X, C, V or A) are its own.
     pub fn handle_shortcuts<A: Clone>(
         &mut self,
         ctx: &egui::Context,
@@ -1398,6 +1397,10 @@ impl Dock {
             let Some((mods, key)) = egui_shortcut(&s) else {
                 continue;
             };
+            // Ctrl+Z while a word is being corrected must not undo the design
+            if typing && edits_text(mods, key) {
+                continue;
+            }
             if ctx.input_mut(|i| i.consume_key(mods, key)) {
                 let chosen = match chosen {
                     Some(c) => c,
@@ -1636,6 +1639,14 @@ fn draw_items<A: Clone>(ui: &mut Ui, items: &[Resolved<A>], chosen: &mut Option<
             }
         }
     }
+}
+
+/// Whether a text box uses these keys itself: undo, redo, cut, copy, paste and select all.
+fn edits_text(mods: egui::Modifiers, key: egui::Key) -> bool {
+    use egui::Key;
+    (mods.command || mods.ctrl)
+        && !mods.alt
+        && matches!(key, Key::Z | Key::Y | Key::X | Key::C | Key::V | Key::A)
 }
 
 /// The modifiers and the key egui uses for a shortcut of the frame.
@@ -2744,5 +2755,64 @@ mod tests {
         ] {
             assert!(egui_shortcut(&Shortcut::parse(t).unwrap()).is_some(), "{t}");
         }
+    }
+
+    #[test]
+    fn reaching_into_the_core_keeps_the_floating_windows() {
+        let (mut h, _) = covered_panels();
+        let at = centre(
+            h.dock
+                .last_slots()
+                .iter()
+                .find(|s| s.floating)
+                .expect("the floating windows were drawn")
+                .rect,
+        );
+        let before = h.ctx.layer_id_at(at).expect("a window is there");
+        h.dock.core_mut().recent_mut().push("board.brd");
+        h.frames(2);
+        assert_eq!(h.ctx.layer_id_at(at), Some(before));
+    }
+
+    #[test]
+    fn the_keys_that_edit_text_stay_with_the_text_box() {
+        let sector = Sector::Pcb;
+        let mut dock = Dock::new(sector.panels(), sector.workspaces());
+        let bar = standard_bar::<StdAction>(HelpOptions::default());
+        let ctx = egui::Context::default();
+        let mut text = String::from("word");
+        let mut press = |dock: &mut Dock, key: Option<egui::Key>| {
+            let events = key
+                .map(|key| egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::COMMAND,
+                })
+                .into_iter()
+                .collect();
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut got = None;
+            let out = ctx.run_ui(input, |ui| {
+                got = dock.handle_shortcuts(ui.ctx(), &bar);
+                ui.text_edit_singleline(&mut text).request_focus();
+            });
+            out.drop_without_applying_deltas();
+            got
+        };
+        press(&mut dock, None);
+        press(&mut dock, None);
+        for key in [egui::Key::Z, egui::Key::Y] {
+            assert_eq!(press(&mut dock, Some(key)), None, "{key:?}");
+        }
+        // what does not edit text still works from a text box
+        assert_eq!(
+            press(&mut dock, Some(egui::Key::S)),
+            Some(Chosen::App(StdAction::Save))
+        );
     }
 }

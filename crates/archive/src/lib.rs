@@ -40,6 +40,19 @@ pub fn kind_of(name: &str) -> Kind {
     }
 }
 
+/// A `.gbr` whose name does not call it the profile, the edge or the outline of the board.
+fn unsure_gerber(name: &str) -> bool {
+    let file = name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(name)
+        .to_ascii_lowercase();
+    file.ends_with(".gbr")
+        && !["profile", "edge", "outline"]
+            .iter()
+            .any(|w| file.contains(w))
+}
+
 /// The name a file of an archive is given when it is extracted: only its last part, and never one that could point out of the folder.
 pub fn safe_name(name: &str) -> Option<String> {
     let name = name.replace('\\', "/");
@@ -175,9 +188,14 @@ impl Archive {
         Ok(Archive { zip, entries })
     }
 
-    /// The first file of a kind, in the order of the archive.
+    /// The first file of a kind, in the order of the archive. A `.gbr` may be any layer of a board, so one whose name does not call it the outline
+    /// is given only when there is nothing else of the kind: a copper layer does not hide the outline that is beside it.
     pub fn first(&self, kind: Kind) -> Option<&Entry> {
-        self.entries.iter().find(|e| e.kind == kind)
+        let sure = self
+            .entries
+            .iter()
+            .find(|e| e.kind == kind && !unsure_gerber(&e.name));
+        sure.or_else(|| self.entries.iter().find(|e| e.kind == kind))
     }
 
     /// The bytes of a file, at most `limit` of them (more is an error, whatever the header of the archive says).
@@ -450,5 +468,25 @@ mod tests {
         ));
         let text: String = a.read("b.ncd").unwrap_err().into();
         assert!(text.contains("not in the archive"));
+    }
+
+    #[test]
+    fn a_copper_layer_does_not_hide_the_outline() {
+        let d = scratch("outline-first");
+        let path = d.join("job.zip");
+        make(
+            &path,
+            &[("a_copper.gbr", b"G04*"), ("profile.gbr", b"G04*")],
+        );
+        let a = Archive::open(&path).unwrap();
+        assert_eq!(a.first(Kind::Route).unwrap().name, "profile.gbr");
+        // a drawing that is surely a route comes before a Gerber that may be anything
+        make(&path, &[("board.gbr", b"G04*"), ("cut.plt", b"PU;")]);
+        let a = Archive::open(&path).unwrap();
+        assert_eq!(a.first(Kind::Route).unwrap().name, "cut.plt");
+        // alone it is still offered
+        make(&path, &[("board.gbr", b"G04*")]);
+        let a = Archive::open(&path).unwrap();
+        assert_eq!(a.first(Kind::Route).unwrap().name, "board.gbr");
     }
 }

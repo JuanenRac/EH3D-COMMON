@@ -46,7 +46,8 @@ pub struct Profile {
     pub check_quality: bool,
     pub check_holes: bool,
     pub check_milling: bool,
-    /// A picture too poor to judge counts as not ok (when false it only says unknown).
+    /// What was asked for and could not be judged (no scale, a picture too poor, a hole out of view, no channel to measure) counts as not ok. On from the factory;
+    /// when false such a check only says unknown, or ok when everything that was judged is good.
     pub fail_on_unknown: bool,
 
     // the picture itself
@@ -92,7 +93,7 @@ impl Default for Profile {
             check_quality: true,
             check_holes: true,
             check_milling: true,
-            fail_on_unknown: false,
+            fail_on_unknown: true,
             min_mean: 45.0,
             max_mean: 215.0,
             min_contrast: 18.0,
@@ -128,7 +129,6 @@ impl Profile {
                 mill_width_tol: 0.20,
                 mill_min_width_mm: 0.12,
                 mill_max_spread: 0.30,
-                fail_on_unknown: true,
                 ..base
             }),
             "prototype" => Some(Profile {
@@ -278,7 +278,7 @@ mod tests {
         assert!(
             fine.hole_pos_tol_mm < d.hole_pos_tol_mm && d.hole_pos_tol_mm < proto.hole_pos_tol_mm
         );
-        assert!(fine.fail_on_unknown && !proto.fail_on_unknown);
+        assert!(fine.fail_on_unknown && proto.fail_on_unknown);
         assert_eq!(Profile::preset("standard").unwrap(), d);
         assert!(Profile::preset("nonsense").is_none());
         for n in Profile::presets() {
@@ -334,5 +334,17 @@ mod tests {
         assert_eq!(Profile::calibrate_from_hole(60.0, 0.8), Some(75.0));
         assert!(Profile::calibrate_from_hole(0.5, 0.8).is_none());
         assert!(Profile::calibrate_from_hole(60.0, 0.0).is_none());
+    }
+
+    #[test]
+    fn from_the_factory_what_could_not_be_judged_fails() {
+        assert!(Profile::default().fail_on_unknown);
+        for n in Profile::presets() {
+            assert!(Profile::preset(n).unwrap().fail_on_unknown, "{n}");
+        }
+        // a shop that wants to be told "cannot judge" says so, and it is kept
+        let (p, bad) = Profile::from_json(r#"{"fail_on_unknown": false}"#).unwrap();
+        assert!(bad.is_empty() && !p.fail_on_unknown);
+        assert_eq!(Profile::from_json(&p.to_json().to_string()).unwrap().0, p);
     }
 }
