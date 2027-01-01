@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Controllers (`eh3d-controller`):** the basic simulator of a demo machine takes `G17`, `G54` and `G94`, so that a program that states its modes at the start runs on it instead of being refused. `G18`, `G19`, `G55` to `G59` and `G95` are still refused.
 - **Controllers (`eh3d-controller`):** every error of GRBL and the refused jog of Marlin (109) have their text in the eight languages, instead of the number alone or the English text.
 - **Tools:** the check of the authorship headers refuses a banner that names another repository or file (three scripts had one); an import into the firmware base no longer gives a file it already has to projects that do not carry it (`--widen` does), and `main/image_confirm.hpp` is in the list of the files of the screens.
 - **Packages (`eh3d-container`):** the time budget of the reader counts the decompression only, so that a correct project on a slow or network drive is no longer refused.

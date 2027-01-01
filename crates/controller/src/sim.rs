@@ -7,7 +7,8 @@
 //! would. It lets a machine-control program be tried (jog, zero, a program run, the alarms) with nothing connected.
 //!
 //! The G-code it understands is the basic one: `G0`/`G1` (with `X Y Z A` and `F`), `G90`/`G91`, `G20`/`G21`, `G92` (the work zero),
-//! `M3`/`M4`/`M5` with `S`, `M7`/`M8`/`M9`. A line that is anything else is refused with the controller's own kind of message.
+//! `M3`/`M4`/`M5` with `S`, `M7`/`M8`/`M9`. The modes a program states at its start are taken where they are the only ones it has: `G17` (the XY
+//! plane), `G54` (its one work zero) and `G94` (feed per minute). A line that is anything else is refused with the controller's own kind of message.
 //!
 //! The `$` lines of GRBL that are safe are taken too: `$H` (a homing cycle that lasts [`SimController::home_duration`] on the clock of the
 //! simulator and leaves the machine at its home), `$X`, `$G`, `$$`, `$#`, `$I`, `$N`, `$J=...` and the numbered settings (`$100=250`).
@@ -467,6 +468,8 @@ impl Controller for SimController {
                     20 => self.inches = true,
                     21 => self.inches = false,
                     92 => {}
+                    // the XY plane, the one work zero and the feed per minute: what the machine is in already
+                    17 | 54 | 94 => {}
                     _ => return Err(Error::Refused(format!("error:20 (G{v} is not supported)"))),
                 },
                 'M' => match v as i32 {
@@ -572,6 +575,60 @@ mod tests {
         assert_eq!((st.work_mm[0], st.work_mm[1]), (0.0, 0.0));
         s.send_line("G90 G1 X10").unwrap();
         assert!((s.status().unwrap().machine_mm[0] - 35.4).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_modes_the_machine_has_are_taken_and_the_ones_it_has_not_are_refused() {
+        let mut s = SimController::new();
+        for l in [
+            "G17",
+            "G54",
+            "G94",
+            "G21 G90 G17 G94 G54",
+            "G21G90G17G94G54M5S0",
+        ] {
+            assert_eq!(s.send_line(l), Ok(()), "{l}");
+        }
+        assert_eq!(s.status().unwrap().machine_mm, [0.0; AXES]);
+        // another plane, another work zero and another kind of feed would change what the lines after them mean
+        for l in ["G18", "G19", "G55", "G95", "G54.1"] {
+            assert!(matches!(s.send_line(l), Err(Error::Refused(_))), "{l}");
+        }
+        // on the line of a move they leave the move as it is
+        s.send_line("G17 G54 G94 G1 X10 Y5 F300").unwrap();
+        let st = s.status().unwrap();
+        assert_eq!((st.machine_mm[0], st.machine_mm[1]), (10.0, 5.0));
+    }
+
+    #[test]
+    fn the_programs_of_a_demo_machine_run_to_their_end() {
+        // the examples of the CNC program (the long spiral is cut to its ends) and the shape of a job the server makes
+        const SQUARE: &str = "; the simplest program: a square of 40 mm drawn at the surface\nG21 G90\nG0 X10 Y10\nG1 X50 Y10 F600\n\
+            G1 X50 Y50\nG1 X10 Y50\nG1 X10 Y10\nG0 X0 Y0\nM30\n";
+        const FRAME: &str = "; a demo: a frame and a pocket\nG21 G90\nG0 Z5\nG0 X20 Y20\nM3 S10000\nG1 Z-1 F200\nG1 X180 Y20 F600\n\
+            G1 X180 Y120\nG1 X20 Y120\nG1 X20 Y20\nG0 Z5\nG0 X60 Y50\nG1 Z-1 F200\nG1 X140 Y50 F600\nG1 X140 Y90\nG1 X60 Y90\n\
+            G1 X60 Y50\nG0 Z5\nM5\nG0 X0 Y0\nM30\n";
+        const SPIRAL: &str = "; a spiral of straight pieces\nG21 G90\nG0 X150 Y150\nM3 S8000\nG1 X152.53 Y150.35 F800\n\
+            G1 X152.87 Y232.25 F800\nG1 X251.00 Y150.00 F800\nM5\nG0 X0 Y0\nM30\n";
+        const JOB: &str =
+            "G21\nG90\nG17\nG0 Z2\nM3 S12000\nG0 X5 Y5\nG1 Z-1 F100\nG1 X10 F200\nG0 Z2\nM5\nM2\n";
+        for (program, end) in [
+            (SQUARE, [0.0, 0.0, 0.0]),
+            (FRAME, [0.0, 0.0, 5.0]),
+            (SPIRAL, [0.0, 0.0, 0.0]),
+            (JOB, [10.0, 5.0, 2.0]),
+        ] {
+            let mut s = SimController::new();
+            // the modes the server sets before a program
+            s.send_line("G21 G90 G17 G94 G54").unwrap();
+            for line in program.lines() {
+                assert_eq!(s.send_line(line), Ok(()), "{line}");
+            }
+            let st = s.status().unwrap();
+            assert_eq!(st.state, State::Idle, "{program}");
+            assert_eq!(st.machine_mm[..3], end, "{program}");
+            assert_eq!(st.spindle_rpm, 0.0, "{program}");
+        }
     }
 
     #[test]
