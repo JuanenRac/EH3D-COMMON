@@ -51,30 +51,34 @@ impl Drop for Secret {
 }
 
 /// Where a program keeps the token between runs. A program with a safer place of its own (the keychain, the Keystore, an encrypted file) writes
-/// its own implementation; the client only asks for these three things.
+/// its own implementation; the client only asks for these three things. `server` says which server the token belongs to
+/// ([`crate::server_origin`] of the address): a token is given back only for the server it was saved for, or it would be sent to another one.
 pub trait TokenStore: Send {
-    fn load(&self) -> Option<Secret>;
-    fn save(&self, token: &Secret) -> Result<(), String>;
-    fn clear(&self);
+    fn load(&self, server: &str) -> Option<Secret>;
+    fn save(&self, server: &str, token: &Secret) -> Result<(), String>;
+    fn clear(&self, server: &str);
 }
 
 /// Keeps the token in memory only: nothing is written anywhere (the default).
 #[derive(Default)]
-pub struct MemoryStore(Mutex<Option<Secret>>);
+pub struct MemoryStore(Mutex<Option<(String, Secret)>>);
 
 impl TokenStore for MemoryStore {
-    fn load(&self) -> Option<Secret> {
-        self.0.lock().ok().and_then(|g| g.clone())
+    fn load(&self, server: &str) -> Option<Secret> {
+        let kept = self.0.lock().ok()?;
+        kept.as_ref()
+            .filter(|(of, _)| of == server)
+            .map(|(_, token)| token.clone())
     }
 
-    fn save(&self, token: &Secret) -> Result<(), String> {
+    fn save(&self, server: &str, token: &Secret) -> Result<(), String> {
         if let Ok(mut g) = self.0.lock() {
-            *g = Some(token.clone());
+            *g = Some((server.to_string(), token.clone()));
         }
         Ok(())
     }
 
-    fn clear(&self) {
+    fn clear(&self, _server: &str) {
         if let Ok(mut g) = self.0.lock() {
             *g = None;
         }
@@ -83,7 +87,8 @@ impl TokenStore for MemoryStore {
 
 /// Keeps the token in a file that only its owner may read: on Unix it is created with mode 0600 and a file that is open to the group or to others is
 /// refused when read; on Windows the file lives in the user's own settings folder and its inheritance is the one of that folder (the program that needs
-/// more uses the system keychain through its own [`TokenStore`]).
+/// more uses the system keychain through its own [`TokenStore`]). The first line of the file is the server, the second the token; a file of one line
+/// (written before the server was kept) is not used, so the person logs in again.
 pub struct FileStore {
     path: PathBuf,
 }
@@ -95,7 +100,7 @@ impl FileStore {
 }
 
 impl TokenStore for FileStore {
-    fn load(&self) -> Option<Secret> {
+    fn load(&self, server: &str) -> Option<Secret> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -105,36 +110,26 @@ impl TokenStore for FileStore {
             }
         }
         let text = std::fs::read_to_string(&self.path).ok()?;
-        let text = text.trim();
-        if text.is_empty() {
+        let (of, token) = text.trim().split_once('\n')?;
+        let token = token.trim();
+        if of.trim() != server || token.is_empty() {
             None
         } else {
-            Some(Secret::new(text))
+            Some(Secret::new(token))
         }
     }
 
-    fn save(&self, token: &Secret) -> Result<(), String> {
-        use std::io::Write;
+    fn save(&self, server: &str, token: &Secret) -> Result<(), String> {
         if let Some(dir) = self.path.parent() {
             if !dir.as_os_str().is_empty() {
                 std::fs::create_dir_all(dir).map_err(|e| format!("token file: {e}"))?;
             }
         }
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options
-            .open(&self.path)
-            .map_err(|e| format!("token file: {e}"))?;
-        file.write_all(token.expose().as_bytes())
-            .map_err(|e| format!("token file: {e}"))
+        let text = format!("{server}\n{}\n", token.expose());
+        crate::keychain::write_private(&self.path, &text).map_err(|e| format!("token file: {e}"))
     }
 
-    fn clear(&self) {
+    fn clear(&self, _server: &str) {
         let _ = std::fs::remove_file(&self.path);
     }
 }

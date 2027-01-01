@@ -365,14 +365,14 @@ fn a_wrong_program_token_is_unauthorized() {
 struct SpyStore(Arc<Mutex<Option<String>>>);
 
 impl TokenStore for SpyStore {
-    fn load(&self) -> Option<Secret> {
+    fn load(&self, _: &str) -> Option<Secret> {
         self.0.lock().unwrap().clone().map(Secret::new)
     }
-    fn save(&self, token: &Secret) -> Result<(), String> {
+    fn save(&self, _: &str, token: &Secret) -> Result<(), String> {
         *self.0.lock().unwrap() = Some(token.expose().to_string());
         Ok(())
     }
-    fn clear(&self) {
+    fn clear(&self, _: &str) {
         *self.0.lock().unwrap() = None;
     }
 }
@@ -406,13 +406,13 @@ fn a_401_clears_the_stored_token_too() {
 struct BrokenStore;
 
 impl TokenStore for BrokenStore {
-    fn load(&self) -> Option<Secret> {
+    fn load(&self, _: &str) -> Option<Secret> {
         None
     }
-    fn save(&self, _: &Secret) -> Result<(), String> {
+    fn save(&self, _: &str, _: &Secret) -> Result<(), String> {
         Err("disk full".to_string())
     }
-    fn clear(&self) {}
+    fn clear(&self, _: &str) {}
 }
 
 #[test]
@@ -427,11 +427,12 @@ fn a_store_that_fails_does_not_fail_the_login() {
 #[test]
 fn the_memory_store_round_trips() {
     let m = MemoryStore::default();
-    assert!(m.load().is_none());
-    m.save(&Secret::new("x")).unwrap();
-    assert_eq!(m.load().unwrap().expose(), "x");
-    m.clear();
-    assert!(m.load().is_none());
+    assert!(m.load("s").is_none());
+    m.save("s", &Secret::new("x")).unwrap();
+    assert_eq!(m.load("s").unwrap().expose(), "x");
+    assert!(m.load("t").is_none());
+    m.clear("s");
+    assert!(m.load("s").is_none());
 }
 
 #[test]
