@@ -454,6 +454,12 @@ impl Controller for SimController {
                 'G' if (v - 30.0).abs() < 1e-9 => goto = Some(1),
                 'G' if (v - 28.1).abs() < 1e-9 => store = Some(0),
                 'G' if (v - 30.1).abs() < 1e-9 => store = Some(1),
+                // the arcs of the programs give their centre from where they start, which is all there is here
+                'G' if (v - 91.1).abs() < 1e-9 => {}
+                // any other code with a decimal is not the code of its whole part
+                'G' if v.fract() != 0.0 => {
+                    return Err(Error::Refused(format!("error:20 (G{v} is not supported)")))
+                }
                 'G' => match v as i32 {
                     0 | 1 => {}
                     90 => self.absolute = true,
@@ -566,6 +572,16 @@ mod tests {
         assert_eq!((st.work_mm[0], st.work_mm[1]), (0.0, 0.0));
         s.send_line("G90 G1 X10").unwrap();
         assert!((s.status().unwrap().machine_mm[0] - 35.4).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_code_with_a_decimal_is_not_taken_for_its_whole_part() {
+        let mut s = SimController::new();
+        s.send_line("G91.1").unwrap();
+        s.send_line("G0 X5").unwrap();
+        s.send_line("G0 X7").unwrap();
+        assert_eq!(s.status().unwrap().machine_mm[0], 7.0);
+        assert!(matches!(s.send_line("G90.1"), Err(Error::Refused(_))));
     }
 
     #[test]

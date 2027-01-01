@@ -48,6 +48,8 @@ pub struct GrblDevice {
     /// A firmware that does not take the safety door byte.
     pub no_door: bool,
     relative: bool,
+    /// `G20`: the numbers of the lines are inches.
+    inches: bool,
     rx: Vec<u8>,
     /// How many lines of G-code (not the `$` ones) were taken, from 1.
     lines: usize,
@@ -76,6 +78,7 @@ impl GrblDevice {
             door_spindle: 0.0,
             no_door: false,
             relative: false,
+            inches: false,
             rx: Vec::new(),
             lines: 0,
             fail: BTreeMap::new(),
@@ -214,6 +217,7 @@ impl GrblDevice {
         let mut feed = None;
         let mut moved = false;
         let mut relative = self.relative;
+        let mut inches = self.inches;
         let mut spindle = None;
         let mut system = self.system;
         for (letter, n) in &words {
@@ -222,10 +226,12 @@ impl GrblDevice {
                 ('G', g) if g == 2.0 || g == 3.0 => return "error:20\n".to_string(),
                 ('G', 90.0) => relative = false,
                 ('G', 91.0) => relative = true,
+                ('G', 20.0) => inches = true,
+                ('G', 21.0) => inches = false,
                 ('G', g) if [54.0, 55.0, 56.0, 57.0, 58.0, 59.0].contains(&g) => {
                     system = (g - 54.0) as usize;
                 }
-                ('G', g) if [4.0, 17.0, 18.0, 19.0, 20.0, 21.0, 92.0, 94.0, 10.0].contains(&g) => {}
+                ('G', g) if [4.0, 17.0, 18.0, 19.0, 92.0, 94.0, 10.0].contains(&g) => {}
                 ('G', _) => return "error:20\n".to_string(),
                 ('M', m) if m == 3.0 || m == 4.0 || m == 5.0 => {
                     spindle = Some(m);
@@ -249,6 +255,15 @@ impl GrblDevice {
             // the next report brings the offset of the system now in use
             self.reports = 0;
         }
+        // a line with coordinates and no word that takes them for itself moves, as the motion mode of the line before it does
+        let taken = words
+            .iter()
+            .any(|(l, n)| *l == 'G' && [4.0, 10.0, 92.0].contains(n));
+        if !taken && words.iter().any(|(l, _)| matches!(l, 'X' | 'Y' | 'Z')) {
+            moved = true;
+        }
+        // the units in force; a jog that names its own leaves those of the program alone
+        let scale = if inches { 25.4 } else { 1.0 };
         if moved || jog {
             let has_feed = feed.is_some() || self.feed > 0.0;
             for (letter, n) in &words {
@@ -259,9 +274,9 @@ impl GrblDevice {
                     _ => continue,
                 };
                 target[ax] = if relative || jog && text.contains("G91") {
-                    self.machine[ax] + n
+                    self.machine[ax] + n * scale
                 } else {
-                    *n + self.offsets[self.system][ax]
+                    n * scale + self.offsets[self.system][ax]
                 };
             }
             if !jog && words.iter().any(|(l, n)| *l == 'G' && *n == 1.0) && !has_feed {
@@ -299,14 +314,15 @@ impl GrblDevice {
                     'Z' => 2,
                     _ => continue,
                 };
-                self.offsets[written][ax] = self.machine[ax] - n;
+                self.offsets[written][ax] = self.machine[ax] - n * scale;
             }
         }
         if !jog {
             self.relative = relative;
+            self.inches = inches;
         }
         if let Some(f) = feed {
-            self.feed = f;
+            self.feed = f * scale;
         }
         match spindle {
             Some(5.0) => self.spindle = 0.0,
@@ -396,6 +412,7 @@ impl Device for GrblDevice {
                     self.rx.clear();
                     self.spindle = 0.0;
                     self.relative = false;
+                    self.inches = false;
                     self.system = 0;
                     self.reports = 0;
                     // a reset in the middle of a move loses the position: the firmware says so with an alarm
@@ -542,6 +559,19 @@ mod tests {
         assert!(device.log.iter().any(|l| l == "G10L20P0X0Y0"));
         c.send_line("G54").unwrap();
         assert_eq!(&c.status().unwrap().work_mm[..2], &[10.0, 5.0]);
+    }
+
+    #[test]
+    fn a_line_of_coordinates_moves_and_inches_are_inches() {
+        let mut c = controller(Flavor::Grbl, Impair::clean());
+        c.send_line("G0 X10").unwrap();
+        c.send_line("X12 Y3").unwrap();
+        let s = c.status().unwrap();
+        assert_eq!(&s.machine_mm[..2], &[12.0, 3.0]);
+        c.send_line("G20").unwrap();
+        c.send_line("X1").unwrap();
+        let s = c.status().unwrap();
+        assert!((s.machine_mm[0] - 25.4).abs() < 1e-3);
     }
 
     #[test]

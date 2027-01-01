@@ -62,6 +62,10 @@ All notable changes to this project are documented here.
 - **Inspection:** with `fail_on_unknown`, a check with holes out of view, no expected holes or no milling samples is not passed; copper left across a milled channel is reported.
 - **Containers and projects:** an integer beyond 2^53 is refused; the `.bak` copy changes only after the new file is in place; a file of a newer minor version is not written over; manufacturing files are not exported from an encrypted branch; taken copies of sources are told as sources; the summary of a job says when a dry run was not checked.
 
+### Fixed
+
+- The simulated controllers hid faults: the simulated GRBL did not move for a line of coordinates alone and took inches as millimetres, and the simulated machine read `G91.1` as `G91`.
+
 ## [0.5.7] - Stops that are honest: Klipper, Marlin and the touch screens
 
 - **Firmware base: an order that waited in the screen is not sent after a stop (touch screens; not tried on a screen or a machine).** The stop latch counts the stops, the link gives a request up between its tries when one was asked, and the screens do not send a start, a resume or a "tool changed" older than a stop.
