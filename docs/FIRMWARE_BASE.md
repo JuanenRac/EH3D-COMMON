@@ -32,7 +32,7 @@ python -I tools/sync_firmware_base.py status    # which file goes where
 ## The normal way to change the base
 
 1. Fix or improve the file in the node where you found the need, and test it there.
-2. `python tools/sync_firmware_base.py import <that node>` makes it the base. When only some files of a group are newer in that project, `--only FILE...` takes just those and leaves the rest of the base as it is; the projects of a group all receive what is imported from one of them.
+2. `python tools/sync_firmware_base.py import <that node>` makes it the base. When only some files of a group are newer in that project, `--only FILE...` takes just those and leaves the rest of the base as it is; the projects of a group all receive a file that is new to the base; one the base already has keeps its projects (`--widen` gives it to the whole group).
 3. `python tools/sync_firmware_base.py sync` writes it into every other node.
 4. Build and run the host tests of each node.
 

@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Tools:** the check of the authorship headers refuses a banner that names another repository or file (three scripts had one); an import into the firmware base no longer gives a file it already has to projects that do not carry it (`--widen` does), and `main/image_confirm.hpp` is in the list of the files of the screens.
 - **Packages (`eh3d-container`):** the time budget of the reader counts the decompression only, so that a correct project on a slow or network drive is no longer refused.
 - **Server client (`eh3d-serverclient`):** a redirect is an error instead of an order taken (a queued value waits); a login kept from another run is renewed; a token that cannot be removed at logout is told (`TokenStore::try_clear`); turning the keychain off forgets what it kept, a locked keychain is not taken for "no token" and its tools have 30 s to answer.
 - **Server panel (`eh3d-view`):** a login kept from another run can be closed from the panel.

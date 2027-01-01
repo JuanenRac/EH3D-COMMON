@@ -10,13 +10,15 @@ and the licence, between two rules, in the comment style of the language.
     python tools/headers.py            # lists the code files without the header and exits 1 when there is one
     python tools/headers.py --write    # writes the header at the top of each of them (after a `#!` or an encoding line)
 
-A file counts as having it when its first 12 lines name the mail of the author. Generated files (they say so in their first lines), files of
+A file counts as having it when its first 12 lines name the mail of the author and the line `REPOSITORY - path` of the banner, when there is one,
+names this repository and this file (`@PROJECT@` stands for the project in the files that are copied into others). Generated files (they say so in their first lines), files of
 third parties (`vendor`, `third_party`, `node_modules`, `managed_components`, build folders) and files that are not code are left alone. The
 check runs in `tools/ci_validate.py` of a repository that has this tool.
 """
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +28,10 @@ MAIL = "electrohobby3d@gmail.com"
 AUTHOR = f"Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <{MAIL}>"
 LICENCE = "GPL-3.0-or-later - see LICENSE"
 RULE = "=" * 77
+# the line `REPOSITORY - path` of a banner: a name in capitals and a path with an extension
+NAMED = re.compile(r"^(?://|#) +([A-Z0-9@][A-Z0-9@._-]*) - (\S+\.\w+)\s*$")
+# the files copied into other projects keep the path they have there
+TEMPLATES = "firmware_base/"
 
 SLASH = (".rs", ".kt", ".kts", ".swift", ".ts", ".tsx", ".js", ".mjs", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".dart", ".go")
 SKIP_PARTS = {"vendor", "third_party", "node_modules", "managed_components", "target", "build", "dist", ".gradle", "Generated", "__pycache__"}
@@ -61,11 +67,32 @@ def head_of(text: str) -> str:
     return "\n".join(text.splitlines()[:12]).lower()
 
 
-def needs(text: str) -> bool:
+def wrong_name(text: str, repo: str, name: str) -> bool:
+    """Whether the banner names another repository or another file than the one it is in."""
+    for line in text.splitlines()[:12]:
+        found = NAMED.match(line)
+        if found:
+            owner, path = found.groups()
+            if owner == "@PROJECT@" and name.startswith(TEMPLATES):
+                return False
+            return owner != repo.upper() or path != name
+    return False
+
+
+def needs(text: str, repo: str = "", name: str = "") -> bool:
     head = head_of(text)
-    if MAIL in head:
+    if any(word in head for word in GENERATED):
         return False
-    return not any(word in head for word in GENERATED)
+    return MAIL not in head or bool(repo and wrong_name(text, repo, name))
+
+
+def repository_name(root: Path) -> str:
+    """The name the repository has where it came from; the name of its folder when it has no origin (a copy under another folder name)."""
+    done = subprocess.run(["git", "config", "--get", "remote.origin.url"], cwd=root, capture_output=True, timeout=60, check=False,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    url = done.stdout.decode("utf-8", "replace").strip().rstrip("/")
+    last = url.replace("\\", "/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]
+    return last.removesuffix(".git") or root.name
 
 
 def header(repo: str, name: str, mark: str) -> str:
@@ -89,6 +116,8 @@ def with_header(text: str, repo: str, name: str, mark: str) -> str:
             if lines[end].rstrip("\r").startswith(f"{mark} ===="):
                 cr = "\r" if lines[end].endswith("\r") else ""
                 inner = [line for line in lines[keep + 1:end] if "copyright" not in line.lower() and "gpl-3.0" not in line.lower()]
+                if name:
+                    inner = [f"{mark} {repo} - {name}{cr}" if NAMED.match(line.rstrip("\r")) else line for line in inner]
                 if not inner:
                     inner = [f"{mark} {repo} - {name}{cr}"]
                 done = lines[:keep + 1] + inner + [f"{mark} {AUTHOR}{cr}", f"{mark} {LICENCE}{cr}"] + lines[end:]
@@ -101,19 +130,20 @@ def with_header(text: str, repo: str, name: str, mark: str) -> str:
 
 def missing(root: Path) -> list[str]:
     out = []
+    repo = repository_name(root)
     for name in candidates(root):
         try:
             text = (root / name).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        if needs(text):
+        if needs(text, repo, name):
             out.append(name)
     return out
 
 
 def run_in_ci(root: Path) -> list[str]:
     """The problems for tools/ci_validate.py: one line per code file without the header."""
-    return [f"{name} has no header of authorship with the mail of the author: run tools/headers.py --write" for name in missing(root)]
+    return [f"{name} has no header of authorship with the mail of the author, the repository and its path: run tools/headers.py --write" for name in missing(root)]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -122,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", default=str(ROOT), help="the repository (default: the one of this tool)")
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
-    repo = root.name
+    repo = repository_name(root)
     files = missing(root)
     if args.write:
         for name in files:
