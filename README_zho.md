@@ -19,7 +19,7 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Stack-Rust-DEA584.svg" alt="Rust">
   <img src="https://img.shields.io/badge/Languages-8-00E5FF.svg" alt="Languages">
   <img src="https://img.shields.io/badge/Version-0.5.7-0f6cbd.svg" alt="Version">
-  <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
+  <img src="https://img.shields.io/badge/Maturity-functional-2EA043.svg" alt="Maturity">
 </p>
 
 ---
@@ -28,14 +28,14 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-> **安全（safety）与信息安全现状：** 该库不是安全系统（safety），也从未用它控制过任何机器。容器能发现因意外而损坏或被改动的包，但它没有签名也没有加密：无法证明项目是谁写的。他人提供的包属于不可信输入，因此对条目名称、大小和数量都设有限制。
+> **安全（safety）与信息安全现状：** 该库不是安全系统（safety），也从未用它控制过任何机器。容器能发现因意外而损坏或被改动的包，但 `.eh3dproj` 包没有签名也没有加密：无法证明项目是谁写的（`eh3d-project` 的 `.eh3d` 项目可以签名，其分支可以加密）。他人提供的包属于不可信输入，因此对条目名称、大小和数量都设有限制。
 
 ## 📋 速览
 
 | | |
 |---|---|
 | 版本 | `0.5.7` |
-| 成熟度 | 脚手架 |
+| 成熟度 | 可用 |
 | 测试 | 1589 |
 | 技术栈 | Rust（库 crate）和 C++17（固件基础） |
 | 真实硬件 | 不适用：这是数据库，不与机器通信；固件基础从未在电路板上运行 |
@@ -56,7 +56,7 @@ GPL-3.0-or-later - see LICENSE
 | 测试 | 🟡 | 1589 个测试通过（`cargo test --workspace`）：主 crate 的模块内 26 个、容器 35 个，三十一个共享 crate 中 1528 个。 |
 | 安全 | 🟡 | 不安全的名称、过大或过多的条目以及任何被改动的条目都会被拒绝；包没有签名也没有加密，也未经独立审查。 |
 | 固件基础 | 🟠 | 由 `tools/sync_firmware_base.py` 保持一致的 95 个文件：ESP32 节点 EH3D-NODE-BUNGARD 和 EH3D-NODE-BUNGARD-AUX 共享 50 个（其中 48 个两者都用，33 个还用于 EH3D-NODE-PNP-HEAD 和 EH3D-NODE-PNP-FEEDER；只在计算机上通过这两个节点的主机测试测过），两块触摸屏 EH3D-NODE-BUNGARD-HMI 和 EH3D-NODE-HMI-GUI 共享 45 个；从未在电路板上运行。 |
-| 被其他程序使用 | 🟡 | 工作区的 crate 已被 EH3D-DRILLPRO、EH3D-ROUTEPRO、EH3D-BUNGARD-GUI、EH3D-PHOENIX-CNC 和 EH3D-SERVER 使用（通过路径，仓库并排放置）；项目容器本身还没有任何程序使用。 |
+| 被其他程序使用 | 🟡 | 工作区的 crate 被套件中的程序使用（通过路径，仓库并排放置）；引言下方的表格列出了是哪些。 |
 | 文档 | 🟡 | 八种语言的 README、格式说明和固件基础指南；CI 会将它们与清单和变更日志对照。 |
 
 ## 🎯 概述
@@ -75,7 +75,37 @@ GPL-3.0-or-later - see LICENSE
 
 ## 🧩 在 EH3D 中的角色
 
-EH3D-COMMON 是套件的基础。其工作区的 crate（视图和主题、ZIP 压缩包、Bungard 机器的文件、机器控制器、文件窗口和服务器的机群）如今被 EH3D-DRILLPRO、EH3D-ROUTEPRO、EH3D-BUNGARD-GUI、EH3D-PHOENIX-CNC 和 EH3D-SERVER 使用；打开或保存项目的库和程序计划依赖该容器，目前还没有一个存在。节点的固件基础也在这里：EH3D-NODE-BUNGARD 是第一个使用它的节点。
+EH3D-COMMON 是套件的基础。每个程序按需使用其工作区中的 crate（见下表）。它有两种项目格式：`.eh3dproj` 包，以及每个程序各有一个分支的 `.eh3d` 项目（`eh3d-project`）。节点的固件基础也在这里，各 EH3D 节点都带有它的副本。
+
+| Crate（`eh3d-`） | 使用者（`EH3D-`） |
+|---|---|
+| archive | BUNGARD-GUI, DRILLPRO |
+| attachpanel | PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP |
+| auxnode | BUNGARD-GUI |
+| cli-kit | COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, LAB-BRIDGE, MANUFACTURING-PROFILE, PROJECT-PASSPORT, THERMAL-LAB, VALIDATION-LAB |
+| container | DESIGN-HISTORY, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, SERVER, SUITE-LAUNCHER |
+| controller | AUTOLEVEL, PHOENIX-CNC, SERVER |
+| corpus | AUTOLEVEL, CORE-LIBS, GERBERVIEWER, ISOCAM, STENCILCAM |
+| diagnostic | PHOENIX-PCB, SERVER |
+| dock | PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP |
+| filedialog | PHOENIX-CNC, PHOENIX-PCB |
+| fleet | BUNGARD-GUI, DRILLPRO, SERVER |
+| formats | BUNGARD-GUI, CORE-LIBS, DRILLPRO, ISOCAM, ROUTEPRO |
+| gpucanvas | PHOENIX-PCB |
+| gui-kit | AUTOLEVEL, CAM-DEBUGGER, GERBERVIEWER, ISOCAM, STENCILCAM |
+| i18n | AUTOLEVEL, BUNGARD-GUI, CAM-DEBUGGER, COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, GERBERVIEWER, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PNP, PROJECT-PASSPORT, STENCILCAM, THERMAL-LAB, TOOL-MANAGER, VALIDATION-LAB |
+| image | PHOENIX-LASER, VISION-STUDIO |
+| inspect | BUNGARD-GUI, SERVER |
+| levelling | AUTOLEVEL, BUNGARD-GUI, DRILLPRO, PHOENIX-CNC, ROUTEPRO |
+| materials | BUNGARD-GUI, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, SERVER, THERMAL-LAB, TOOL-MANAGER |
+| printers, printmaterials | PHOENIX-3DP |
+| project | AUTOLEVEL, CAM-DEBUGGER, DESIGN-HISTORY, DRILLPRO, GERBERVIEWER, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, PROJECT-PASSPORT, ROUTEPRO, SERVER, STENCILCAM, SUITE-LAUNCHER |
+| safepath | COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, MANUFACTURING-PROFILE, PROJECT-PASSPORT, THERMAL-LAB, VALIDATION-LAB |
+| serverclient | AUTOLEVEL, BUNGARD-GUI, CAM-DEBUGGER, DRILLPRO, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, STENCILCAM, TOOL-MANAGER, VISION-STUDIO, WATCH |
+| summary | DRILLPRO, PHOENIX-CNC, ROUTEPRO, SERVER |
+| tools | TOOL-MANAGER |
+| updatenotice | BUNGARD-GUI, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PNP, STENCILCAM |
+| view | BUNGARD-GUI, DRILLPRO, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, VISION-STUDIO |
 
 ## 🏛️ 架构
 
@@ -120,7 +150,7 @@ EH3D-COMMON 是套件的基础。其工作区的 crate（视图和主题、ZIP �
 | 元数据不一致（名称为空、刀具 id 重复、NaN、负直径、`layers/` 之外的图层） | `validate` 在写入前和读取后运行；无效的项目无法写入 |
 | 无 unsafe 代码 | 该 crate 为 `#![forbid(unsafe_code)]` |
 
-**没有防御的内容：** 包没有签名也没有加密。能重写条目的人也能重写完整性记录，所以它能发现损坏和意外，而不能证明作者。该库未经独立审查。请私下报告漏洞（见 [SECURITY.md](SECURITY.md)）。
+**没有防御的内容：** `.eh3dproj` 包没有签名也没有加密。能重写条目的人也能重写完整性记录，所以它能发现损坏和意外，而不能证明作者。该库未经独立审查。请私下报告漏洞（见 [SECURITY.md](SECURITY.md)）。
 
 ## 🔌 接口
 
@@ -251,16 +281,16 @@ EH3D-COMMON/
 
 **目前已知的限制**
 
-* 还没有程序使用项目容器，所以这个格式只被它自己的测试读写过。
-* 包没有签名也没有加密，该库也未经独立审查。
+* 项目格式只在计算机上验证过，从未配合真实机器。
+* `.eh3dproj` 包没有签名也没有加密，该库也未经独立审查。
 * 因为 1.0.0 是第一个格式，所以没有迁移。
-* 固件基础只通过 EH3D-NODE-BUNGARD 验证过，从未在电路板上运行；还没有第二个节点。
+* 固件基础从未在电路板上运行。
 * 该库没有发布到 crates.io。
 
 **下一步**
 
 * 让套件的第一个程序用它打开和保存项目（先从 EH3D-CORE-LIBS 开始）。
-* 把第二个节点加入固件基础，并检查副本保持一致。
+* 检查所有节点中的固件基础副本保持一致。
 * 决定包是否需要可选的签名。
 
 ## 🌍 语言

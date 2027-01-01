@@ -19,7 +19,7 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Stack-Rust-DEA584.svg" alt="Rust">
   <img src="https://img.shields.io/badge/Languages-8-00E5FF.svg" alt="Languages">
   <img src="https://img.shields.io/badge/Version-0.5.7-0f6cbd.svg" alt="Version">
-  <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
+  <img src="https://img.shields.io/badge/Maturity-functional-2EA043.svg" alt="Maturity">
 </p>
 
 ---
@@ -28,14 +28,14 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-> **Safety and security status:** this library is not a safety system and no machine has been controlled with it. The container detects a package that was damaged or altered by accident, but it is not signed or encrypted: it does not prove who wrote a project. A package from another person is untrusted input, which is why the entry names, sizes and counts are limited.
+> **Safety and security status:** this library is not a safety system and no machine has been controlled with it. The container detects a package that was damaged or altered by accident, but the `.eh3dproj` package is not signed or encrypted: it does not prove who wrote a project (the `.eh3d` project of `eh3d-project` can be signed, and its branches encrypted). A package from another person is untrusted input, which is why the entry names, sizes and counts are limited.
 
 ## 📋 At a glance
 
 | | |
 |---|---|
 | Version | `0.5.7` |
-| Maturity | Scaffolding |
+| Maturity | Functional |
 | Tests | 1589 |
 | Stack | Rust (library crate) and C++17 (firmware base) |
 | On real hardware | Not applicable: a data library, nothing here talks to a machine; the firmware base has never run on a board |
@@ -56,7 +56,7 @@ Each line is one part of this repository and the light says how far it is today.
 | Tests | 🟡 | 1589 tests pass (`cargo test --workspace`): 26 in the modules and 35 on the container of the main crate, and 1528 in the thirty-two shared crates. |
 | Security | 🟡 | Unsafe names, oversized or too many entries and any altered entry are refused; the package is not signed or encrypted and has had no independent review. |
 | Firmware base | 🟠 | 95 files kept identical by `tools/sync_firmware_base.py`: 50 shared by the ESP32 nodes EH3D-NODE-BUNGARD and EH3D-NODE-BUNGARD-AUX (48 of them by both, and 33 of them also by EH3D-NODE-PNP-HEAD and EH3D-NODE-PNP-FEEDER; tested only on a computer, through the host tests of those two nodes) and 45 shared by the two touch screens EH3D-NODE-BUNGARD-HMI and EH3D-NODE-HMI-GUI; never run on a board. |
-| Use by other programs | 🟡 | The crates of the workspace are used by EH3D-DRILLPRO, EH3D-ROUTEPRO, EH3D-BUNGARD-GUI, EH3D-PHOENIX-CNC and EH3D-SERVER (by path, so the repositories sit side by side); the project container itself is not used by any program yet. |
+| Use by other programs | 🟡 | The crates of the workspace are used by programs of the suite (by path, so the repositories sit side by side); the table under the introduction says which. |
 | Documentation | 🟡 | README in eight languages, the format description and the firmware-base guide; the CI compares them with the manifest and the changelog. |
 
 ## 🎯 Overview
@@ -75,7 +75,37 @@ Each line is one part of this repository and the light says how far it is today.
 
 ## 🧩 Role in EH3D
 
-EH3D-COMMON is the base of the suite. The crates of its workspace (the view and the themes, the ZIP archives, the files of the Bungard machines, the machine controllers, the file windows and the fleet of the server) are used today by EH3D-DRILLPRO, EH3D-ROUTEPRO, EH3D-BUNGARD-GUI, EH3D-PHOENIX-CNC and EH3D-SERVER; the libraries and the programs that open or save a project are planned to depend on the container, and none of them exists yet. The firmware base of the nodes also lives here: EH3D-NODE-BUNGARD is the first node that uses it.
+EH3D-COMMON is the base of the suite. The programs take the crates of its workspace that they need (table below). It has two project formats: the `.eh3dproj` package, and the `.eh3d` project with one branch for each program (`eh3d-project`). The firmware base of the nodes also lives here, and the EH3D nodes carry a copy of it.
+
+| Crate (`eh3d-`) | Used by (`EH3D-`) |
+|---|---|
+| archive | BUNGARD-GUI, DRILLPRO |
+| attachpanel | PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP |
+| auxnode | BUNGARD-GUI |
+| cli-kit | COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, LAB-BRIDGE, MANUFACTURING-PROFILE, PROJECT-PASSPORT, THERMAL-LAB, VALIDATION-LAB |
+| container | DESIGN-HISTORY, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, SERVER, SUITE-LAUNCHER |
+| controller | AUTOLEVEL, PHOENIX-CNC, SERVER |
+| corpus | AUTOLEVEL, CORE-LIBS, GERBERVIEWER, ISOCAM, STENCILCAM |
+| diagnostic | PHOENIX-PCB, SERVER |
+| dock | PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP |
+| filedialog | PHOENIX-CNC, PHOENIX-PCB |
+| fleet | BUNGARD-GUI, DRILLPRO, SERVER |
+| formats | BUNGARD-GUI, CORE-LIBS, DRILLPRO, ISOCAM, ROUTEPRO |
+| gpucanvas | PHOENIX-PCB |
+| gui-kit | AUTOLEVEL, CAM-DEBUGGER, GERBERVIEWER, ISOCAM, STENCILCAM |
+| i18n | AUTOLEVEL, BUNGARD-GUI, CAM-DEBUGGER, COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, GERBERVIEWER, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PNP, PROJECT-PASSPORT, STENCILCAM, THERMAL-LAB, TOOL-MANAGER, VALIDATION-LAB |
+| image | PHOENIX-LASER, VISION-STUDIO |
+| inspect | BUNGARD-GUI, SERVER |
+| levelling | AUTOLEVEL, BUNGARD-GUI, DRILLPRO, PHOENIX-CNC, ROUTEPRO |
+| materials | BUNGARD-GUI, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, SERVER, THERMAL-LAB, TOOL-MANAGER |
+| printers, printmaterials | PHOENIX-3DP |
+| project | AUTOLEVEL, CAM-DEBUGGER, DESIGN-HISTORY, DRILLPRO, GERBERVIEWER, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, PROJECT-PASSPORT, ROUTEPRO, SERVER, STENCILCAM, SUITE-LAUNCHER |
+| safepath | COMPONENT-INTELLIGENCE, DESIGN-EXPLORER, DESIGN-HISTORY, DESIGN-VERIFIER, MANUFACTURING-PROFILE, PROJECT-PASSPORT, THERMAL-LAB, VALIDATION-LAB |
+| serverclient | AUTOLEVEL, BUNGARD-GUI, CAM-DEBUGGER, DRILLPRO, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, STENCILCAM, TOOL-MANAGER, VISION-STUDIO, WATCH |
+| summary | DRILLPRO, PHOENIX-CNC, ROUTEPRO, SERVER |
+| tools | TOOL-MANAGER |
+| updatenotice | BUNGARD-GUI, ISOCAM, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PNP, STENCILCAM |
+| view | BUNGARD-GUI, DRILLPRO, PHOENIX-3DP, PHOENIX-CAD, PHOENIX-CNC, PHOENIX-LASER, PHOENIX-PCB, PHOENIX-PNP, VISION-STUDIO |
 
 ## 🏛️ Architecture
 
@@ -120,7 +150,7 @@ The container reads files that other people may send, so every check below is a 
 | Inconsistent metadata (empty name, repeated tool id, NaN, negative diameter, a layer outside `layers/`) | `validate` runs before writing and after reading; an invalid project cannot be written |
 | No unsafe code | the crate is `#![forbid(unsafe_code)]` |
 
-**What is not defended:** the package is not signed or encrypted. Whoever can rewrite the entries can also rewrite the integrity record, so it detects damage and accident, not an author. The library has had no independent review. Report a vulnerability privately (see [SECURITY.md](SECURITY.md)).
+**What is not defended:** the `.eh3dproj` package is not signed or encrypted. Whoever can rewrite the entries can also rewrite the integrity record, so it detects damage and accident, not an author. The library has had no independent review. Report a vulnerability privately (see [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Interfaces
 
@@ -251,16 +281,16 @@ EH3D-COMMON/
 
 **Known limits today**
 
-* No program uses the project container yet, so the format has only been read and written by its own tests.
-* The package is not signed or encrypted, and the library has had no independent review.
+* The project formats have only been exercised on a computer, never with a real machine.
+* The `.eh3dproj` package is not signed or encrypted, and the library has had no independent review.
 * There is no migration, because 1.0.0 is the first format.
-* The firmware base has only been exercised through EH3D-NODE-BUNGARD and has never run on a board; a second node does not exist yet.
+* The firmware base has never run on a board.
 * The library is not published on crates.io.
 
 **Next**
 
 * Make the first program of the suite open and save a project with it (EH3D-CORE-LIBS first).
-* Add the second node to the firmware base and check that the copies stay identical.
+* Check that the copies of the firmware base in all the nodes stay identical.
 * Decide whether packages need an optional signature.
 
 ## 🌍 Languages
