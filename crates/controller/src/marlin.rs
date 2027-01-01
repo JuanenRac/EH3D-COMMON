@@ -785,7 +785,8 @@ impl<T: LineTransport> MarlinController<T> {
         }
     }
 
-    /// Whether a line moves the machine (a rapid, a cut, an arc, the homing, a probe).
+    /// Whether a line moves the machine (a rapid, a cut, an arc, the homing, a probe). A line of coordinates with no code of its own
+    /// repeats the move before it on a board that keeps its motion mode, so it counts as one.
     fn moves(text: &str) -> bool {
         let words = gcode_words(text);
         let motion = |(l, n): &(char, Option<f64>)| {
@@ -796,7 +797,11 @@ impl<T: LineTransport> MarlinController<T> {
         };
         // `G53` may stand in front of the move
         let skip = usize::from(words.first() == Some(&('G', Some(53.0))));
-        words.get(skip).is_some_and(motion)
+        let rest = &words[skip..];
+        // the words of a `G`, `M` or `T` command are its own: `M92 X80` moves nothing
+        let modal = !matches!(rest.first(), Some(('G' | 'M' | 'T', _)))
+            && rest.iter().any(|(l, n)| "XYZ".contains(*l) && n.is_some());
+        modal || rest.first().is_some_and(motion)
     }
 
     /// Sends one line and waits for its end. A link that failed leaves nothing certain behind it.
@@ -1904,6 +1909,29 @@ mod tests {
             "{executed:?}"
         );
         assert_eq!(c.status().unwrap().spindle_rpm, 0.0);
+    }
+
+    #[test]
+    fn a_line_of_coordinates_with_no_answer_stops_the_machine_and_the_tool() {
+        // the third line written is the coordinates, after the spindle and the coolant
+        let mut c = marlin(
+            Impair {
+                mute_from: Some(3),
+                mute_lines: 1,
+                ..Impair::clean()
+            },
+            false,
+        );
+        spinning(&mut c);
+        assert_eq!(c.send_line("X10"), Err(Error::Timeout));
+        assert!(c.transport().heard_text().ends_with("X10\nM410\nM5\nM9\n"));
+        assert_eq!(c.status().unwrap().spindle_rpm, 0.0);
+        for l in ["X10", "n5 y-2.5", "Z1 F100", "F100 X1", "G53 X0"] {
+            assert!(Marlin::moves(l), "{l}");
+        }
+        for l in ["F100", "S1000", "M92 X80", "M117 X10", "T1", "G92 X0", "E5"] {
+            assert!(!Marlin::moves(l), "{l}");
+        }
     }
 
     #[test]
