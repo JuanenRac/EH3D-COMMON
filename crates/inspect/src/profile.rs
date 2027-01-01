@@ -9,6 +9,9 @@
 
 use serde_json::{json, Map, Value};
 
+/// The largest document of a profile that is read.
+pub const MAX_PROFILE_BYTES: usize = 64 * 1024;
+
 /// Which of two things is the dark one in the picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Polarity {
@@ -180,6 +183,10 @@ impl Profile {
 
     /// Reads a profile on top of `base`: what the document omits stays as it was; a member that cannot be used is named in the second part of the answer and changes nothing.
     pub fn from_json_over(base: &Profile, text: &str) -> Result<(Profile, Vec<String>), String> {
+        // every member that cannot be used is named in the answer: a huge document would make a huge answer
+        if text.len() > MAX_PROFILE_BYTES {
+            return Err("the profile is larger than 64 KiB".to_string());
+        }
         let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
         let obj: &Map<String, Value> = v.as_object().ok_or("a profile is a JSON object")?;
         let mut p = base.clone();
