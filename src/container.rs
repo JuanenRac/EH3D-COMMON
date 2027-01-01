@@ -21,6 +21,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{Cursor, Read, Seek, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use eh3d_container::integrity::ALGORITHM;
 use eh3d_container::{sha256_hex, IntegrityError, NameError};
@@ -142,9 +143,20 @@ impl Package {
         self.entries.keys().map(String::as_str)
     }
 
+    /// The text of `project.json` as it is written. A clock set back must not stop a save: the change is then dated as the creation.
+    fn project_json(&self) -> Result<String> {
+        if self.metadata.modified < self.metadata.created {
+            let mut dated = self.metadata.clone();
+            dated.modified = dated.created;
+            dated.to_json()
+        } else {
+            self.metadata.to_json()
+        }
+    }
+
     /// The integrity record that [`Package::write`] stores for the current content.
     pub fn integrity(&self) -> Result<Integrity> {
-        let project = self.metadata.to_json()?;
+        let project = self.project_json()?;
         let entries = std::iter::once((PROJECT_ENTRY, project.as_bytes())).chain(
             self.entries
                 .iter()
@@ -188,7 +200,7 @@ impl Package {
             });
         }
         self.check_references()?;
-        let project = self.metadata.to_json()?;
+        let project = self.project_json()?;
         let integrity = serde_json::to_string_pretty(&self.integrity()?)?;
         if integrity.len() as u64 > MAX_INTEGRITY_BYTES {
             return Err(entry_too_large(INTEGRITY_ENTRY));
@@ -214,16 +226,25 @@ impl Package {
 
     /// Writes the package to `path` through a temporary file, so a crash never leaves half a project.
     pub fn write_to_path(&self, path: &Path) -> Result<()> {
+        static CALLS: AtomicU32 = AtomicU32::new(0);
         // refused before a file is made
         self.checked(MAX_TOTAL_BYTES)?;
-        let temporary = path.with_extension(format!("{EXTENSION}.tmp"));
-        {
-            let file = File::create(&temporary)?;
-            self.write(&file)?;
-            file.sync_all()?;
+        // a name of its own: two programs saving at once never write into the same file
+        let call = CALLS.fetch_add(1, Ordering::Relaxed);
+        let temporary =
+            path.with_extension(format!("{EXTENSION}.{}-{call}.tmp", std::process::id()));
+        let written = File::create(&temporary)
+            .map_err(Error::from)
+            .and_then(|file| {
+                self.write(&file)?;
+                file.sync_all()?;
+                Ok(())
+            })
+            .and_then(|()| Ok(fs::rename(&temporary, path)?));
+        if written.is_err() {
+            let _ = fs::remove_file(&temporary);
         }
-        fs::rename(&temporary, path)?;
-        Ok(())
+        written
     }
 
     /// Reads and checks a package.

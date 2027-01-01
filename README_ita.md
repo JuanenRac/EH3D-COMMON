@@ -239,6 +239,7 @@ EH3D-COMMON/
 ├── eh3d.project.json                            manifesto: versione, ruolo, maturità e comando di compilazione
 ├── Cargo.toml Cargo.lock                        il pacchetto Rust e le sue dipendenze bloccate
 ├── rust-toolchain.toml                          la toolchain Rust fissata
+├── test.sh test.bat                             i controlli della CI di Rust, a mano
 ├── CHANGELOG.md                                 cosa è cambiato in ogni versione
 ├── SECURITY.md SUPPORT.md                       come segnalare una vulnerabilità e dove chiedere
 └── CONTRIBUTING.md CODE_OF_CONDUCT.md LICENSE   come contribuire, codice di condotta e licenza

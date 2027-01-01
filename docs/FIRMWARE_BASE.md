@@ -4,7 +4,7 @@ The EH3D nodes are ESP32-S3 devices (today EH3D-NODE-BUNGARD and EH3D-NODE-BUNGA
 
 ## What is shared
 
-About a hundred and eighteen files, listed in `firmware_base/manifest.json`:
+About a hundred and twenty files, listed in `firmware_base/manifest.json`:
 
 - **`core/`** (no hardware, tested on a computer): the settings every node has (`node_settings.hpp`, `config_common.hpp`), users, roles, sessions and the throttle on wrong passwords (`auth.hpp`), the network plan (`netplan.hpp`, `net_text.hpp`, `node_id.hpp`), the pins of the ESP32-S3 boards (`board_s3.hpp`), the JSON reader and writer (`json.hpp`), Improv Wi-Fi over serial (`improv.hpp`), the schedule of retries, the guard of tasks and memory, with the heartbeats of the tasks and the subsystems a new image must have started (`node_guard.hpp`, `task_health.hpp`, `memory_budget.hpp`), the board mark an image carries and the check of an image before it is installed: an image for the other board, or with no mark at all, is refused (`board_mark.hpp`; `node_guard.cpp` keeps the mark in the image), the panel's access policy (`web_policy.hpp`, `admin_sources.hpp`), the clock (`civil_time.hpp`), version numbers (`semver.hpp`) and the loading of what is stored (`stored_load.hpp`).
 - **`main/`** (ESP-IDF): the Ethernet board (`board_ethernet.*`), the network (`network.*`), the settings store, users and the setup code in flash (`node_store.*`), the shared part of the panel's API (`api_shared.*`), the certificate of the HTTPS panel (`tls_cert.*`), the clock (`clock_sync.*`), entropy, the log buffer, the external-RAM allocator, the task report, Improv over USB and the guard that restarts a node in trouble.
@@ -45,7 +45,7 @@ python -I tools/sync_firmware_base.py status    # which file goes where
 
 ## State
 
-EH3D-NODE-BUNGARD and EH3D-NODE-BUNGARD-AUX take most of the files of the ESP32 nodes, and the two also share the check of the update that EH3D-SERVER sends (`core/server_update.hpp`). What only the ESP32-P4 needs, and the parts that speak of the machine (`web_server.hpp`, `improv_serial.cpp`, `check_sdkconfig.py`), belong to EH3D-NODE-BUNGARD only. `status` lists which file goes where. EH3D-NODE-PNP-HEAD and EH3D-NODE-PNP-FEEDER take 33 of them (the settings, the network, the guard, the certificate, the log and the tool that packs the panel); their web server, their improv handler and their settings of their own are theirs. Nothing in the base has run on a board yet.
+EH3D-NODE-BUNGARD and EH3D-NODE-BUNGARD-AUX take most of the files of the ESP32 nodes, and the two also share the check of the update that EH3D-SERVER sends (`core/server_update.hpp`). What only the ESP32-P4 needs, and the parts that speak of the machine (`web_server.hpp`, `improv_serial.cpp`, `check_sdkconfig.py`), belong to EH3D-NODE-BUNGARD only. `status` lists which file goes where. EH3D-NODE-PNP-HEAD and EH3D-NODE-PNP-FEEDER take 43 of them (the settings, the network, the guard, the certificate, the log and the tool that packs the panel); their web server, their improv handler and their settings of their own are theirs. Nothing in the base has run on a board yet.
 
 ## The ESP32-P4 layer
 
@@ -57,7 +57,7 @@ The pin of the erase button (the BOOT button, GPIO 0, on the ESP32-S3 boards) is
 
 ## The pick-and-place nodes
 
-EH3D-NODE-PNP-FEEDER and EH3D-NODE-PNP-HEAD are registered in the same tool and take, for now, only the plain helpers that say nothing about what a node controls (`core/json.hpp`, `semver.hpp`, `backoff.hpp`, `task_health.hpp`, `stored_load.hpp`, `memory_budget.hpp`, `net_text.hpp`, `node_id.hpp`, `civil_time.hpp` and `auth.hpp`). The network, panel and update files of the base are not taken yet: they come in groups, with `--only`, when each node's firmware is written.
+EH3D-NODE-PNP-FEEDER and EH3D-NODE-PNP-HEAD are registered in the same tool and take 43 files each: the plain helpers, the settings, the network, the guard, the certificate, the log and the tool that packs the panel. The files that speak of what a node controls (its web server, its improv handler and its own settings) are theirs.
 
 ## The touch screens
 

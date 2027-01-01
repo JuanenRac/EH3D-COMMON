@@ -19,9 +19,9 @@
 //! TLS is `rustls` with the `ring` backend (no system library), behind the feature `tls` of this crate (on by default).
 
 use std::io::{Read, Write};
-use std::net::{IpAddr, TcpStream, ToSocketAddrs};
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{verify_tls12_signature, verify_tls13_signature, WebPkiSupportedAlgorithms};
@@ -34,8 +34,8 @@ use rustls::{
 use crate::errors::TransportError;
 use crate::settings::PAIRING_PREFIX;
 use crate::transport::{
-    check_headers, check_request_part, parse_response_full, request_head, FullReply, Reply,
-    Request, Transport,
+    answer_is_framed, check_headers, check_request_part, connect_any, parse_answer, request_head,
+    resolve, Deadline, FullReply, Reply, Request, Transport,
 };
 
 /// The SHA-256 fingerprint of a certificate (DER) as 64 lowercase hexadecimal digits.
@@ -232,12 +232,12 @@ fn server_name(host: &str) -> Result<ServerName<'static>, TransportError> {
 
 /// The handshake of TLS over a socket already connected to `authority` (`host:port`), taking only a certificate that answers to one of `pins` (any with `pinning`
 /// off). Nothing of a request is written here: with another certificate, or no pin, the refusal says the fingerprint that was shown and the caller has sent nothing.
-pub fn secure(
-    mut socket: TcpStream,
+pub fn secure<S: Read + Write>(
+    mut socket: S,
     authority: &str,
     pins: &[String],
     pinning: bool,
-) -> Result<StreamOwned<ClientConnection, TcpStream>, TransportError> {
+) -> Result<StreamOwned<ClientConnection, S>, TransportError> {
     let bad = |m: String| TransportError::Connect(m);
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let shown = Arc::new(Mutex::new(None));
@@ -296,24 +296,17 @@ impl Transport for TlsTransport {
                 "{authority}: no fingerprint of the certificate of the server is pinned (server_tls_pin); nothing was sent"
             )));
         }
-        let target = authority
-            .to_socket_addrs()
-            .map_err(|e| bad(format!("{authority}: {e}")))?
-            .next()
-            .ok_or_else(|| bad(format!("{authority}: no address")))?;
-        let connect_limit = request.timeout.min(Duration::from_secs(5));
-        let socket = TcpStream::connect_timeout(&target, connect_limit)
-            .map_err(|e| bad(format!("{authority}: {e}")))?;
+        let started = Instant::now();
+        let targets = resolve(&authority, request.timeout)?;
+        let left = request.timeout.saturating_sub(started.elapsed());
+        let tcp = connect_any(&authority, &targets, left.min(Duration::from_secs(5)))?;
         let io = |e: std::io::Error| match e.kind() {
             std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {
                 TransportError::Timeout
             }
             _ => TransportError::Io(e.to_string()),
         };
-        socket.set_read_timeout(Some(request.timeout)).map_err(io)?;
-        socket
-            .set_write_timeout(Some(request.timeout))
-            .map_err(io)?;
+        let socket = Deadline::new(&tcp, request.timeout.saturating_sub(started.elapsed()));
         // the handshake ends before the request is written: a certificate that is not pinned stops here and nothing of the request has left
         let mut stream = secure(socket, &authority, &self.pins, self.pinning)?;
         let payload = request.payload();
@@ -335,11 +328,16 @@ impl Transport for TlsTransport {
                     }
                 }
                 // a server that closes the socket after `Connection: close` without the closing message of TLS: what was read is the answer
-                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof && !raw.is_empty() => break,
+                // only when the answer says its own size: then a cut one is told below, else the end cannot be trusted
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::UnexpectedEof && answer_is_framed(&raw) =>
+                {
+                    break
+                }
                 Err(e) => return Err(io(e)),
             }
         }
-        parse_response_full(&raw)
+        parse_answer(&request.method, &raw)
     }
 }
 
@@ -349,6 +347,7 @@ mod tests {
     use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
     use rustls::{ServerConfig, ServerConnection};
     use std::net::TcpListener;
+    use std::net::TcpStream;
     use std::thread;
 
     /// A server with a certificate made for the test that answers every request with `{"ok":true}`; it says how many requests reached it.

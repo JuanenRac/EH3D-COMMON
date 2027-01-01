@@ -555,7 +555,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn every_line_of_the_summary_is_said_in_the_37_languages() {
+    fn every_line_of_the_summary_is_said_in_the_eight_languages() {
         let s = Summary::new(
             12,
             3,

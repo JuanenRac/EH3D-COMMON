@@ -18,6 +18,7 @@
 use crate::server_texts::{range_text, tr, ServerText};
 use crate::texts::Lang;
 use eh3d_serverclient as sc;
+use sc::transport::server_origin;
 use sc::{Client, ClientError, Health, Link, Session, SessionInfo, Settings};
 
 /// The limits of the numbers of the form (the same as the ones of `Settings`).
@@ -121,27 +122,10 @@ fn has_blank_or_control(text: &str) -> bool {
     text.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
-/// `host:port`, `[v6]:port`, with or without `http://`; the port 1 to 65535.
+/// An address the client of the server takes: `host:port` or `[v6]:port` with or without `http://`, or `https://` with or without the port. The one
+/// rule is the client's ([`eh3d_serverclient::transport::server_origin`]).
 fn address_ok(address: &str) -> bool {
-    if address.is_empty() {
-        return true;
-    }
-    let rest = address
-        .strip_prefix("http://")
-        .unwrap_or(address)
-        .trim_end_matches('/');
-    let (host, port) = if let Some(v6) = rest.strip_prefix('[') {
-        match v6.split_once("]:") {
-            Some((h, p)) => (h, p),
-            None => return false,
-        }
-    } else {
-        match rest.rsplit_once(':') {
-            Some((h, p)) if !h.contains(':') => (h, p),
-            _ => return false,
-        }
-    };
-    !host.is_empty() && matches!(port.parse::<u16>(), Ok(p) if p != 0)
+    address.is_empty() || server_origin(address).is_some()
 }
 
 fn in_range(text: &str, (lo, hi): (u64, u64)) -> bool {
@@ -205,10 +189,16 @@ impl ServerForm {
         *self = ServerForm::from_settings(&self.original.clone());
     }
 
+    /// Does the address in the box name another server than the saved one? The saved token and key of the station belong to the saved one: they are
+    /// not carried over. A saved address that is empty or names no server gives them to nobody: once a server is typed they have to be typed again.
+    fn other_server(&self) -> bool {
+        server_origin(&self.original.server_address) != server_origin(&self.address)
+    }
+
     pub fn token_state(&self) -> TokenState {
         if !self.token_input.is_empty() {
             TokenState::Replaced
-        } else if self.remove_token {
+        } else if self.remove_token || (self.token_was_set && self.other_server()) {
             TokenState::WillRemove
         } else if self.token_was_set {
             TokenState::Kept
@@ -227,7 +217,7 @@ impl ServerForm {
     pub fn station_state(&self) -> TokenState {
         if !self.station_input.is_empty() {
             TokenState::Replaced
-        } else if self.remove_station {
+        } else if self.remove_station || (self.station_was_set && self.other_server()) {
             TokenState::WillRemove
         } else if self.station_was_set {
             TokenState::Kept
@@ -1039,10 +1029,63 @@ mod tests {
             ("[::1]", false),
             ("host name:1", false),
             ("host\n:1", false),
+            ("https://192.0.2.10:18443", true),
+            ("https://host:443", true),
+            ("https://[::1]:443", true),
+            ("https://host", true),
+            ("https://", false),
+            ("https://host:0", false),
         ] {
             let mut f = ServerForm::from_settings(&Settings::default());
             f.address = a.to_string();
             assert_eq!(f.issue_of(Field::Address).is_none(), good, "{a:?}");
+        }
+    }
+
+    #[test]
+    fn the_token_and_the_key_of_the_station_are_not_carried_to_another_server() {
+        let mut s = settings();
+        s.set("server_token", "very-secret-token").unwrap();
+        s.set("server_station_key", "eh3dst_abcdefghijklmnop")
+            .unwrap();
+        let mut f = ServerForm::from_settings(&s);
+        f.address = "http://192.0.2.10:18200/".to_string();
+        assert_eq!(f.token_state(), TokenState::Kept);
+        assert_eq!(f.station_state(), TokenState::Kept);
+        for other in ["192.0.2.11:18200", "https://192.0.2.10:18200", ""] {
+            f.address = other.to_string();
+            assert_eq!(f.token_state(), TokenState::WillRemove, "{other:?}");
+            assert_eq!(f.station_state(), TokenState::WillRemove, "{other:?}");
+            let built = f.build().unwrap();
+            assert!(built.server_token.is_empty(), "{other:?}");
+            assert!(built.server_station_key.is_empty(), "{other:?}");
+        }
+        // a token typed for the new server goes with it
+        f.address = "192.0.2.11:18200".to_string();
+        f.token_input = "token-of-the-other".to_string();
+        assert_eq!(
+            f.build().unwrap().server_token.expose(),
+            "token-of-the-other"
+        );
+    }
+
+    #[test]
+    fn a_token_and_a_key_saved_without_a_server_are_not_given_to_the_one_typed() {
+        for saved in ["", "cm5.local", "http://"] {
+            let mut s = settings();
+            s.server_address = saved.to_string();
+            s.set("server_token", "very-secret-token").unwrap();
+            s.set("server_station_key", "eh3dst_abcdefghijklmnop")
+                .unwrap();
+            let mut f = ServerForm::from_settings(&s);
+            // no server is named yet: nothing changes
+            assert_eq!(f.token_state(), TokenState::Kept, "{saved:?}");
+            f.address = "192.0.2.11:18200".to_string();
+            assert_eq!(f.token_state(), TokenState::WillRemove, "{saved:?}");
+            assert_eq!(f.station_state(), TokenState::WillRemove, "{saved:?}");
+            let built = f.build().unwrap();
+            assert!(built.server_token.is_empty(), "{saved:?}");
+            assert!(built.server_station_key.is_empty(), "{saved:?}");
         }
     }
 

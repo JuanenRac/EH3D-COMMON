@@ -1,6 +1,6 @@
 # Design: the server and the clients list projects and branches
 
-Status: **the contract is written and tested here** (`eh3d_project::projectlist`: `list_folder`, `to_json`, `branches_json`, the codes of `NoteCode` and the schema `eh3d.project-list/1`). The server and the clients are other repositories and do not use it yet: the two calls below are still to be added to the server and the clients still have to draw the rows.
+Status: **the contract is written and tested here** (`eh3d_project::projectlist`: `list_folder`, `to_json`, `branches_json`, the codes of `NoteCode` and the schema `eh3d.project-list/1`). The server and the clients are other repositories: EH3D-SERVER builds its answers with this contract, and the clients still have to draw the rows.
 
 ## The answer
 

@@ -250,19 +250,6 @@ pub struct Collected {
 }
 
 impl Collected {
-    /// Whether the text record of this service has come.
-    fn has_txt(&self, full: &str) -> bool {
-        self.txts
-            .iter()
-            .any(|(owner, _)| owner.eq_ignore_ascii_case(full))
-    }
-
-    fn all_have_txt(&self, found: &[Found], service: &str) -> bool {
-        found
-            .iter()
-            .all(|f| self.has_txt(&format!("{}.{service}", f.instance)))
-    }
-
     /// Reads one packet. A packet that is not a response, is cut short or is hostile adds nothing (or only what was read before the damage).
     pub fn absorb(&mut self, p: &[u8], service: &str) {
         let Some(flags) = u16_at(p, 2) else {
@@ -478,10 +465,8 @@ impl MdnsResolver {
                     }
                     let found = collected.found(&self.service);
                     if !found.is_empty() && found.iter().all(|f| !f.addrs.is_empty()) {
-                        // the text record says how the server is reached: a little more is waited for it when it came apart
-                        if collected.all_have_txt(&found, &self.service) {
-                            break;
-                        }
+                        // a little more is listened after the first one that is complete: another server may answer later, and the text
+                        // record that says how one is reached may come apart
                         addressed_at.get_or_insert_with(Instant::now);
                     }
                 }
@@ -636,6 +621,37 @@ mod tests {
         let list = resolver.find(Duration::from_secs(5));
         handle.join().unwrap();
         assert_eq!(list, vec!["https://192.0.2.10:443".to_string()]);
+    }
+
+    #[test]
+    fn a_server_that_answers_a_little_later_is_found_too() {
+        let responder = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let target = responder.local_addr().unwrap();
+        let handle = std::thread::spawn(move || {
+            let mut buf = [0u8; 512];
+            responder
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let (_, from) = responder.recv_from(&mut buf).unwrap();
+            let answer = |name: &str, host: &str, last: u8| {
+                let addr = Ipv4Addr::new(192, 0, 2, last);
+                build_response_with_txt(SERVICE, name, host, 18200, addr, 120, &["txtvers=1"])
+                    .unwrap()
+            };
+            responder
+                .send_to(&answer("one", "one.local", 1), from)
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            responder
+                .send_to(&answer("two", "two.local", 2), from)
+                .unwrap();
+        });
+        let resolver = MdnsResolver::default()
+            .with_target(target)
+            .with_bind("127.0.0.1:0".parse().unwrap());
+        let list = resolver.find(Duration::from_secs(5));
+        handle.join().unwrap();
+        assert_eq!(list.len(), 2, "{list:?}");
     }
 
     #[test]

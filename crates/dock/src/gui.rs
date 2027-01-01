@@ -1571,7 +1571,7 @@ impl Dock {
                     ui.label(tr(lang, DockText::WorkspaceName));
                     let edit = ui.text_edit_singleline(&mut name);
                     if self.name_error {
-                        ui.colored_label(ui.visuals().error_fg_color, tr(lang, DockText::WarnKeys));
+                        ui.colored_label(ui.visuals().error_fg_color, tr(lang, DockText::BadName));
                     }
                     ui.horizontal(|ui| {
                         let ok = valid_name(name.trim());

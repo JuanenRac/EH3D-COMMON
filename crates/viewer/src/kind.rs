@@ -67,7 +67,7 @@ mod tests {
             ("job.gcode", Kind::Text),
             ("a.docx", Kind::Office(OfficeKind::Docx)),
             ("a.ods", Kind::Office(OfficeKind::Ods)),
-            ("a.xls", Kind::Office(OfficeKind::Legacy)),
+            ("a.doc", Kind::Office(OfficeKind::Legacy)),
             ("clip.mp4", Kind::Media),
             ("case.step", Kind::Cad),
             ("thing.abc123", Kind::Other),

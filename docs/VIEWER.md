@@ -22,7 +22,7 @@ Every attachment is untrusted input. Nothing of an attachment is ever run, nothi
 |---|---|---|
 | Programs | Extension, or the first bytes (Windows, Linux and macOS executables), whatever the name says | Never launched. A copy can be saved after confirming |
 | Scripts | Extension, or a first line `#!` | Never launched. Read as text, or saved, after confirming |
-| Office files with macros | Extension, or macros found inside a file with a harmless extension | Preview, open outside or save after confirming |
+| Office files with macros | Extension, or macros found inside a file with a harmless extension; every `xls`, `xlt`, `ppt`, `pps` and `pot` of before 2007 | Preview, open outside or save after confirming |
 | Compressed archives | Extension or first bytes; they are not looked into | Open outside or save after confirming |
 | HTML and SVG | Extension | Read as text, open outside or save after confirming |
 | Unknown kinds | No known extension | Open outside, extract or save after confirming |

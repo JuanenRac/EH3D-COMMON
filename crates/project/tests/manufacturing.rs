@@ -190,7 +190,7 @@ fn every_scratch_folder_is_new() {
 
 #[test]
 fn a_record_of_the_job_that_names_a_member_twice_is_refused() {
-    let dir = tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
     let path = project(dir.path());
     let record = br#"{"layers":[],"layers":[{"path":"layers/a.gbr","kind":"other"}]}"#;
     write_branch(

@@ -126,6 +126,7 @@ pub struct Browser {
     pub places: Vec<Place>,
     /// The extension a name that has none is given when saving (`nc`).
     pub default_ext: Option<String>,
+    read_error: Option<std::io::ErrorKind>,
 }
 
 impl Browser {
@@ -154,14 +155,21 @@ impl Browser {
             name_text: String::new(),
             places: places(examples_base, start),
             default_ext: default_ext.map(|e| e.trim_start_matches('.').to_string()),
+            read_error: None,
         };
         b.refresh();
         b
     }
 
+    /// Why the folder could not be read; None when it was (an empty list then means an empty folder).
+    pub fn read_error(&self) -> Option<std::io::ErrorKind> {
+        self.read_error
+    }
+
     /// Reads the folder again with the filter and the sort of now.
     pub fn refresh(&mut self) {
         self.sel = None;
+        self.read_error = None;
         let mut all = Vec::new();
         match &self.dir {
             None => {
@@ -177,8 +185,9 @@ impl Browser {
                     }
                 }
             }
-            Some(d) => {
-                if let Ok(rd) = std::fs::read_dir(d) {
+            Some(d) => match std::fs::read_dir(d) {
+                Err(e) => self.read_error = Some(e.kind()),
+                Ok(rd) => {
                     let filter = self
                         .filters
                         .get(self.filter)
@@ -202,7 +211,7 @@ impl Browser {
                         });
                     }
                 }
-            }
+            },
         }
         let (col, up) = self.sort;
         all.sort_by(|a, b| {
@@ -455,7 +464,7 @@ pub fn date_text(t: SystemTime) -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
     format!(
-        "{y:04}-{m:02}-{d:02} {:02}:{:02}",
+        "{y:04}-{m:02}-{d:02} {:02}:{:02} UTC",
         rem / 3600,
         rem % 3600 / 60
     )
@@ -537,6 +546,16 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_that_cannot_be_read_is_not_taken_for_an_empty_one() {
+        let d = folder("gone");
+        let mut b = browser(&d, Mode::Open);
+        assert_eq!(b.read_error(), None);
+        std::fs::remove_dir_all(&d).unwrap();
+        b.refresh();
+        assert_eq!(b.read_error(), Some(std::io::ErrorKind::NotFound));
+    }
+
+    #[test]
     fn open_wants_a_file_that_is_there() {
         let d = folder("open");
         let mut b = browser(&d, Mode::Open);
@@ -599,12 +618,12 @@ mod tests {
     fn dates_and_sizes_are_written_as_windows_writes_them() {
         assert_eq!(
             date_text(UNIX_EPOCH + Duration::from_secs(0)),
-            "1970-01-01 00:00"
+            "1970-01-01 00:00 UTC"
         );
         // 2026-10-30 08:09 UTC
         assert_eq!(
             date_text(UNIX_EPOCH + Duration::from_secs(1_793_347_740)),
-            "2026-10-30 08:09"
+            "2026-10-30 08:09 UTC"
         );
         assert_eq!(size_text(900), "900 B");
         assert_eq!(size_text(2048), "2.0 KB");
