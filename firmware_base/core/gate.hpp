@@ -20,7 +20,7 @@
 //  * a spindle order never asks for more turns than the spindle gives (the setting `spindle_max_rpm` and the top speed of the spindle the server says the machine carries,
 //    whichever is lower): with `spindle_over = clip` (the default) the order is cut to that speed and the screen says so, with `refuse` it is refused; the confirmation
 //    always shows the turns the spindle will really get;
-//  * a new request drops the one that waited, and a lost link drops it too.
+//  * a new request drops the one that waited, and a lost link drops it too (not the start of a ready job nor a move by hand: they need no armed link).
 #pragma once
 
 #include <cstdint>
@@ -91,7 +91,8 @@ public:
     /// The link to the machine: armed means the program may move it. Losing the arming drops what waited.
     void link(bool armed) {
         armed_ = armed;
-        if (!armed && !(pending_ && action_.kind == Kind::Start)) drop();  // the start of a ready job waits for its answer while the link is not armed
+        // the start of a ready job and a move by hand wait for their answer while the link is not armed: neither needs it, and `confirm` looks at the stop and the job again
+        if (!armed && !(pending_ && (action_.kind == Kind::Start || action_.kind == Kind::Jog))) drop();
     }
 
     /// The operator says on the screen that the stop was released and the machine may be used again. It works only once the button is up.

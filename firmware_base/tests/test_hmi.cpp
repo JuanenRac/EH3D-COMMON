@@ -371,6 +371,17 @@ static void the_start_the_pause_and_the_edge_of_the_stop() {
     CHECK(g.pending());
     Action out;
     CHECK(g.confirm(Origin::Touch, 200, out) && out.kind == Kind::Start && out.what == "start job");
+    // the question of a move by hand (the jog panel) survives the same loop: it needs no armed link either, so the next pass must not take it away
+    g.link(false);
+    CHECK(g.request({Kind::Jog, "jog X +1 mm"}, Origin::Touch, 300).verdict == Verdict::NeedConfirm);
+    g.link(false);
+    CHECK(g.pending());
+    CHECK(g.confirm(Origin::Touch, 400, out) && out.kind == Kind::Jog && out.what == "jog X +1 mm");
+    // a job that starts while the question waits still blocks the move
+    CHECK(g.request({Kind::Jog, "jog X +1 mm"}, Origin::Touch, 500).verdict == Verdict::NeedConfirm);
+    g.link(true);
+    CHECK(!g.confirm(Origin::Touch, 600, out));
+    g.link(false);
     // without the confirmation of the bench the start goes at once
     Settings bench = ready_settings();
     bench.confirm_moves = false;

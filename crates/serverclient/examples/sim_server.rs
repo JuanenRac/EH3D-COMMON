@@ -25,8 +25,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // an account that may not: the refusal comes back as an error with the code of the server
     match client.get("/api/v1/admin/only") {
-        Err(ClientError::Server { status, code, .. }) => {
-            println!("refused: {status} {}", code.unwrap_or_default());
+        Err(ClientError::Forbidden { code }) => {
+            println!("refused: 403 {}", code.unwrap_or_default());
         }
         other => return Err(format!("a refusal was expected: {other:?}").into()),
     }

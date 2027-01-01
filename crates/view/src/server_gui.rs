@@ -221,21 +221,42 @@ fn form(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang, action: &mut Opt
 
 /// The advanced section, closed until the person opens it: each box under its words, as wide as the column allows.
 fn advanced(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang) {
-    egui::CollapsingHeader::new(tr(lang, ServerText::Advanced))
-        .id_salt("eh3d_server_advanced")
-        .show(ui, |ui| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-            ui.label(tr(lang, Field::TlsPin.label()));
-            text_box(ui, &mut panel.form.tls_pin, FIELD);
-            let pinning = tr(lang, Field::TlsPinning.label());
-            ui.checkbox(&mut panel.form.tls_pinning, pinning);
-            let plain = tr(lang, Field::PlainAnyHost.label());
-            ui.checkbox(&mut panel.form.plain_any_host, plain);
-            let keychain = tr(lang, Field::TokenKeychain.label());
-            ui.checkbox(&mut panel.form.token_keychain, keychain);
-            ui.label(tr(lang, Field::MaxAnswerMib.label()));
-            text_box(ui, &mut panel.form.max_answer_mib, SHORT_FIELD);
-        });
+    let title = tr(lang, ServerText::Advanced);
+    // the title of a collapsing header is never wrapped: where it does not fit, a button that wraps opens the section
+    let header = ui.spacing().indent
+        + text_width(ui, title, egui::TextStyle::Button)
+        + ui.spacing().button_padding.x;
+    if header <= ui.available_width() {
+        egui::CollapsingHeader::new(title)
+            .id_salt("eh3d_server_advanced")
+            .show(ui, |ui| advanced_boxes(ui, panel, lang));
+        return;
+    }
+    let id = ui.make_persistent_id("eh3d_server_advanced_narrow");
+    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    if button(ui, true, title).clicked() {
+        open = !open;
+        ui.data_mut(|d| d.insert_temp(id, open));
+    }
+    if open {
+        // in a scope of its own, as the wrap of its words must not stay for what is drawn below
+        ui.scope(|ui| advanced_boxes(ui, panel, lang));
+    }
+}
+
+/// What the advanced section holds once it is open.
+fn advanced_boxes(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang) {
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+    ui.label(tr(lang, Field::TlsPin.label()));
+    text_box(ui, &mut panel.form.tls_pin, FIELD);
+    let pinning = tr(lang, Field::TlsPinning.label());
+    ui.checkbox(&mut panel.form.tls_pinning, pinning);
+    let plain = tr(lang, Field::PlainAnyHost.label());
+    ui.checkbox(&mut panel.form.plain_any_host, plain);
+    let keychain = tr(lang, Field::TokenKeychain.label());
+    ui.checkbox(&mut panel.form.token_keychain, keychain);
+    ui.label(tr(lang, Field::MaxAnswerMib.label()));
+    text_box(ui, &mut panel.form.max_answer_mib, SHORT_FIELD);
 }
 
 /// The indicator of the link for the corner of any window: a dot of the colour of the state and its word, with the longer text (and what the person can
