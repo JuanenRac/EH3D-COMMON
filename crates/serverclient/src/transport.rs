@@ -8,8 +8,8 @@
 
 use crate::errors::TransportError;
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::time::{Duration, Instant};
 
 /// One request, already complete: the path starts with `/`, the token (when there is one) is in `bearer`.
 #[derive(Clone, PartialEq, Eq)]
@@ -331,6 +331,151 @@ pub trait Transport: Send {
     }
 }
 
+/// The server an address stands for, in one spelling: `http://host:port` or `https://host:port` (an address with no scheme is HTTP, `https://` with no
+/// port is 443, the host in lower case). `None` for an empty address and for one that names no server. A token, or anything else that belongs to one
+/// server, is kept under this and sent only where it is the same.
+pub fn server_origin(address: &str) -> Option<String> {
+    let text = address.trim();
+    if text.is_empty()
+        || text
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '@' | '?' | '#'))
+    {
+        return None;
+    }
+    let lower = text.to_ascii_lowercase();
+    let (scheme, rest) = if let Some(r) = lower.strip_prefix("https://") {
+        ("https", r)
+    } else {
+        ("http", lower.strip_prefix("http://").unwrap_or(&lower))
+    };
+    let rest = rest.trim_end_matches('/');
+    if rest.contains('/') {
+        return None;
+    }
+    let (host, port) = if let Some(inner) = rest.strip_prefix('[') {
+        let (h, after) = inner.split_once(']')?;
+        let h = format!("[{}]", h.parse::<std::net::Ipv6Addr>().ok()?);
+        match after.strip_prefix(':') {
+            Some(p) => (h, Some(p)),
+            None if after.is_empty() => (h, None),
+            None => return None,
+        }
+    } else {
+        match rest.rsplit_once(':') {
+            Some((h, p)) if !h.contains(':') => (h.trim_end_matches('.').to_string(), Some(p)),
+            Some(_) => return None,
+            None => (rest.trim_end_matches('.').to_string(), None),
+        }
+    };
+    let port = match port {
+        Some(p) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => {
+            p.parse::<u16>().ok().filter(|p| *p > 0)?
+        }
+        Some(_) => return None,
+        None if scheme == "https" => 443,
+        None => return None,
+    };
+    if host.is_empty() {
+        return None;
+    }
+    Some(format!("{scheme}://{host}:{port}"))
+}
+
+/// Every address of a name, in the order the system gives them, asked for at most `limit`: a resolver that does not answer must not hold the program.
+pub(crate) fn resolve(authority: &str, limit: Duration) -> Result<Vec<SocketAddr>, TransportError> {
+    let (send, receive) = std::sync::mpsc::channel();
+    let name = authority.to_string();
+    std::thread::spawn(move || {
+        let found = name.to_socket_addrs().map(Iterator::collect::<Vec<_>>);
+        let _ = send.send(found);
+    });
+    match receive.recv_timeout(limit) {
+        Ok(Ok(found)) if !found.is_empty() => Ok(found),
+        Ok(Ok(_)) => Err(TransportError::Connect(format!("{authority}: no address"))),
+        Ok(Err(e)) => Err(TransportError::Connect(format!("{authority}: {e}"))),
+        Err(_) => Err(TransportError::Connect(format!(
+            "{authority}: the name was not found in time"
+        ))),
+    }
+}
+
+/// Connects to the first of the addresses that takes the connection; the time left is shared between the ones not tried yet.
+pub(crate) fn connect_any(
+    authority: &str,
+    targets: &[SocketAddr],
+    limit: Duration,
+) -> Result<TcpStream, TransportError> {
+    let until = Instant::now() + limit;
+    let mut last = None;
+    for (i, target) in targets.iter().enumerate() {
+        let left = until.saturating_duration_since(Instant::now());
+        let share = left / u32::try_from(targets.len() - i).unwrap_or(u32::MAX);
+        match TcpStream::connect_timeout(target, share.max(Duration::from_millis(250))) {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(TransportError::Connect(match last {
+        Some(e) => format!("{authority}: {e}"),
+        None => format!("{authority}: no address"),
+    }))
+}
+
+/// The slowest transfer that is still given more time: each byte that moves adds its own time at this rate to the limit of a try, so a large file is not
+/// cut off while a server that sends a byte now and then is.
+const SLOWEST_BYTES_PER_S: u64 = 65_536;
+
+/// A socket with one limit for a whole try: the time left is set before every read and every write.
+pub(crate) struct Deadline<'a> {
+    socket: &'a TcpStream,
+    until: Instant,
+}
+
+impl<'a> Deadline<'a> {
+    pub(crate) fn new(socket: &'a TcpStream, limit: Duration) -> Deadline<'a> {
+        Deadline {
+            socket,
+            until: Instant::now() + limit,
+        }
+    }
+
+    fn left(&self) -> std::io::Result<Duration> {
+        let left = self.until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            Err(std::io::ErrorKind::TimedOut.into())
+        } else {
+            Ok(left)
+        }
+    }
+
+    fn moved(&mut self, bytes: usize) {
+        self.until += Duration::from_micros(bytes as u64 * 1_000_000 / SLOWEST_BYTES_PER_S);
+    }
+}
+
+impl Read for Deadline<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.socket.set_read_timeout(Some(self.left()?))?;
+        let n = (&mut &*self.socket).read(buffer)?;
+        self.moved(n);
+        Ok(n)
+    }
+}
+
+impl Write for Deadline<'_> {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.socket.set_write_timeout(Some(self.left()?))?;
+        let n = (&mut &*self.socket).write(buffer)?;
+        self.moved(n);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        (&mut &*self.socket).flush()
+    }
+}
+
 /// Plain HTTP/1.1, one request per connection, as the server speaks it. The token travels in the clear: use it on a network that can be trusted or
 /// through a tunnel (SSH, VPN); [`plain_token_warning`] says when an address deserves a warning.
 pub struct TcpTransport {
@@ -422,29 +567,26 @@ impl Transport for TcpTransport {
             .unwrap_or(&self.address)
             .trim_end_matches('/')
             .to_string();
-        let target = authority
-            .to_socket_addrs()
-            .map_err(|e| TransportError::Connect(format!("{authority}: {e}")))?
-            .next()
-            .ok_or_else(|| TransportError::Connect(format!("{authority}: no address")))?;
-        if !self.any_host && !local_address(target.ip()) {
+        let started = Instant::now();
+        let mut targets = resolve(&authority, request.timeout)?;
+        // the rule of plain HTTP is applied to every address: the ones outside the local network are not tried
+        if !self.any_host {
+            targets.retain(|t| local_address(t.ip()));
+        }
+        if targets.is_empty() {
             return Err(TransportError::Connect(format!(
                 "{authority}: plain HTTP goes only to this computer or the local network (the token would travel in the clear); use a proxy with HTTPS on the local network, or server_plain_any_host = on for a tunnel you trust"
             )));
         }
-        let connect_limit = request.timeout.min(Duration::from_secs(5));
-        let mut stream = TcpStream::connect_timeout(&target, connect_limit)
-            .map_err(|e| TransportError::Connect(format!("{authority}: {e}")))?;
+        let left = request.timeout.saturating_sub(started.elapsed());
+        let socket = connect_any(&authority, &targets, left.min(Duration::from_secs(5)))?;
         let io = |e: std::io::Error| match e.kind() {
             std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {
                 TransportError::Timeout
             }
             _ => TransportError::Io(e.to_string()),
         };
-        stream.set_read_timeout(Some(request.timeout)).map_err(io)?;
-        stream
-            .set_write_timeout(Some(request.timeout))
-            .map_err(io)?;
+        let mut stream = Deadline::new(&socket, request.timeout.saturating_sub(started.elapsed()));
         let payload = request.payload();
         let head = request_head(request, &authority, payload.len());
         let mut wire = head.into_bytes();
@@ -459,7 +601,7 @@ impl Transport for TcpTransport {
         if raw.len() as u64 > limit {
             return Err(TransportError::TooLarge);
         }
-        parse_response_full(&raw)
+        parse_answer(&request.method, &raw)
     }
 }
 
@@ -504,8 +646,14 @@ pub fn parse_response(raw: &[u8]) -> Result<Reply, TransportError> {
 /// The most header lines read from an answer; the rest are ignored.
 const MAX_ANSWER_HEADERS: usize = 100;
 
-/// The status, the header lines and the body of an HTTP response (a body sent in chunks is put together).
+/// The status, the header lines and the body of an HTTP response (a body sent in chunks is put together). A body shorter than the size the answer
+/// announced is an error, never a short answer.
 pub fn parse_response_full(raw: &[u8]) -> Result<FullReply, TransportError> {
+    parse_answer("GET", raw)
+}
+
+/// [`parse_response_full`] for the answer to a request of this method: the answer to a `HEAD` has no body whatever size it names.
+pub(crate) fn parse_answer(method: &str, raw: &[u8]) -> Result<FullReply, TransportError> {
     let cut = |m: &str| TransportError::Io(m.to_string());
     let split = raw
         .windows(4)
@@ -530,15 +678,61 @@ pub fn parse_response_full(raw: &[u8]) -> Result<FullReply, TransportError> {
     let chunked = headers.iter().any(|(n, v)| {
         n.eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked")
     });
+    let announced = announced_length(&head)?;
+    let no_body = method == "HEAD" || matches!(status, 100..=199 | 204 | 304);
     let body = if chunked {
         unchunk(body)?
     } else {
-        body.to_vec()
+        match announced {
+            Some(size) if !no_body => usize::try_from(size)
+                .ok()
+                .and_then(|size| body.get(..size))
+                .ok_or_else(|| cut("the answer of the server was cut short"))?
+                .to_vec(),
+            _ => body.to_vec(),
+        }
     };
     Ok(FullReply {
         status,
         headers,
         body,
+    })
+}
+
+/// The size of the body the answer announces (`Content-Length`): digits only, and every such line must say the same.
+fn announced_length(head: &str) -> Result<Option<u64>, TransportError> {
+    let bad =
+        || TransportError::Io("the answer of the server has a bad Content-Length".to_string());
+    let mut found = None;
+    for (name, value) in head.lines().skip(1).filter_map(|l| l.split_once(':')) {
+        if !name.trim().eq_ignore_ascii_case("content-length") {
+            continue;
+        }
+        let value = value.trim();
+        if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(bad());
+        }
+        let size: u64 = value.parse().map_err(|_| bad())?;
+        if found.is_some_and(|f| f != size) {
+            return Err(bad());
+        }
+        found = Some(size);
+    }
+    Ok(found)
+}
+
+/// Whether the answer says how long its body is (a size or chunks): only then can a connection that ends without warning be told from a cut one.
+#[cfg(feature = "tls")]
+pub(crate) fn answer_is_framed(raw: &[u8]) -> bool {
+    let Some(split) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&raw[..split]).to_ascii_lowercase();
+    head.lines().skip(1).any(|l| {
+        l.split_once(':').is_some_and(|(n, v)| {
+            n.trim() == "content-length"
+                || (n.trim() == "transfer-encoding" && v.contains("chunked"))
+        })
     })
 }
 

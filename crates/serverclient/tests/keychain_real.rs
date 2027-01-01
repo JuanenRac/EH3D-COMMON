@@ -13,6 +13,8 @@
 use eh3d_serverclient::{load_token, store_token, system_vault, Place, Vault, KEYCHAIN_ENV};
 
 const SWITCH: &str = "EH3D_REAL_KEYCHAIN";
+/// The made-up server of the test.
+const SERVER: &str = "192.0.2.1:18200";
 
 /// The made-up program name of this run: `eh3d-keychain-test-<process>-<time>`, so a leftover of a killed run is recognised and never matches a real program.
 fn test_app(tag: &str) -> String {
@@ -31,9 +33,10 @@ struct Cleanup {
 
 impl Drop for Cleanup {
     fn drop(&mut self) {
-        let _ = self
-            .vault
-            .remove(&self.service, eh3d_serverclient::keychain::ACCOUNT);
+        let kept = eh3d_serverclient::keychain::account_of("http://192.0.2.1:18200");
+        for account in [eh3d_serverclient::keychain::ACCOUNT, kept.as_str()] {
+            let _ = self.vault.remove(&self.service, account);
+        }
     }
 }
 
@@ -93,7 +96,7 @@ fn the_token_moves_from_the_file_to_the_system_keychain_and_is_read_back_without
     };
     let vault: &dyn Vault = guard.vault.as_ref();
     // the first start with a token in the settings file: it moves to the keychain
-    let first = load_token(Some(vault), &app, "  test-file-token  ", true);
+    let first = load_token(Some(vault), &app, SERVER, "  test-file-token  ", true);
     assert_eq!(first.place, Place::Keychain);
     assert!(
         first.migrated,
@@ -102,24 +105,29 @@ fn the_token_moves_from_the_file_to_the_system_keychain_and_is_read_back_without
     assert_eq!(first.warning, None);
     assert_eq!(first.token.expose(), "test-file-token");
     // the next start: the file has no token any more, the keychain gives it back
-    let second = load_token(Some(vault), &app, "", true);
+    let second = load_token(Some(vault), &app, SERVER, "", true);
     assert_eq!(second.place, Place::Keychain);
     assert!(!second.migrated);
     assert_eq!(second.token.expose(), "test-file-token");
     // with the switch off the keychain is not asked and the file wins
-    let off = load_token(Some(vault), &app, "", false);
+    let off = load_token(Some(vault), &app, SERVER, "", false);
     assert_eq!(off.place, Place::Nowhere);
     // the person types a new token, then an empty one to forget it
     assert_eq!(
-        store_token(Some(vault), &app, "test-typed-token", true),
+        store_token(Some(vault), &app, SERVER, "test-typed-token", true),
         Ok(Place::Keychain)
     );
     assert_eq!(
-        load_token(Some(vault), &app, "", true).token.expose(),
+        load_token(Some(vault), &app, SERVER, "", true)
+            .token
+            .expose(),
         "test-typed-token"
     );
-    assert_eq!(store_token(Some(vault), &app, "", true), Ok(Place::Nowhere));
-    let gone = load_token(Some(vault), &app, "", true);
+    assert_eq!(
+        store_token(Some(vault), &app, SERVER, "", true),
+        Ok(Place::Nowhere)
+    );
+    let gone = load_token(Some(vault), &app, SERVER, "", true);
     assert_eq!(gone.place, Place::Nowhere);
     assert!(gone.token.is_empty());
 }
@@ -133,7 +141,7 @@ fn a_keychain_that_refuses_leaves_the_token_in_the_file() {
     };
     let vault: &dyn Vault = guard.vault.as_ref();
     let long = "x".repeat(8192);
-    let loaded = load_token(Some(vault), &app, &long, true);
+    let loaded = load_token(Some(vault), &app, SERVER, &long, true);
     // either the system took it (a large secret is allowed) or it refused it and the token stayed in the file with a warning: never lost
     match loaded.place {
         Place::Keychain => assert_eq!(loaded.token.expose(), long),
