@@ -19,7 +19,12 @@
 //! * the tag of each file authenticates the name of the branch, the name of the file and the algorithm as well, so a file moved
 //!   to another place, another branch or another project record is refused instead of read;
 //! * the integrity records and the content hash of the branch are those of the encrypted bytes, so an encrypted branch is checked,
-//!   kept byte for byte and extracted as it is by programs that do not have the password.
+//!   kept byte for byte and extracted as it is by programs that do not have the password;
+//! * the parameters also carry `check`, 40 bytes of hexadecimal (`nonce (24 bytes) | tag (16 bytes)`): the seal of nothing
+//!   under the key of the branch, bound to the branch and the algorithm with a label of its own. A wrong password is refused as
+//!   soon as the key is derived, also when the branch has no file to try it on. It gives nothing to who tries passwords that a
+//!   sealed file does not give already, at the same cost. A branch written before has no `check` and is read as it was: there a
+//!   wrong password shows when a file is opened.
 //!
 //! The cost of the key derivation is the one of [`KdfParams::default`] (64 MiB, 3 passes) unless the caller chooses another, and a
 //! file may ask for no more than [`KdfParams::is_allowed`] lets it (a made-up record cannot exhaust the computer). A new password is
@@ -58,9 +63,24 @@ const TAG: usize = 16;
 /// The bytes that a sealed file has more than its contents.
 pub const OVERHEAD: usize = 1 + NONCE + TAG;
 const LABEL: &[u8] = b"eh3d-branch-encryption-v1";
+/// The label of the password check: another one than that of the files, so that neither passes for the other.
+const CHECK_LABEL: &[u8] = b"eh3d-branch-password-check-v1";
+/// The bytes of the password check: a nonce and the tag of nothing sealed.
+const CHECK: usize = NONCE + TAG;
+/// The member of the parameters that holds the password check.
+const CHECK_MEMBER: &str = "check";
 
 fn refused(code: PkgCode, why: &str, at: &str) -> ContainerError {
     ContainerError::Rejected(Violation::new(code, why.to_owned()).at(at))
+}
+
+/// The one refusal of a wrong password and of a damaged file.
+fn not_opened(branch: &str) -> ContainerError {
+    refused(
+        PkgCode::EncryptedBranch,
+        "the branch could not be opened: wrong password or damaged file",
+        branch,
+    )
 }
 
 /// The key of one encrypted branch, derived from its password. It is wiped from memory when it is dropped and shows nothing of
@@ -138,16 +158,59 @@ impl BranchKey {
         Ok(sealed)
     }
 
+    /// The password check of this key: the seal of nothing, as `nonce | tag`.
+    fn password_check(&self, nonce: [u8; NONCE]) -> Result<[u8; CHECK], ContainerError> {
+        let mut nothing = [0u8; 0];
+        let tag = self
+            .cipher()
+            .encrypt_inout_detached(
+                <&XNonce>::from(&nonce),
+                &check_associated(&self.branch),
+                (&mut nothing[..]).into(),
+            )
+            .map_err(|_| {
+                refused(
+                    PkgCode::BranchRecord,
+                    "the password check could not be made",
+                    &self.branch,
+                )
+            })?;
+        let mut check = [0u8; CHECK];
+        check[..NONCE].copy_from_slice(&nonce);
+        check[NONCE..].copy_from_slice(tag.as_slice());
+        Ok(check)
+    }
+
+    /// Whether this password, as typed or in normal form C, is the one the check was made with.
+    fn passes(&self, check: &[u8; CHECK]) -> bool {
+        let (Ok(nonce), Ok(tag)) = (
+            <[u8; NONCE]>::try_from(&check[..NONCE]),
+            <[u8; TAG]>::try_from(&check[NONCE..]),
+        ) else {
+            return false;
+        };
+        let aad = check_associated(&self.branch);
+        let keys = std::iter::once(&self.key).chain(self.composed.as_ref());
+        for (at, key) in keys.enumerate() {
+            let mut nothing = [0u8; 0];
+            let opened = XChaCha20Poly1305::new((&**key).into()).decrypt_inout_detached(
+                <&XNonce>::from(&nonce),
+                &aad,
+                (&mut nothing[..]).into(),
+                <&Tag>::from(&tag),
+            );
+            if opened.is_ok() {
+                self.opened_composed.store(at == 1, Ordering::Relaxed);
+                return true;
+            }
+        }
+        false
+    }
+
     /// Opens the stored bytes of one file. A wrong password, a changed byte and a file that was moved are the same refusal
     /// (`EH3D-PKG-023`).
     pub fn open(&self, rel: &str, stored: &[u8]) -> Result<Vec<u8>, ContainerError> {
-        let fail = || {
-            refused(
-                PkgCode::EncryptedBranch,
-                "the branch could not be opened: wrong password or damaged file",
-                &self.branch,
-            )
-        };
+        let fail = || not_opened(&self.branch);
         if stored.len() < OVERHEAD || stored[0] != VERSION {
             return Err(fail());
         }
@@ -185,11 +248,26 @@ fn associated(branch: &str, rel: &str) -> Vec<u8> {
     aad
 }
 
-/// The parameters of an encryption record, checked: the cost of the key derivation and the salt.
-fn read_parameters(
-    record: &EncryptionRecord,
-    branch: &str,
-) -> Result<(KdfParams, [u8; 16]), ContainerError> {
+fn check_associated(branch: &str) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(CHECK_LABEL.len() + ALGORITHM.len() + branch.len() + 2);
+    aad.extend_from_slice(CHECK_LABEL);
+    aad.push(0);
+    aad.extend_from_slice(ALGORITHM.as_bytes());
+    aad.push(0);
+    aad.extend_from_slice(branch.as_bytes());
+    aad
+}
+
+/// What the parameters of an encryption record say.
+struct Parameters {
+    cost: KdfParams,
+    salt: [u8; 16],
+    /// The password check; a branch written before it existed has none.
+    check: Option<[u8; CHECK]>,
+}
+
+/// The parameters of an encryption record, checked: the cost of the key derivation, the salt and the password check.
+fn read_parameters(record: &EncryptionRecord, branch: &str) -> Result<Parameters, ContainerError> {
     let bad = |why: &str| refused(PkgCode::BranchRecord, why, branch);
     if record.algorithm != ALGORITHM {
         return Err(bad(
@@ -221,7 +299,24 @@ fn read_parameters(
         .and_then(from_hex)
         .and_then(|v| v.try_into().ok())
         .ok_or_else(|| bad("the salt of the branch is missing or not 16 bytes of hexadecimal"))?;
-    Ok((params, salt))
+    let check = match p.get(CHECK_MEMBER) {
+        None => None,
+        Some(value) => Some(
+            value
+                .as_str()
+                .filter(|s| !s.bytes().any(|b| b.is_ascii_uppercase()))
+                .and_then(from_hex)
+                .and_then(|v| <[u8; CHECK]>::try_from(v).ok())
+                .ok_or_else(|| {
+                    bad("the password check of the branch is not 40 bytes of hexadecimal")
+                })?,
+        ),
+    };
+    Ok(Parameters {
+        cost: params,
+        salt,
+        check,
+    })
 }
 
 /// Whether the record of an encrypted branch is one this version can decrypt with.
@@ -236,14 +331,17 @@ pub(crate) fn is_stored_version(first: u8) -> bool {
 
 /// Derives the key of the branch `branch` whose record is `record`, from the password. A password that is not in Unicode
 /// normal form C gives a second key, of that form, which is tried when the first one does not open a file.
+///
+/// A record with a password check refuses a wrong password here (`EH3D-PKG-023`); one without it (written before) gives a key
+/// that opens nothing.
 pub fn key_for(
     branch: &str,
     record: &EncryptionRecord,
     password: &Password,
 ) -> Result<BranchKey, ContainerError> {
-    let (params, salt) = read_parameters(record, branch)?;
+    let Parameters { cost, salt, check } = read_parameters(record, branch)?;
     let derive = |password: &Password| {
-        derive_key(password, &salt, params).map_err(|_| {
+        derive_key(password, &salt, cost).map_err(|_| {
             refused(
                 PkgCode::EncryptedBranch,
                 "the key of the branch could not be derived",
@@ -253,13 +351,17 @@ pub fn key_for(
     };
     let key = derive(password)?;
     let composed = password.composed().map(|p| derive(&p)).transpose()?;
-    Ok(BranchKey {
+    let key = BranchKey {
         key,
         composed,
         opened_composed: AtomicBool::new(false),
         branch: branch.to_owned(),
         key_id: record.key_id.clone(),
-    })
+    };
+    if check.is_some_and(|check| !key.passes(&check)) {
+        return Err(not_opened(branch));
+    }
+    Ok(key)
 }
 
 fn valid_key_id(key_id: &str) -> bool {
@@ -322,7 +424,7 @@ impl BranchUpdate {
         }
         let mut salt = [0u8; 16];
         random(&mut salt)?;
-        let record = EncryptionRecord {
+        let mut record = EncryptionRecord {
             extra: BTreeMap::new(),
             algorithm: ALGORITHM.to_owned(),
             key_id: key_id.to_owned(),
@@ -341,6 +443,9 @@ impl BranchUpdate {
             random(&mut nonce)?;
             sealed.insert(rel.clone(), key.seal(rel, plain, nonce)?);
         }
+        let mut nonce = [0u8; NONCE];
+        random(&mut nonce)?;
+        record.parameters[CHECK_MEMBER] = json!(to_hex(&key.password_check(nonce)?));
         self.entries = sealed;
         self.encryption = Some(record);
         Ok(self)
@@ -401,13 +506,62 @@ mod tests {
                 .unwrap(),
             b""
         );
-        let wrong = key_for("cad", &record, &words(2)).unwrap();
+        let wrong = key_for("cad", &without_check(&record), &words(2)).unwrap();
         let err = wrong.open("model.txt", stored).unwrap_err();
         assert!(
             matches!(&err, ContainerError::Rejected(v) if v.code == PkgCode::EncryptedBranch),
             "{err}"
         );
         assert_eq!(format!("{key:?}"), "BranchKey(..)");
+    }
+
+    /// The record as a program that wrote no password check made it.
+    fn without_check(record: &EncryptionRecord) -> EncryptionRecord {
+        let mut record = record.clone();
+        let removed = record
+            .parameters
+            .as_object_mut()
+            .and_then(|p| p.remove(CHECK_MEMBER));
+        assert!(removed.is_some(), "the record had no check to take out");
+        record
+    }
+
+    fn not_the_password(result: Result<BranchKey, ContainerError>) -> bool {
+        matches!(result, Err(ContainerError::Rejected(v)) if v.code == PkgCode::EncryptedBranch)
+    }
+
+    #[test]
+    fn a_branch_with_no_file_refuses_a_wrong_password_from_the_start() {
+        let sealed = BranchUpdate::new("cad", "1.0", "0.1.0")
+            .encrypted_with(&words(1), "owner", cheap(), &mut counting())
+            .unwrap();
+        assert!(sealed.entries.is_empty());
+        let record = sealed.encryption.unwrap();
+        let check = record.parameters["check"].as_str().unwrap().to_owned();
+        assert_eq!(check.len(), 2 * CHECK);
+        assert!(key_for("cad", &record, &words(1)).is_ok());
+        assert!(not_the_password(key_for("cad", &record, &words(2))));
+        // the check belongs to its branch
+        assert!(not_the_password(key_for("pcb", &record, &words(1))));
+        // a check that was changed lets nothing through
+        let mut changed = record.clone();
+        let last = if check.ends_with('0') { "1" } else { "0" };
+        changed.parameters["check"] = json!(format!("{}{last}", &check[..check.len() - 1]));
+        assert!(not_the_password(key_for("cad", &changed, &words(1))));
+        // a check that cannot be read makes the record one that cannot be used
+        for bad in [
+            json!("00"),
+            json!("AA".repeat(CHECK)),
+            json!(1),
+            Value::Null,
+        ] {
+            let mut broken = record.clone();
+            broken.parameters["check"] = bad;
+            assert!(!is_usable(&broken, "cad"));
+            assert!(key_for("cad", &broken, &words(1)).is_err());
+        }
+        // a branch written before has no check: it is read as it was
+        assert!(key_for("cad", &without_check(&record), &words(2)).is_ok());
     }
 
     /// The record and one stored file as a program that did not normalise made them.
@@ -417,6 +571,7 @@ mod tests {
             .unwrap()
             .encryption
             .unwrap();
+        record = without_check(&record);
         record.parameters["salt"] = json!("11".repeat(16));
         let key = derive_key(&Password::new(text.into()), &[0x11; 16], cheap()).unwrap();
         let raw = BranchKey {
@@ -479,7 +634,7 @@ mod tests {
         }
         // under another name or in another branch it does not open
         assert!(key.open("deep/notes.txt", &stored).is_err());
-        let other = key_for("pcb", &record, &words(1)).unwrap();
+        let other = key_for("pcb", &without_check(&record), &words(1)).unwrap();
         assert!(other.open("model.txt", &stored).is_err());
         // short or of another version
         assert!(key.open("model.txt", &stored[..OVERHEAD - 1]).is_err());
@@ -514,6 +669,8 @@ mod tests {
             .unwrap();
         let mut moved = sealed.encryption.clone().unwrap();
         moved.parameters["salt"] = json!("00".repeat(16));
+        assert!(key_for("cad", &moved, &words(1)).is_err());
+        let moved = without_check(&moved);
         let key = key_for("cad", &moved, &words(1)).unwrap();
         assert!(key.open("model.txt", &sealed.entries["model.txt"]).is_err());
     }

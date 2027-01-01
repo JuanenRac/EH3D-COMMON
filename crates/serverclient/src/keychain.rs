@@ -30,8 +30,14 @@ static SYSTEM_KEYCHAIN: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 pub fn enable_system_keychain() {
     SYSTEM_KEYCHAIN.store(true, std::sync::atomic::Ordering::SeqCst);
 }
-/// The name of the entry in the keychain: one per program (`EH3D eh3d-phoenix-cnc`), the account is always this.
+/// The key of the token in the settings file. In the keychain there is one service per program (`EH3D eh3d-phoenix-cnc`) and one account per server
+/// ([`account_of`]); an account with exactly this name is what was kept before the server was part of it.
 pub const ACCOUNT: &str = "server_token";
+
+/// The account of the token of one server (`origin` is [`crate::server_origin`] of its address): a token is never given for another server.
+pub fn account_of(origin: &str) -> String {
+    format!("{ACCOUNT}@{origin}")
+}
 
 /// A keychain: where a secret text is kept under a service and an account.
 pub trait Vault {
@@ -109,12 +115,16 @@ pub fn program_vault() -> Option<Box<dyn Vault>> {
     }
 }
 
+const OLD_TOKEN: &str = "a token of the server was kept without the address it belongs to and has been discarded: log in again";
+
 const NO_KEYCHAIN: &str = "there is no keychain on this computer: the token of the server stays in the settings file, which only you can read";
 
-/// Reads the token at the start: `file_token` is the value of `server_token` in the settings file. See the module for what happens.
+/// Reads the token at the start: `address` is `server_address` and `file_token` the value of `server_token` of the same settings file. The token kept
+/// is the one of that server only. See the module for what happens.
 pub fn load_token(
     vault: Option<&dyn Vault>,
     app: &str,
+    address: &str,
     file_token: &str,
     use_keychain: bool,
 ) -> Loaded {
@@ -136,8 +146,13 @@ pub fn load_token(
         return in_file(Some(NO_KEYCHAIN.to_string()));
     };
     let service = service_of(app);
+    let Some(origin) = crate::server_origin(address) else {
+        // no server is named: there is nothing to keep the token under, it stays where it is
+        return in_file(None);
+    };
+    let account = account_of(&origin);
     if !file_token.is_empty() {
-        return match vault.set(&service, ACCOUNT, file_token) {
+        return match vault.set(&service, &account, file_token) {
             Ok(()) => Loaded {
                 token: Secret::new(file_token),
                 place: Place::Keychain,
@@ -150,14 +165,21 @@ pub fn load_token(
             ))),
         };
     }
-    match vault.get(&service, ACCOUNT) {
+    match vault.get(&service, &account) {
         Ok(Some(t)) if !t.trim().is_empty() => Loaded {
             token: Secret::new(t.trim()),
             place: Place::Keychain,
             migrated: false,
             warning: None,
         },
-        Ok(_) => in_file(None),
+        Ok(_) => {
+            let mut nothing = in_file(None);
+            if matches!(vault.get(&service, ACCOUNT), Ok(Some(_))) {
+                let _ = vault.remove(&service, ACCOUNT);
+                nothing.warning = Some(OLD_TOKEN.to_string());
+            }
+            nothing
+        }
         Err(e) => Loaded {
             token: Secret::new(""),
             place: Place::Nowhere,
@@ -167,24 +189,33 @@ pub fn load_token(
     }
 }
 
-/// Keeps a token the person typed (empty: forgets it). Gives where it went: the keychain, or the file when there is none or the switch is off (the
+/// Keeps a token the person typed for the server at `address` (empty: forgets the one of that server). Gives where it went: the keychain, or the file when there is none or the switch is off (the
 /// program then writes it in its file, which [`restrict_file`] closes).
 pub fn store_token(
     vault: Option<&dyn Vault>,
     app: &str,
+    address: &str,
     token: &str,
     use_keychain: bool,
 ) -> Result<Place, String> {
     let token = token.trim();
+    let origin = crate::server_origin(address);
     match (use_keychain, vault) {
         (true, Some(v)) => {
             let service = service_of(app);
-            if token.is_empty() {
-                v.remove(&service, ACCOUNT)?;
-                Ok(Place::Nowhere)
-            } else {
-                v.set(&service, ACCOUNT, token)?;
-                Ok(Place::Keychain)
+            match origin {
+                _ if token.is_empty() => {
+                    v.remove(&service, ACCOUNT)?;
+                    if let Some(origin) = origin {
+                        v.remove(&service, &account_of(&origin))?;
+                    }
+                    Ok(Place::Nowhere)
+                }
+                Some(origin) => {
+                    v.set(&service, &account_of(&origin), token)?;
+                    Ok(Place::Keychain)
+                }
+                None => Ok(Place::File),
             }
         }
         _ if token.is_empty() => Ok(Place::Nowhere),
@@ -228,10 +259,11 @@ pub fn resolve_file_token(
     vault: Option<&dyn Vault>,
     app: &str,
     path: &Path,
+    address: &str,
     file_token: &str,
     use_keychain: bool,
 ) -> Loaded {
-    let mut loaded = load_token(vault, app, file_token, use_keychain);
+    let mut loaded = load_token(vault, app, address, file_token, use_keychain);
     if vault.is_none() && keychain_env_off() {
         // the keychain was turned off on purpose (EH3D_KEYCHAIN=off): no warning that there is none
         loaded.warning = None;
@@ -263,6 +295,7 @@ pub fn resolve_settings(
         vault,
         app,
         path,
+        &settings.server_address,
         settings.server_token.expose(),
         settings.server_token_keychain,
     );
@@ -286,24 +319,39 @@ pub fn restrict_file(path: &Path) -> Result<(), String> {
     }
 }
 
-/// Writes a settings file that may hold the token so that it is never open to others, not even for a moment: a new file is born 0600 and an
-/// old one is closed before the text goes in. Programs that save their settings use this instead of writing and then [`restrict_file`].
+/// Writes a settings file that may hold the token so that it is never open to others, not even for a moment, and never half written: the text goes to
+/// a new file of the same folder, born 0600, which takes the place of the old one only once it is on the disk. Programs that save their settings use
+/// this instead of writing and then [`restrict_file`].
 pub fn write_private(path: &Path, text: &str) -> Result<(), String> {
     use std::io::Write as _;
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    // a link to the settings stays a link: what it points at is replaced
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(
+        ".{}-{}.tmp",
+        std::process::id(),
+        COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let temporary = path.with_file_name(name);
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    if path.exists() {
-        restrict_file(path)?;
+    let written = options
+        .open(&temporary)
+        .and_then(|mut f| {
+            f.write_all(text.as_bytes())?;
+            f.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&temporary, &path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temporary);
     }
-    options
-        .open(path)
-        .and_then(|mut f| f.write_all(text.as_bytes()))
-        .map_err(|e| e.to_string())
+    written.map_err(|e| e.to_string())
 }
 
 /// A keychain in memory, for the tests of the programs.
@@ -615,6 +663,8 @@ pub(crate) mod mac_order {
 mod tests {
     use super::*;
 
+    const S: &str = "http://10.20.30.40:18200";
+
     #[test]
     fn the_secret_for_the_keychain_of_macos_goes_on_the_standard_input_and_never_on_the_command_line(
     ) {
@@ -638,31 +688,31 @@ mod tests {
     #[test]
     fn a_token_in_the_file_moves_to_the_keychain_and_is_read_from_there_next_time() {
         let v = MemoryVault::default();
-        let first = load_token(Some(&v), "app-x", " tok-123 ", true);
+        let first = load_token(Some(&v), "app-x", S, " tok-123 ", true);
         assert_eq!((first.place, first.migrated), (Place::Keychain, true));
         assert_eq!(first.token.expose(), "tok-123");
         assert!(first.warning.is_none());
         // the program wrote its file again without the token
-        let next = load_token(Some(&v), "app-x", "", true);
+        let next = load_token(Some(&v), "app-x", S, "", true);
         assert_eq!((next.place, next.migrated), (Place::Keychain, false));
         assert_eq!(next.token.expose(), "tok-123");
         // another program has its own entry
         assert_eq!(
-            load_token(Some(&v), "app-y", "", true).place,
+            load_token(Some(&v), "app-y", S, "", true).place,
             Place::Nowhere
         );
     }
 
     #[test]
     fn without_a_keychain_or_with_the_switch_off_the_token_stays_in_the_file() {
-        let none = load_token(None, "app", "tok", true);
+        let none = load_token(None, "app", S, "tok", true);
         assert_eq!((none.place, none.migrated), (Place::File, false));
         assert!(none
             .warning
             .as_deref()
             .is_some_and(|w| w.contains("only you can read")));
         let v = MemoryVault::default();
-        let off = load_token(Some(&v), "app", "tok", false);
+        let off = load_token(Some(&v), "app", S, "tok", false);
         assert_eq!(off.place, Place::File);
         assert!(off.warning.is_none());
         assert_eq!(v.get(&service_of("app"), ACCOUNT).unwrap(), None);
@@ -671,28 +721,33 @@ mod tests {
             refuse: true,
             ..MemoryVault::default()
         };
-        let l = load_token(Some(&locked), "app", "tok", true);
+        let l = load_token(Some(&locked), "app", S, "tok", true);
         assert_eq!((l.place, l.migrated), (Place::File, false));
         assert!(l.warning.is_some());
         // no token anywhere
-        assert_eq!(load_token(None, "app", "", true).place, Place::Nowhere);
+        assert_eq!(load_token(None, "app", S, "", true).place, Place::Nowhere);
     }
 
     #[test]
     fn a_new_token_is_kept_in_the_keychain_and_an_empty_one_forgets_it() {
         let v = MemoryVault::default();
         assert_eq!(
-            store_token(Some(&v), "app", "new", true),
+            store_token(Some(&v), "app", S, "new", true),
             Ok(Place::Keychain)
         );
         assert_eq!(
-            v.get(&service_of("app"), ACCOUNT).unwrap().as_deref(),
+            v.get(&service_of("app"), &account_of(S))
+                .unwrap()
+                .as_deref(),
             Some("new")
         );
-        assert_eq!(store_token(Some(&v), "app", "", true), Ok(Place::Nowhere));
+        assert_eq!(
+            store_token(Some(&v), "app", S, "", true),
+            Ok(Place::Nowhere)
+        );
         assert_eq!(v.get(&service_of("app"), ACCOUNT).unwrap(), None);
-        assert_eq!(store_token(None, "app", "t", true), Ok(Place::File));
-        assert_eq!(store_token(Some(&v), "app", "t", false), Ok(Place::File));
+        assert_eq!(store_token(None, "app", S, "t", true), Ok(Place::File));
+        assert_eq!(store_token(Some(&v), "app", S, "t", false), Ok(Place::File));
     }
 
     #[test]
@@ -756,7 +811,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("s.cfg");
         std::fs::write(&file, "server_token = tok\n").unwrap();
-        let quiet = resolve_file_token(None, "app-e", &file, "tok", true);
+        let quiet = resolve_file_token(None, "app-e", &file, S, "tok", true);
         assert_eq!((quiet.place, quiet.warning), (Place::File, None));
         std::env::remove_var(KEYCHAIN_ENV);
         assert!(!keychain_env_off());
