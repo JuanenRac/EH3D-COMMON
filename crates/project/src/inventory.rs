@@ -68,7 +68,13 @@ fn class_of_name(name: &str) -> LicenceClass {
                 .strip_prefix(f)
                 .is_some_and(|r| r.starts_with('-') || r.starts_with(' '))
     };
-    if name.starts_with("cern-ohl-s") || name.starts_with("cern-ohl-w") || family("ms-rl") {
+    // these start like a permissive licence and forbid a commercial use or a changed copy
+    if ["cc-by-nc", "cc-by-nd", "bsl-1.1"]
+        .iter()
+        .any(|f| family(f))
+    {
+        LicenceClass::Unknown
+    } else if name.starts_with("cern-ohl-s") || name.starts_with("cern-ohl-w") || family("ms-rl") {
         LicenceClass::Copyleft
     } else if name.starts_with("cern-ohl-p") {
         LicenceClass::Permissive
@@ -405,6 +411,12 @@ mod tests {
             ("MIT AND GPL-2.0", Copyleft),
             ("CERN-OHL-S-2.0", Copyleft),
             ("SEE LICENSE IN LICENSE.txt", Unknown),
+            ("CC-BY-4.0", Permissive),
+            ("CC-BY-NC-4.0", Unknown),
+            ("CC-BY-ND-4.0", Unknown),
+            ("CC-BY-NC-SA-4.0", Unknown),
+            ("BSL-1.0", Permissive),
+            ("BSL-1.1", Unknown),
             ("", Unknown),
         ] {
             assert_eq!(classify(Some(text)), class, "{text}");

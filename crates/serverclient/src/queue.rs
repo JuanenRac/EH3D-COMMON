@@ -217,6 +217,16 @@ impl OfflineQueue {
     }
 
     /// Takes the oldest request out.
+    /// Drops what waits for a path, counted as replaced: something newer for it has reached the server.
+    pub fn forget(&mut self, path: &str) {
+        while let Some(i) = self.items.iter().position(|q| q.path == path) {
+            if let Some(old) = self.items.remove(i) {
+                self.total_bytes -= old.bytes();
+                self.replaced += 1;
+            }
+        }
+    }
+
     pub fn pop_front(&mut self) -> Option<Queued> {
         let q = self.items.pop_front()?;
         self.total_bytes -= q.bytes();

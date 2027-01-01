@@ -724,6 +724,11 @@ fn parse_unchecked(
                     true
                 }
                 Ok(2) => at_a_place,
+                // `M95` is the other end of the header: without it the whole job after it was skipped as header
+                Ok(95) => {
+                    in_header = false;
+                    false
+                }
                 Ok(14 | 70 | 80 | 90 | 97 | 98) => true,
                 _ => false,
             };
@@ -834,6 +839,12 @@ fn parse_unchecked(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_header_closed_with_m95_is_followed_by_its_holes() {
+        let file = parse("M48\nMETRIC\nT1C0.8\nM95\nT1\nX005.000Y005.000\nM30\n").unwrap();
+        assert_eq!(file.holes.len(), 1);
+    }
 
     #[test]
     fn metric_increments_do_not_add_up_their_rounding() {

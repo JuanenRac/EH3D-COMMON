@@ -333,6 +333,27 @@ pub fn parse_response(bytes: &[u8]) -> Result<(u16, Vec<u8>), String> {
     Ok((code, bytes[end + 4..].to_vec()))
 }
 
+/// The most bytes of one answer (a picture is the largest there is).
+const MAX_ANSWER_BYTES: u64 = 16 * 1024 * 1024;
+
+/// An answer that says its length and brought less was cut on the way.
+fn whole_body(bytes: &[u8]) -> Result<(), String> {
+    let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return Ok(());
+    };
+    let said = String::from_utf8_lossy(&bytes[..end])
+        .lines()
+        .filter_map(|l| l.split_once(':'))
+        .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok());
+    match said {
+        Some(n) if bytes.len() - end - 4 < n => {
+            Err("the answer of the node was cut short".to_string())
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The node (or the server in front of it) at an address, with its token.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Link {
@@ -387,13 +408,19 @@ impl Link {
     }
 
     fn connect(&self) -> Result<TcpStream, String> {
-        let addr = (self.host.as_str(), self.port)
+        let addresses = (self.host.as_str(), self.port)
             .to_socket_addrs()
-            .map_err(|e| format!("{}: {e}", self.host))?
-            .next()
-            .ok_or_else(|| format!("{}: no address", self.host))?;
-        let s = TcpStream::connect_timeout(&addr, self.timeout)
             .map_err(|e| format!("{}: {e}", self.host))?;
+        // every address of the name, one after another: the first may be one the node does not listen on
+        let mut found = Err(format!("{}: no address", self.host));
+        for addr in addresses {
+            found = TcpStream::connect_timeout(&addr, self.timeout)
+                .map_err(|e| format!("{}: {e}", self.host));
+            if found.is_ok() {
+                break;
+            }
+        }
+        let s = found?;
         let _ = s.set_read_timeout(Some(self.timeout));
         let _ = s.set_write_timeout(Some(self.timeout));
         Ok(s)
@@ -404,7 +431,14 @@ impl Link {
         s.write_all(request_text(method, &self.host, &self.path(path), &self.token).as_bytes())
             .map_err(|e| e.to_string())?;
         let mut all = Vec::new();
-        s.read_to_end(&mut all).map_err(|e| e.to_string())?;
+        (&mut s)
+            .take(MAX_ANSWER_BYTES + 1)
+            .read_to_end(&mut all)
+            .map_err(|e| e.to_string())?;
+        if all.len() as u64 > MAX_ANSWER_BYTES {
+            return Err("the answer of the node is too large".to_string());
+        }
+        whole_body(&all)?;
         parse_response(&all)
     }
 
@@ -578,6 +612,24 @@ mod tests {
 
     const STATUS: &str = r#"{"node":"head-1","version":"0.0.1","camera":true,"camera_model":"ov5640","laser":true,"rpm_sensor":true,"rpm":23998,"temp_c":41.3,"heat":"ok","protect_open":false,"uptime_s":90}"#;
     const MEASURE: &str = r#"{"ok":true,"why":"ok","distance_mm":100.012,"sigma_mm":0.021,"asked":7,"used":6,"rejected":1}"#;
+
+    #[test]
+    fn an_answer_shorter_than_it_says_is_not_taken() {
+        assert!(whole_body(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n0123456789").is_err());
+        assert!(whole_body(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok").is_ok());
+        assert!(whole_body(b"HTTP/1.1 200 OK\r\n\r\nok").is_ok());
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut asked = [0u8; 1024];
+            let _ = s.read(&mut asked);
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n0123456789");
+        });
+        let why = Link::new("127.0.0.1", port, "t").call("GET", "/api/snapshot");
+        assert!(why.unwrap_err().contains("cut short"));
+        server.join().unwrap();
+    }
 
     #[test]
     fn the_status_and_the_measure_are_read() {

@@ -1401,7 +1401,10 @@ impl Dock {
             if typing && edits_text(mods, key) {
                 continue;
             }
-            if ctx.input_mut(|i| i.consume_key(mods, key)) {
+            let pressed = ctx.input_mut(|i| {
+                i.consume_key(mods, key) || (!typing && take_clipboard(i, mods, key))
+            });
+            if pressed {
                 let chosen = match chosen {
                     Some(c) => c,
                     None => Chosen::Dock(self.core.resolve_key(&s)?),
@@ -1568,7 +1571,7 @@ impl Dock {
                     ui.label(tr(lang, DockText::WorkspaceName));
                     let edit = ui.text_edit_singleline(&mut name);
                     if self.name_error {
-                        ui.colored_label(ui.visuals().error_fg_color, tr(lang, DockText::WarnKeys));
+                        ui.colored_label(ui.visuals().error_fg_color, tr(lang, DockText::BadName));
                     }
                     ui.horizontal(|ui| {
                         let ok = valid_name(name.trim());
@@ -1851,6 +1854,23 @@ fn about_words(ui: &mut Ui, lang: Lang, info: &AboutInfo, brand: &AboutBrand) {
         )
         .wrap(),
     );
+}
+
+/// The window library turns Ctrl+C, X and V into events of copy, cut and paste: they are those shortcuts.
+fn take_clipboard(i: &mut egui::InputState, mods: egui::Modifiers, key: egui::Key) -> bool {
+    if !(mods.ctrl || mods.command) || mods.shift || mods.alt {
+        return false;
+    }
+    let before = i.events.len();
+    i.events.retain(|e| {
+        !matches!(
+            (key, e),
+            (egui::Key::C, egui::Event::Copy)
+                | (egui::Key::X, egui::Event::Cut)
+                | (egui::Key::V, egui::Event::Paste(_))
+        )
+    });
+    before != i.events.len()
 }
 
 #[cfg(test)]
@@ -2814,5 +2834,27 @@ mod tests {
             press(&mut dock, Some(egui::Key::S)),
             Some(Chosen::App(StdAction::Save))
         );
+    }
+}
+
+#[cfg(test)]
+mod clipboard_tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_event_is_the_shortcut_of_copy() {
+        let mut i = egui::InputState::default();
+        i.events.push(egui::Event::Copy);
+        assert!(!take_clipboard(
+            &mut i,
+            egui::Modifiers::COMMAND,
+            egui::Key::X
+        ));
+        assert!(take_clipboard(
+            &mut i,
+            egui::Modifiers::COMMAND,
+            egui::Key::C
+        ));
+        assert!(i.events.is_empty());
     }
 }

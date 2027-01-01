@@ -50,6 +50,7 @@
 //! file, by `encrypt-branch` and `decrypt-branch --in-place`, which rewrite the project given to them (the
 //! password of a branch is asked like that of a key file, never taken from the command line), by `protect-key`, which rewrites the key file given to it, and by `sign`, `attach`,
 //! `attach-link`, `attachment-links` and `detach`, which rewrite the project given to them.
+//! `new` and `inventory` write a new file and replace none; `fabrication create` and `import-results` rewrite the project.
 //! Nothing is opened, run or downloaded. The secret key is read from the path given; it and the
 //! password are never printed. `export` writes a new file and never changes the one it reads; it and
 //! `import-results` only list what would be done, and end with code 3, until `--yes` is given. `sign-request` does the

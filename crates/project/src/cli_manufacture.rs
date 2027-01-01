@@ -6,6 +6,7 @@
 //! The commands `new`, `fabrication create|list|validate` and `inventory`.
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use eh3d_container::AtomicOptions;
@@ -127,6 +128,12 @@ fn create(args: &[String]) -> Result<u8, Failure> {
     let options = SaveOptions::default();
     let version = env!("CARGO_PKG_VERSION");
     let count = files.len();
+    // said before the write, which takes the signatures out
+    let project_signed = project.record().signature.is_some();
+    let branch_signed = project
+        .branch(branch)
+        .and_then(|b| b.record.as_ref())
+        .is_some_and(|r| r.signature.is_some());
     if branch == "production" {
         let mut lots: BTreeMap<String, BTreeMap<String, Vec<u8>>> = BTreeMap::new();
         for (name, bytes) in files {
@@ -148,6 +155,12 @@ fn create(args: &[String]) -> Result<u8, Failure> {
         manufacture::write_files(project, branch, files, version, &options)?;
     }
     println!("wrote {branch}: {count} files");
+    if project_signed {
+        println!("note: the signature of the project was removed; sign it again");
+    }
+    if branch_signed && branch != "production" {
+        println!("note: the signature of the branch {branch} was removed; sign it again");
+    }
     Ok(0)
 }
 
@@ -348,7 +361,13 @@ pub fn write_inventory(args: &[String]) -> Result<u8, Failure> {
     for w in inventory::warnings(&components) {
         println!("warning: {w}");
     }
-    std::fs::write(&out, inventory::cyclonedx(&components)).map_err(text_of)?;
+    // never over a file that is there: a wrong name must not destroy the project or any other file
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&out)
+        .and_then(|mut f| f.write_all(&inventory::cyclonedx(&components)))
+        .map_err(|e| Failure::Error(format!("{out}: {e}")))?;
     println!("wrote {out}: {} components", components.len());
     Ok(0)
 }

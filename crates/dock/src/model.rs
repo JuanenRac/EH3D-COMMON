@@ -597,13 +597,13 @@ impl Layout {
         if let Some(path) = self.path_of(id) {
             self.record_home(id, &path);
             if let Some(Node::Tabs(g)) = self.root.as_mut().and_then(|r| r.get_mut(&path)) {
-                g.panels.retain(|p| p != id);
+                take_out(g, id);
             }
             found = true;
         }
         for f in &mut self.floating {
             let before = f.group.panels.len();
-            f.group.panels.retain(|p| p != id);
+            take_out(&mut f.group, id);
             found |= f.group.panels.len() != before;
         }
         let before = self.hidden.len() + self.auto_hidden.len();
@@ -750,12 +750,22 @@ impl Layout {
                 *zone = Zone::Center;
             }
         }
+        let before = self.clone();
         self.detach(id);
         if !self.place(id, &target) {
             // never lose a panel: if the target vanished while tidying, the panel goes to the hidden ones
             self.hidden.push(id.to_string());
         }
         self.normalize();
+        // what a later reading would cut down is refused now, while the person sees it
+        let depth = |l: &Layout| l.root.as_ref().map_or(0, Node::depth);
+        let too_many =
+            self.floating.len() > MAX_FLOATING && self.floating.len() > before.floating.len();
+        let too_deep = depth(self) > MAX_DEPTH && depth(self) > depth(&before);
+        if too_many || too_deep {
+            *self = before;
+            return Err(DockError::NoSuchTarget);
+        }
         Ok(())
     }
 
@@ -1002,7 +1012,11 @@ impl Layout {
             problems.push(Problem::TooManyFloating);
         }
         for f in &mut self.floating {
+            let shown = f.group.panels.get(f.group.active).cloned();
             f.group.panels.retain(|p| keep(p, &mut problems));
+            if let Some(at) = shown.and_then(|s| f.group.panels.iter().position(|p| *p == s)) {
+                f.group.active = at;
+            }
         }
         self.auto_hidden.retain(|(p, _)| keep(p, &mut problems));
         self.hidden.retain(|p| keep(p, &mut problems));
@@ -1024,6 +1038,15 @@ impl Layout {
             }
         }
         problems
+    }
+}
+
+/// Takes the panel out of a group; the tab that was shown stays the one shown, whatever its place is now.
+fn take_out(group: &mut Group, id: &str) {
+    let shown = group.panels.get(group.active).cloned();
+    group.panels.retain(|p| p != id);
+    if let Some(at) = shown.and_then(|s| group.panels.iter().position(|p| *p == s)) {
+        group.active = at;
     }
 }
 
@@ -1382,6 +1405,40 @@ mod tests {
     }
 
     #[test]
+    fn a_move_past_the_limits_of_floating_windows_and_depth_is_refused() {
+        let names: Vec<String> = (0..MAX_FLOATING + 2).map(|i| format!("p{i}")).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut l = Layout::with_root(Node::tabs(&refs));
+        for name in &names[..MAX_FLOATING] {
+            l.float(name, None).unwrap();
+        }
+        let before = l.clone();
+        assert_eq!(
+            l.float(&names[MAX_FLOATING], None),
+            Err(DockError::NoSuchTarget)
+        );
+        assert_eq!(l, before);
+
+        let mut l = Layout::with_root(Node::tabs(&refs));
+        let split = |l: &mut Layout, i: usize| {
+            l.move_panel(
+                &names[i],
+                DropTarget::OnGroup {
+                    anchor: names[i - 1].clone(),
+                    zone: Zone::Left,
+                    index: None,
+                },
+            )
+        };
+        for i in 1..=MAX_DEPTH {
+            split(&mut l, i).unwrap();
+        }
+        let before = l.clone();
+        assert_eq!(split(&mut l, MAX_DEPTH + 1), Err(DockError::NoSuchTarget));
+        assert_eq!(l, before);
+    }
+
+    #[test]
     fn valid_ids() {
         assert!(valid_id("pcb.layers-2_a"));
         assert!(!valid_id(""));
@@ -1453,5 +1510,20 @@ mod tests {
             l.normalize();
             assert_eq!(before, l, "normalising twice changes nothing");
         }
+    }
+}
+
+#[cfg(test)]
+mod take_out_tests {
+    use super::*;
+
+    #[test]
+    fn taking_a_tab_out_keeps_the_one_that_is_shown() {
+        let mut g = Group {
+            panels: vec!["a".into(), "b".into(), "c".into()],
+            active: 1,
+        };
+        take_out(&mut g, "a");
+        assert_eq!(g.panels.get(g.active).map(String::as_str), Some("b"));
     }
 }

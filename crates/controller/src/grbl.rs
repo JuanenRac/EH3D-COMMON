@@ -695,6 +695,8 @@ impl<T: LineTransport> Controller for GrblController<T> {
     fn status(&mut self) -> Result<Status, Error> {
         self.flush_urgent()?;
         self.byte(STATUS)?;
+        // one limit for the whole answer: lines that keep coming and are no report must not hold the program for ever
+        let until = Instant::now() + self.timeouts.line;
         loop {
             match self
                 .transport
@@ -709,6 +711,9 @@ impl<T: LineTransport> Controller for GrblController<T> {
                     }
                     if let Some(st) = self.read_report(&l) {
                         return Ok(st);
+                    }
+                    if Instant::now() >= until {
+                        return Err(Error::Timeout);
                     }
                 }
             }
@@ -1011,6 +1016,31 @@ mod tests {
         fn read_line(&mut self, _timeout: Duration) -> io::Result<Option<String>> {
             Ok(self.0.pop_front().flatten().map(String::from))
         }
+    }
+
+    #[test]
+    fn a_status_among_endless_other_lines_ends_at_the_limit() {
+        struct Chatter(usize);
+        impl LineTransport for Chatter {
+            fn write_all(&mut self, _bytes: &[u8]) -> io::Result<()> {
+                Ok(())
+            }
+            fn read_line(&mut self, _timeout: Duration) -> io::Result<Option<String>> {
+                self.0 += 1;
+                std::thread::sleep(Duration::from_millis(1));
+                // it stops after a long while, so that a controller without the limit fails the test and does not hang it
+                Ok(Some(match self.0 {
+                    n if n < 500 => "[MSG:noise]".to_string(),
+                    _ => "<Idle|MPos:0.000,0.000,0.000>".to_string(),
+                }))
+            }
+        }
+        let quick = Timeouts {
+            line: Duration::from_millis(20),
+            ..Timeouts::default()
+        };
+        let mut c = GrblController::new(Chatter(0)).with_timeouts(quick);
+        assert_eq!(c.status().unwrap_err(), Error::Timeout);
     }
 
     fn reads(script: &[Option<&'static str>]) -> GrblController<Reads> {

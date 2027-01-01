@@ -336,6 +336,13 @@ fn the_command_creates_lists_and_validates() {
     ]);
     assert_eq!(code, Some(0), "{text}");
     assert!(text.contains("unknown licence: made-up-crate"), "{text}");
+    // the same name again is refused and the file is left as it is, the project file too
+    for taken in [&inventory, &file] {
+        let before = std::fs::read(taken).unwrap();
+        let (code, text) = run(&["inventory", "--out", taken, "--cargo", &lock]);
+        assert_eq!(code, Some(1), "{text}");
+        assert_eq!(std::fs::read(taken).unwrap(), before);
+    }
 
     let tree = at("tree");
     let (code, text) = run(&["fabrication", "create", &file, "code", &tree]);
@@ -354,4 +361,15 @@ fn the_command_creates_lists_and_validates() {
     assert_eq!(code, Some(0), "{text}");
     assert!(text.contains("VALIDATE=PASS"));
     assert!(text.contains("unknown licence"), "{text}");
+
+    // writing a branch into a signed project says that the signature goes
+    let key = at("studio.key");
+    assert_eq!(run(&["keygen", &key, "--no-password"]).0, Some(0));
+    assert_eq!(run(&["sign", &file, "--key", &key, "--project"]).0, Some(0));
+    let (code, text) = run(&["fabrication", "create", &file, "code", &tree, "--replace"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("the signature of the project was removed"),
+        "{text}"
+    );
 }

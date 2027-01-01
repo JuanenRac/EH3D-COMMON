@@ -285,7 +285,19 @@ impl Settings {
                 }
                 self.server_token = Secret::new(value);
             }
-            "server_machine" => self.server_machine = value.to_string(),
+            "server_machine" => {
+                // a file reads what follows ` #` as a comment: a name with it would come back cut and the orders would go elsewhere
+                if value.starts_with('#')
+                    || value.contains(" #")
+                    || value.chars().any(char::is_control)
+                {
+                    return Err(err(
+                        "server_machine",
+                        "must not hold a control character, start with # or hold a blank followed by #",
+                    ));
+                }
+                self.server_machine = value.to_string();
+            }
             "server_timeout_s" => self.server_timeout_s = number(&key_l, value, 1, 120)?,
             "server_retries" => self.server_retries = number(&key_l, value, 0, 5)? as u32,
             "server_mdns" => self.server_mdns = switch(&key_l, value)?,
@@ -340,6 +352,8 @@ impl Settings {
     /// comment. Keys that are not of the link are skipped (the program reads them); a bad value of a key of the link is an error with its line.
     pub fn from_text(text: &str) -> Result<Settings, String> {
         let mut s = Settings::default();
+        // the mark Notepad puts in front of the file is not a part of the first key
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         for (n, raw) in text.lines().enumerate() {
             let line = raw.trim();
             if line.is_empty() || line.starts_with('#') || line.starts_with(';') {

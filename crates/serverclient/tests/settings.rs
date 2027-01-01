@@ -327,3 +327,14 @@ fn the_one_switch_of_the_keychain_is_a_key_of_the_client_on_by_default() {
     assert!(s.set("server_token_keychain", "sometimes").is_err());
     assert!(!s.server_token_keychain, "a refused value changes nothing");
 }
+
+#[test]
+fn a_first_line_with_a_byte_order_mark_is_read_and_a_name_that_would_be_cut_is_refused() {
+    let s = Settings::from_text("\u{feff}server_machine = bungard # the machine\n").unwrap();
+    assert_eq!(s.server_machine, "bungard");
+    let mut s = Settings::default();
+    for bad in ["Router #2", "#2", "a\tb"] {
+        assert!(s.set("server_machine", bad).is_err(), "{bad:?}");
+    }
+    assert!(s.set("server_machine", "router-2#a").is_ok());
+}

@@ -304,6 +304,10 @@ fn read_plot(text: &str, segments_per_circle: u32) -> Option<Plot> {
                     _ => down,
                 };
                 if new_down != down {
+                    // the pen went down and up again without moving: a dot (or a hole) that no path holds, so it is counted
+                    if !new_down && cur.as_ref().is_some_and(|c| c.points.len() == 1) {
+                        plot.ignored += 1;
+                    }
                     finish(&mut cur, &mut plot);
                 }
                 down = new_down;
@@ -604,6 +608,15 @@ pub fn parse_limited(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dot_of_the_pen_is_counted_as_left_out() {
+        let plot = parse("PU0,0;PD;PU;PU500,500;PD;PU;");
+        assert!(plot.paths.is_empty());
+        assert_eq!(plot.ignored, 2);
+        // a pen that moves while down leaves nothing out
+        assert_eq!(parse("PU0,0;PD;PA10,0;PU;").ignored, 0);
+    }
 
     #[test]
     fn a_number_that_cannot_be_read_gives_no_shifted_path() {

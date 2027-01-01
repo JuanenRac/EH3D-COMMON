@@ -14,12 +14,20 @@ pub fn read_text(path: &Path, limit: u64) -> Result<String, SafeError> {
     eh3d_safepath::read_text_file(path, limit)
 }
 
-/// A text of an input file, fit to print on one line: a control character (a line feed above all) and the Unicode line and paragraph separators become
-/// spaces, so that a file cannot write lines of its own into the output. Only what is printed goes through here; what is compared or hashed does not.
+/// A text of an input file, fit to print on one line: a control character (a line feed above all), the Unicode line and paragraph separators and the
+/// marks that turn the reading direction become spaces, so that a file cannot write lines of its own into the output nor show them reversed. Only what is printed goes through here; what is compared or hashed does not.
 pub fn one_line(text: &str) -> String {
     text.chars()
         .map(|c| {
-            if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+            let turns = matches!(
+                c,
+                '\u{061c}'
+                    | '\u{200e}'
+                    | '\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{2066}'..='\u{2069}'
+            );
+            if c.is_control() || turns || matches!(c, '\u{2028}' | '\u{2029}') {
                 ' '
             } else {
                 c
@@ -37,6 +45,11 @@ mod tests {
     fn a_line_of_a_file_cannot_write_lines_of_its_own() {
         assert_eq!(one_line("a\nb\r\nc\u{2028}d\u{2029}e\tf"), "a b  c d e f");
         assert_eq!(one_line("plain 日本語"), "plain 日本語");
+    }
+
+    #[test]
+    fn a_name_cannot_be_shown_reversed() {
+        assert_eq!(one_line("a\u{202e}b\u{2066}c\u{200f}"), "a b c ");
     }
 
     #[test]

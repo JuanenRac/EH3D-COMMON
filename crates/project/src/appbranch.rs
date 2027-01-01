@@ -27,7 +27,9 @@ use std::io::{self, Read};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use eh3d_container::{check_entry_name, sha256_hex, AtomicOptions, ContainerError, ObjectId};
+use eh3d_container::{
+    check_entry_name, sha256_hex, strictjson, AtomicOptions, ContainerError, ObjectId,
+};
 use serde_json::{Map, Value};
 use thiserror::Error;
 
@@ -492,7 +494,7 @@ impl<'a> BranchKit<'a> {
             copy.files.insert(name, bytes);
         }
         if let Some(bytes) = copy.files.get(self.manifest) {
-            copy.manifest = serde_json::from_slice(bytes).map_err(|e| {
+            copy.manifest = strictjson::from_slice(bytes).map_err(|e| {
                 refused(format!(
                     "{}/{} is not a valid record: {e}",
                     self.branch, self.manifest

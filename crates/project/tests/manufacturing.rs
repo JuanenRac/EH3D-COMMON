@@ -187,3 +187,17 @@ fn every_scratch_folder_is_new() {
     std::fs::remove_dir(a).unwrap();
     std::fs::remove_dir(b).unwrap();
 }
+
+#[test]
+fn a_record_of_the_job_that_names_a_member_twice_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = project(dir.path());
+    let record = br#"{"layers":[],"layers":[{"path":"layers/a.gbr","kind":"other"}]}"#;
+    write_branch(
+        &path,
+        SOURCE_BRANCH,
+        &[("project.json", record), ("layers/a.gbr", b"G04*")],
+    );
+    let why = layers_of(&path, "other").unwrap_err();
+    assert!(why.contains("not a valid record"), "{why}");
+}

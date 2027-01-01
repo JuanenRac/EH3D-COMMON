@@ -218,3 +218,20 @@ fn without_a_server_address_nothing_is_queued() {
     assert!(matches!(err, ClientError::Config(_)));
     assert!(q.is_empty());
 }
+
+#[test]
+fn a_value_that_waited_is_not_sent_after_a_newer_one_that_went() {
+    let sim = SimServer::new();
+    let mut c = logged_in(&sim);
+    let mut q = OfflineQueue::default();
+    down(&sim, 3);
+    let out = c
+        .send_or_queue(&mut q, "PUT", "/api/v1/echo", Some("old"))
+        .unwrap();
+    assert_eq!(out, Outcome::Queued);
+    c.send_or_queue(&mut q, "PUT", "/api/v1/echo", Some("new"))
+        .unwrap();
+    assert!(q.is_empty());
+    assert_eq!(q.total_bytes(), 0);
+    assert_eq!(c.flush(&mut q).sent, 0);
+}

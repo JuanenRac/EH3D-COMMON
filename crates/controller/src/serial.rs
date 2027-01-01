@@ -16,6 +16,8 @@ use std::collections::VecDeque;
 #[derive(Debug, Default)]
 pub struct LineBuffer {
     partial: Vec<u8>,
+    /// The line being read is noise: everything up to its end is thrown away.
+    skipping: bool,
     lines: VecDeque<String>,
 }
 
@@ -26,6 +28,7 @@ impl LineBuffer {
     pub fn push(&mut self, bytes: &[u8]) {
         for &b in bytes {
             match b {
+                b'\n' if self.skipping => self.skipping = false,
                 b'\n' => {
                     if self.partial.last() == Some(&b'\r') {
                         self.partial.pop();
@@ -36,12 +39,14 @@ impl LineBuffer {
                     }
                     self.partial.clear();
                 }
+                _ if self.skipping => {}
                 _ => {
                     if self.partial.len() < MAX_LINE {
                         self.partial.push(b);
                     } else {
                         // too long to be a line of the controller: noise
                         self.partial.clear();
+                        self.skipping = true;
                     }
                 }
             }
@@ -144,9 +149,10 @@ mod tests {
             b.push(&[0xFFu8; 100]);
         }
         assert!(b.partial.len() <= MAX_LINE);
-        b.push(b"ok\n");
-        // the noise was dropped; what follows is read from the start
-        assert!(b.pop().is_some());
+        // the end of the noise is not a line, and is not joined to what follows
+        b.push(b"tail\nok\n");
+        assert_eq!(b.pop().as_deref(), Some("ok"));
+        assert_eq!(b.pop(), None);
     }
 
     #[test]

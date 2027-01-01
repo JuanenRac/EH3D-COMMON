@@ -348,7 +348,7 @@ def versions_found(repo: Path):
             m = re.match(r"^\s*\[([^\]]+)\]", ln)
             if m:
                 sect = m.group(1)
-            elif sect == "package" and (mv := re.match(r"^\s*version\s*=\s*[\"']([^\"']+)[\"']", ln)):
+            elif sect in ("package", "workspace.package") and (mv := re.match(r"^\s*version\s*=\s*[\"']([^\"']+)[\"']", ln)):
                 add("Cargo.toml", mv.group(1), i)
     f = repo / "package.json"
     if f.is_file():
@@ -889,8 +889,12 @@ def main(argv=None) -> int:
         new = sum(1 for f in result["findings"] if f.get("new", True))
         for cmd in result.get("run_before_push", []):
             print(f"  run before pushing: {cmd}", file=sys.stderr if args.json else sys.stdout)
-        print(f"PRECHECK={'FAIL' if new else 'PASS'} new={new} findings={len(result['findings'])} base={result.get('base')}", file=sys.stderr if args.json else sys.stdout)
-        return 1 if new else 0
+        # with nothing to compare the change with, nothing of the change was looked at
+        failed = bool(new) or not result.get("base")
+        if not result.get("base"):
+            print("no base to compare with: give --base, or run it in a git clone with origin/main or main", file=sys.stderr)
+        print(f"PRECHECK={'FAIL' if failed else 'PASS'} new={new} findings={len(result['findings'])} base={result.get('base')}", file=sys.stderr if args.json else sys.stdout)
+        return 1 if failed else 0
     result = lint_repo(repo, rules, args.measured, cfg or "", args.baseline)
     if args.write_baseline:
         target = repo / (args.baseline or sec.get("baseline") or DEFAULT_BASELINE)
@@ -914,10 +918,12 @@ def run_in_ci(root: Path) -> list[str]:
     if not (root / CONFIG_FILE).is_file() and not (root / (sec.get("baseline") or DEFAULT_BASELINE)).is_file():
         return []
     rules = tuple(sec["rules"]) if isinstance(sec.get("rules"), list) else RULES
+    # a rule that is not one must be said: left out in silence, the check it was meant to be never runs
+    unknown = [f"{CONFIG_FILE}: unknown rule in lessons_lint: {r}" for r in rules if r not in ALL_RULES]
     rules = tuple(r for r in rules if r in RULES)
     result = lint_repo(root, rules, None, CONFIG_FILE, None)
     new = [f for f in result["findings"] if f.get("new", True)]
-    problems = [f"{f['file']}:{f['line']} {f['rule']}: {f['message']}" for f in new[:20]]
+    problems = unknown + [f"{f['file']}:{f['line']} {f['rule']}: {f['message']}" for f in new[:20]]
     if new:
         problems.append(f"lessons lint: {len(new)} new finding(s) (python tools/lessons_lint.py --repo . )")
     return problems

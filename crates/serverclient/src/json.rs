@@ -59,7 +59,10 @@ impl Json {
     /// A number that is a whole number from 0 up, as the seconds and the counts of the server are.
     pub fn as_u64(&self) -> Option<u64> {
         match self {
-            Json::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 1.8e19 => Some(*n as u64),
+            // from 2^53 up a number read as a double may not be the one that was written: none is better than another
+            Json::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9_007_199_254_740_992.0 => {
+                Some(*n as u64)
+            }
             _ => None,
         }
     }
@@ -278,5 +281,17 @@ impl Parser<'_> {
         } else {
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod whole_number_tests {
+    use super::*;
+
+    #[test]
+    fn a_whole_number_a_double_cannot_hold_is_not_given_changed() {
+        let read = |t: &str| Json::parse(t).unwrap().as_u64();
+        assert_eq!(read("9007199254740991"), Some(9_007_199_254_740_991));
+        assert_eq!(read("9007199254740993"), None);
     }
 }

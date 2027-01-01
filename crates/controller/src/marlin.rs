@@ -1076,17 +1076,23 @@ impl<T: LineTransport> Controller for MarlinController<T> {
             }
             _ => {}
         }
-        // the feed of the program is what the status says, and its units are what a jog has to put back
-        for w in text.to_ascii_uppercase().split_whitespace() {
-            match w {
-                "G20" => self.inches = true,
-                "G21" => self.inches = false,
-                "G90" => self.relative = false,
-                "G91" => self.relative = true,
-                _ => {}
+        // the feed of the program is what the status says, and its units are what a jog has to put back. The words are read with or
+        // without blanks between them (`G20G1X1`); a line of another command (a message) is not looked at
+        if matches!(words.first(), Some(('G' | 'F', _))) {
+            let mut feed = None;
+            for &(letter, number) in &words {
+                match (letter, number) {
+                    ('G', Some(20.0)) => self.inches = true,
+                    ('G', Some(21.0)) => self.inches = false,
+                    ('G', Some(90.0)) => self.relative = false,
+                    ('G', Some(91.0)) => self.relative = true,
+                    ('F', Some(n)) => feed = Some(n),
+                    _ => {}
+                }
             }
-            if let Some(f) = w.strip_prefix('F').and_then(|v| v.parse::<f64>().ok()) {
-                self.feed = f;
+            if let Some(f) = feed {
+                // shown in mm/min
+                self.feed = if self.inches { f * 25.4 } else { f };
             }
         }
         Ok(())
@@ -2304,6 +2310,20 @@ mod tests {
         c.command(jog(0, 150.0)).unwrap();
         assert_eq!(machine(&mut c)[0], 200.0);
         assert_eq!(c.command(jog(0, 0.5)).unwrap_err().code(), Some(E_TRAVEL));
+    }
+
+    #[test]
+    fn a_compact_line_sets_the_inches_and_the_feed_is_shown_in_millimetres() {
+        // the simulated board splits words at blanks only, so it is told to take these lines
+        let mut dev = MarlinDevice::new();
+        for n in 1..=6 {
+            dev.fail.insert(n, "echo:taken".to_string());
+        }
+        let mut c = MarlinController::new(WireLink::new(dev, Impair::clean()));
+        c.send_line("G20G1X1F10").unwrap();
+        assert_eq!((c.inches, c.feed), (true, 254.0));
+        c.send_line("G21G1X26F100").unwrap();
+        assert_eq!((c.inches, c.feed), (false, 100.0));
     }
 
     #[test]

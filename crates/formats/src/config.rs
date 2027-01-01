@@ -406,6 +406,27 @@ pub fn rewrite(
             _ => return None,
         })
     };
+    // the number of a line with decimals: a line that already says it keeps its text, so nothing is rounded that nobody changed
+    let number = |j: usize| -> Option<f64> {
+        let s = settings;
+        Some(match j {
+            0 => s.scale.0,
+            1 => s.scale.1,
+            2 => s.offset_mm.0,
+            3 => s.offset_mm.1,
+            4 => s.clip_mm.0,
+            5 => s.clip_mm.1,
+            6 => s.board_mm,
+            7 => s.base_mm,
+            16 => s.correction.0,
+            17 => s.correction.1,
+            18 => s.correction.2,
+            19 => s.z_max_depth_mm,
+            20 => s.distance_tool_board_mm,
+            21 => s.spindle_start_time,
+            _ => return None,
+        })
+    };
     let eol = if original.contains("\r\n") {
         "\r\n"
     } else {
@@ -468,7 +489,13 @@ pub fn rewrite(
         let new = match data_index {
             2 => Some(directory.to_string()),
             3 => Some(pattern.to_string()),
-            k if k >= 4 => value(k - 4),
+            k if k >= 4 => {
+                let held = strip_comment(line)
+                    .split_whitespace()
+                    .next()
+                    .and_then(|t| t.parse::<f64>().ok());
+                value(k - 4).filter(|_| number(k - 4).is_none() || held != number(k - 4))
+            }
             _ => None,
         };
         data_index += 1;
@@ -625,7 +652,9 @@ pub fn write_with_backup(path: &std::path::Path, text: &str) -> Result<(), Write
             ),
         ));
     }
-    if path.exists() {
+    let bytes = text_to_bytes(text);
+    // saving the same again would put the present text over the copy of the one before
+    if path.exists() && std::fs::read(path).ok().as_ref() != Some(&bytes) {
         let mut bak = path.as_os_str().to_owned();
         bak.push(".BAK");
         std::fs::copy(path, std::path::PathBuf::from(bak))
@@ -635,7 +664,12 @@ pub fn write_with_backup(path: &std::path::Path, text: &str) -> Result<(), Write
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".TMP");
     let tmp = std::path::PathBuf::from(tmp);
-    std::fs::write(&tmp, text_to_bytes(text))
+    // on the disk before the rename: after a power cut the new name must not hold an empty file
+    std::fs::File::create(&tmp)
+        .and_then(|mut f| {
+            std::io::Write::write_all(&mut f, &bytes)?;
+            f.sync_all()
+        })
         .map_err(|e| WriteError::new(WriteErrorKind::Write, e.to_string()))?;
     std::fs::rename(&tmp, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
@@ -684,6 +718,12 @@ mod write_tests {
             b"one\r\n"
         );
         assert!(!dir.join("MACHINE.DCF.TMP").exists());
+        // the same text again leaves the copy of the one before
+        write_with_backup(&file, "two\r\n").unwrap();
+        assert_eq!(
+            std::fs::read(dir.join("MACHINE.DCF.BAK")).unwrap(),
+            b"one\r\n"
+        );
         let refused = write_with_backup(&file, "Łukasz").unwrap_err();
         assert_eq!(refused.kind, WriteErrorKind::Character);
         // it reads as its message, as the String it replaced did
@@ -789,6 +829,36 @@ mod rack_tests {
         assert_eq!(again.atc[3].y_mm, moved.atc[3].y_mm);
         assert_eq!(again.atc.len(), 10);
         assert_eq!(out2.matches("RACK_CLEARANCE").count(), 1);
+    }
+
+    #[test]
+    fn a_value_that_was_not_changed_is_not_rounded() {
+        let shipped = shipped();
+        let before = parse(&shipped).unwrap().settings().unwrap();
+        let mut fine = before.clone();
+        fine.scale.0 = 1.00025;
+        // the calibrated scale, as a person writes it into the file
+        let mut text = String::new();
+        let mut data = 0;
+        for line in shipped.split_inclusive('\n') {
+            if !strip_comment(line).trim().is_empty() {
+                data += 1;
+                if data == 5 {
+                    let token = strip_comment(line).split_whitespace().next().unwrap();
+                    text.push_str(&line.replacen(token, "1.00025", 1));
+                    continue;
+                }
+            }
+            text.push_str(line);
+        }
+        assert_eq!(parse(&text).unwrap().settings().unwrap().scale, fine.scale);
+        fine.board_mm += 1.0;
+        let out = rewrite(&text, &fine, "./JOBS", "*.NCD", false);
+        assert!(out.contains("1.00025"), "{out}");
+        assert_eq!(
+            parse(&out).unwrap().settings().unwrap().board_mm,
+            fine.board_mm
+        );
     }
 
     #[test]

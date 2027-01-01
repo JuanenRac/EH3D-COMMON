@@ -595,6 +595,10 @@ pub fn classify(name: &str, head: &[u8]) -> Classification {
             kind = Kind::Other;
         }
     }
+    // the macros of a spreadsheet or a presentation of before 2007 cannot be ruled out from outside: each one is asked about
+    if danger.is_none() && OLD_WITH_MACROS.contains(&extension.as_str()) {
+        danger = Some(Danger::Macros);
+    }
     known |= danger.is_some();
     Classification {
         name,
@@ -604,6 +608,9 @@ pub fn classify(name: &str, head: &[u8]) -> Classification {
         known,
     }
 }
+
+/// The binary spreadsheets and presentations of before 2007, and their templates and shows.
+const OLD_WITH_MACROS: [&str; 5] = ["xls", "xlt", "ppt", "pps", "pot"];
 
 /// Why a name and the first bytes of a file say it is dangerous, when they do.
 pub fn danger_of(name: &str, head: &[u8]) -> Option<Danger> {
@@ -684,7 +691,12 @@ fn zip_names_macros(file: &mut (impl Read + Seek)) -> io::Result<Option<bool>> {
 /// Whether the bytes of an old binary office document name macros, reading it in blocks.
 fn ole_names_macros(file: &mut (impl Read + Seek)) -> io::Result<bool> {
     let wide = |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
-    let needles = [wide("_VBA_PROJECT"), wide("Macros")];
+    // `EncryptedPackage`: a document under a password, which cannot be looked into
+    let needles = [
+        wide("_VBA_PROJECT"),
+        wide("Macros"),
+        wide("EncryptedPackage"),
+    ];
     let keep = needles.iter().map(Vec::len).max().unwrap_or(1) - 1;
     file.seek(SeekFrom::Start(0))?;
     let mut block = vec![0u8; 64 * 1024];
