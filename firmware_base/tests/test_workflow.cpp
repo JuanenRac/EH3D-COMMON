@@ -323,11 +323,24 @@ static void a_stopped_job_goes_on_and_two_programs_follow_each_other() {
     CHECK(!z.can_resume() && !z.resume(why) && !why.empty());
     z.on_fleet(fleet_of("", "idle", 0, ""), "m1");
     CHECK(z.on_report(ok(200, "{\"state\":\"cancelled\",\"holes_done\":0,\"holes_total\":4}")) && z.stage() == Stage::Stopped && !z.can_resume());
-    // a report that cannot be read or comes late leaves the job finished and stops the asking
+    // a passing error of the server does not lose how the job ended: it is asked again, and the answer that comes later counts
     Workflow y;
     CHECK(y.choose("board.NCD", drl, why) && y.on_created(ok(201, "{\"id\":\"j4\"}"), why) && y.on_started(ok(200, "{}"), why));
     y.on_fleet(fleet_of("", "idle", 0, ""), "m1");
-    CHECK(!y.on_report(ok(502, "")) && y.stage() == Stage::Finished && !y.want_report() && !y.can_resume());
+    for (int status : {503, 500, 401, 403, 502}) CHECK(!y.on_report(ok(status, "")) && y.stage() == Stage::Finished && y.want_report() && !y.can_resume());
+    CHECK(!y.on_report(ok(200, "<html>")) && y.want_report());
+    CHECK(y.on_report(ok(200, "{\"state\":\"done\",\"holes_done\":4,\"holes_total\":4}")) && y.ended_well() && !y.want_report() && !y.take_end_unknown());
+    // a server that does not know the job any more ends the asking
+    Workflow gone;
+    CHECK(gone.choose("board.NCD", drl, why) && gone.on_created(ok(201, "{\"id\":\"j5\"}"), why) && gone.on_started(ok(200, "{}"), why));
+    gone.on_fleet(fleet_of("", "idle", 0, ""), "m1");
+    CHECK(!gone.on_report(ok(404, "{}")) && !gone.want_report() && gone.take_end_unknown() && !gone.take_end_unknown());
+    // and the asking is not for ever: after the last try the screen says once that it does not know how the job ended
+    Workflow never;
+    CHECK(never.choose("board.NCD", drl, why) && never.on_created(ok(201, "{\"id\":\"j6\"}"), why) && never.on_started(ok(200, "{}"), why));
+    never.on_fleet(fleet_of("", "idle", 0, ""), "m1");
+    for (int i = 1; i < Workflow::kReportTries; ++i) CHECK(!never.on_report(ok(503, "")) && never.want_report() && !never.take_end_unknown());
+    CHECK(!never.on_report(ok(503, "")) && !never.want_report() && never.take_end_unknown() && !never.ended_well());
     // a job followed again after a reset has no file: it can only go on through the server (see the test of resume-from), not by sending a file again
     Workflow a;
     CHECK(a.adopt("j9", "board.NCD"));
