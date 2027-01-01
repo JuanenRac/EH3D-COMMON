@@ -594,6 +594,27 @@ mod tests {
     }
 
     #[test]
+    fn a_move_that_gets_no_answer_is_held_with_the_spindle_off() {
+        // the answer to the move, the second line, is lost, and so is the one to the question behind it
+        let impair = Impair {
+            mute_from: Some(2),
+            mute_lines: 1,
+            ..Impair::clean()
+        };
+        let link = WireLink::new(GrblDevice::new(Flavor::Grbl), impair);
+        let mut c = GrblController::new(link).with_timeout(std::time::Duration::from_millis(5));
+        c.send_line("M3 S8000").unwrap();
+        assert_eq!(c.send_line("G1 X10 F100"), Err(Error::Timeout));
+        assert_eq!(c.transport().device().spindle_rpm(), 0.0);
+        // the link is good again: the board says it is in the door state, and the resume of the operator starts the spindle again
+        c.send_line("G4 P0").unwrap();
+        let s = c.status().unwrap();
+        assert_eq!((s.state, s.spindle_rpm), (State::Door, 0.0));
+        c.command(Command::Resume).unwrap();
+        assert_eq!(c.transport().device().spindle_rpm(), 8000.0);
+    }
+
+    #[test]
     fn a_firmware_without_the_safety_door_is_not_taken_for_a_stopped_spindle() {
         let mut device = GrblDevice::new(Flavor::Grbl);
         device.no_door = true;

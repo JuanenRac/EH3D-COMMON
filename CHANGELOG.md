@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Controllers (`eh3d-controller`, safety, behaviour change):** a line that gets no answer turns the tool off as well as stopping the movement. Marlin sends `M5` and `M9` behind the quick stop `M410` of an unanswered move. GRBL (also grblHAL and FluidNC) sends the safety door byte (`0x84`) behind the feed hold or the jog cancel, whether or not the spindle stop on pause is on; the machine stays in the door state until it is resumed (which turns the tool on again) or stopped. Tried on the simulators only.
 - **Controllers (`eh3d-controller`):** the basic simulator of a demo machine takes `G17`, `G54` and `G94`, so that a program that states its modes at the start runs on it instead of being refused. `G18`, `G19`, `G55` to `G59` and `G95` are still refused.
 - **Controllers (`eh3d-controller`):** every error of GRBL and the refused jog of Marlin (109) have their text in the eight languages, instead of the number alone or the English text.
 - **Tools:** the check of the authorship headers refuses a banner that names another repository or file (three scripts had one); an import into the firmware base no longer gives a file it already has to projects that do not carry it (`--widen` does), and `main/image_confirm.hpp` is in the list of the files of the screens.

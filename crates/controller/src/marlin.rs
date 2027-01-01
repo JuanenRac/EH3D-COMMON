@@ -905,14 +905,17 @@ impl<T: LineTransport> MarlinController<T> {
         }
     }
 
-    /// Whatever the end of an order was, a move that got no answer is not left running.
+    /// Whatever the end of an order was, a move that got no answer is not left running, nor is the tool left turning: the quick stop only stops
+    /// the motors, so `M5` and `M9` go behind it, without waiting for answers that may not come.
     fn after(&mut self, text: &str, done: Result<(), Error>) -> Result<(), Error> {
         if done == Err(Error::Timeout) {
             // an answer that comes late must not be taken for the answer to the next line
             self.resync = true;
             if Self::moves(text) {
                 self.lose_place();
-                let _ = self.transport.write_all(b"M410\n");
+                if self.transport.write_all(b"M410\nM5\nM9\n").is_ok() {
+                    self.spindle_rpm = 0.0;
+                }
             }
         }
         done
@@ -1875,11 +1878,32 @@ mod tests {
             false,
         );
         assert_eq!(c.send_line("G1 X5 F100"), Err(Error::Timeout));
-        // the quick stop went out behind it
-        assert!(c.transport().heard_text().ends_with("M410\n"));
+        // the quick stop went out behind it, and the spindle and the coolant off behind that
+        assert!(c.transport().heard_text().ends_with("M410\nM5\nM9\n"));
         // and the cable is good again: the next line is answered
         c.send_line("G1 X6 F100").unwrap();
         assert_eq!(c.status().unwrap().machine_mm[0], 6.0);
+    }
+
+    #[test]
+    fn a_move_that_got_no_answer_does_not_leave_the_spindle_turning() {
+        // the third line written is the move, after the spindle and the coolant
+        let mut c = marlin(
+            Impair {
+                mute_from: Some(3),
+                mute_lines: 1,
+                ..Impair::clean()
+            },
+            false,
+        );
+        spinning(&mut c);
+        assert_eq!(c.send_line("G1 X5 F100"), Err(Error::Timeout));
+        let executed = c.transport().device().executed.clone();
+        assert!(
+            executed.ends_with(&["M410".to_string(), "M5".to_string(), "M9".to_string()]),
+            "{executed:?}"
+        );
+        assert_eq!(c.status().unwrap().spindle_rpm, 0.0);
     }
 
     #[test]

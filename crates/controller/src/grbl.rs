@@ -10,6 +10,9 @@
 //!
 //! A pause is the feed hold (`!`), which leaves the spindle turning. [`GrblController::with_spindle_stop_on_pause`] (off by default) adds the
 //! safety door byte (`0x84`), with which the firmware also turns the spindle and the coolant off, and turns them on again when it resumes.
+//!
+//! A line that gets no answer is not left running, whatever that option says: a homing is reset, and a jog is cancelled or anything else held
+//! with the safety door byte behind it, so that the tool is turned off too.
 
 use std::io;
 use std::time::{Duration, Instant};
@@ -455,12 +458,13 @@ impl<T: LineTransport> GrblController<T> {
         }
         if done == Err(Error::Timeout) {
             self.resync = true;
-            // never leave the machine moving: a homing cycle ignores a hold, so it is reset; a jog is cancelled; the rest is held
-            let _ = self.byte(match kind {
-                Kind::Homing => RESET,
-                Kind::Jog => JOG_CANCEL,
-                Kind::Plain => HOLD,
-            });
+            // never leave the machine moving nor the tool turning: a homing cycle ignores a hold, so it is reset (which stops the tool too);
+            // a jog is cancelled and the rest is held, and the safety door byte behind either turns the spindle and the coolant off
+            let _ = match kind {
+                Kind::Homing => self.byte(RESET),
+                Kind::Jog => self.byte(JOG_CANCEL).and_then(|()| self.byte(SAFETY_DOOR)),
+                Kind::Plain => self.byte(HOLD).and_then(|()| self.byte(SAFETY_DOOR)),
+            };
         }
         done
     }
@@ -1337,10 +1341,10 @@ mod tests {
         assert_eq!(c.transport().written.last(), Some(&0x18));
         let mut c = GrblController::new(MockTransport::default()).with_timeouts(quick);
         assert_eq!(c.send_line("$J=G91X5F100"), Err(Error::Timeout));
-        assert_eq!(c.transport().written.last(), Some(&0x85));
+        assert!(c.transport().written.ends_with(&[JOG_CANCEL, SAFETY_DOOR]));
         let mut c = GrblController::new(MockTransport::default()).with_timeouts(quick);
         assert_eq!(c.send_line("G1 X5 F100"), Err(Error::Timeout));
-        assert_eq!(c.transport().written.last(), Some(&b'!'));
+        assert!(c.transport().written.ends_with(&[b'!', SAFETY_DOOR]));
     }
 
     #[test]
@@ -1514,8 +1518,8 @@ mod tests {
         let t0 = Instant::now();
         assert_eq!(c.send_line("G1 X5 F100"), Err(Error::Timeout));
         assert!(t0.elapsed() < Duration::from_secs(5));
-        // it asked how the machine was a few times and then held it
-        assert_eq!(c.transport().written.last(), Some(&b'!'));
+        // it asked how the machine was a few times and then held it, with the tool off
+        assert!(c.transport().written.ends_with(&[b'!', SAFETY_DOOR]));
         assert!(c.transport().written.iter().filter(|&&b| b == b'?').count() >= 2);
     }
 

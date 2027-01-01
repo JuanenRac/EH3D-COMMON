@@ -153,8 +153,8 @@ fn a_reply_that_never_comes_is_a_timeout_and_the_machine_is_held() {
     let (mut c, link) = controller(&[Fault::Silence]);
     assert_eq!(c.send_line("G1 X5 F100"), Err(Error::Timeout));
     assert!(
-        link.written().contains(&b'!'),
-        "the feed hold byte was not sent"
+        link.written().ends_with(&[b'!', 0x84]),
+        "the feed hold and the safety door bytes were not sent"
     );
     // the board is still there: the next line goes through
     assert_eq!(c.send_line("G0 X0"), Ok(()));
