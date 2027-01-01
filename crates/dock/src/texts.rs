@@ -152,6 +152,7 @@ dock_texts! {
     StateAutoHidden => ["auto-hidden", "ocultado automáticamente", "nascosto automaticamente", "automatisch ausgeblendet", "masqué automatiquement", "ocultado automaticamente", "已自动隐藏", "自動的に隠れています"],
     PanelLabel => ["Panel {name}, {state}", "Panel {name}, {state}", "Pannello {name}, {state}", "Bereich {name}, {state}", "Panneau {name}, {state}", "Painel {name}, {state}", "面板 {name}，{state}", "パネル {name}（{state}）"],
     DropHere => ["Drop here", "Suelta aquí", "Rilascia qui", "Hier ablegen", "Déposer ici", "Largar aqui", "在此放下", "ここにドロップ"],
+    BadName => ["That name cannot be used, or there are already too many workspaces", "Ese nombre no se puede usar o ya hay demasiados espacios de trabajo", "Questo nome non si può usare o ci sono già troppi spazi di lavoro", "Dieser Name ist nicht verwendbar, oder es gibt schon zu viele Arbeitsbereiche", "Ce nom ne peut pas être utilisé, ou il y a déjà trop d'espaces de travail", "Esse nome não pode ser usado ou já há demasiados espaços de trabalho", "无法使用该名称，或工作区已经太多", "その名前は使えないか、ワークスペースが多すぎます"],
     Recent => ["Recent files", "Archivos recientes", "File recenti", "Zuletzt verwendete Dateien", "Fichiers récents", "Ficheiros recentes", "最近的文件", "最近のファイル"],
 }
 

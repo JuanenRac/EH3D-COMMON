@@ -25,6 +25,15 @@ impl Default for RecentFiles {
     }
 }
 
+/// Whether two paths name the same file as the system reads them: Windows does not tell capitals apart.
+fn same_path(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.to_lowercase() == b.to_lowercase()
+    } else {
+        a == b
+    }
+}
+
 fn usable(path: &str) -> bool {
     !path.trim().is_empty() && path.len() <= MAX_PATH && !path.chars().any(|c| c.is_control())
 }
@@ -60,7 +69,7 @@ impl RecentFiles {
         if !usable(path) {
             return false;
         }
-        self.items.retain(|p| p != path);
+        self.items.retain(|p| !same_path(p, path));
         self.items.insert(0, path.to_string());
         self.items.truncate(self.limit);
         true
@@ -68,7 +77,7 @@ impl RecentFiles {
 
     /// Takes a file out of the list (a file that no longer exists).
     pub fn remove(&mut self, path: &str) {
-        self.items.retain(|p| p != path);
+        self.items.retain(|p| !same_path(p, path));
     }
 
     /// Empties the list.
@@ -103,7 +112,7 @@ impl RecentFiles {
             .collect();
         numbered.sort_by_key(|(n, _)| *n);
         for (_, p) in numbered {
-            if usable(p) && !r.items.iter().any(|x| x == p) && r.items.len() < r.limit {
+            if usable(p) && !r.items.iter().any(|x| same_path(x, p)) && r.items.len() < r.limit {
                 r.items.push(p.clone());
             }
         }
@@ -126,6 +135,15 @@ mod tests {
         assert_eq!(r.items(), ["d", "c"]);
         r.clear();
         assert!(r.items().is_empty());
+    }
+
+    #[test]
+    fn a_path_written_with_other_capitals_is_the_same_file_only_on_windows() {
+        let mut r = RecentFiles::new(5);
+        r.push("C:\\Jobs\\Two.eh3d");
+        r.push("c:\\jobs\\two.eh3d");
+        assert_eq!(r.items().len(), if cfg!(windows) { 1 } else { 2 });
+        assert_eq!(r.items()[0], "c:\\jobs\\two.eh3d");
     }
 
     #[test]

@@ -31,5 +31,5 @@ Importers: `from_profile_json` (the profile of the manufacturing-profile program
 
 ## What is not done yet
 
-* No program reads these catalogs yet: the programs keep their own tables until each one moves to the crate in its own version.
+* EH3D-TOOL-MANAGER uses the catalog of tools (`eh3d-tools`); the other programs keep their own tables until each one moves to the crates in its own version.
 * The importers of the formats of other makers (a tool library of a CAM program, a library of footprints of a design program) are not written: only what the programs of the suite already read.

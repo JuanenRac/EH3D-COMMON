@@ -83,6 +83,17 @@ fn a_package_round_trips_through_a_file_and_leaves_no_temporary_file() {
 }
 
 #[test]
+fn a_clock_set_back_does_not_stop_a_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("board.eh3dproj");
+    let mut package = sample();
+    package.metadata.created = package.metadata.modified + chrono::TimeDelta::seconds(3600);
+    package.write_to_path(&path).unwrap();
+    let read = Package::read_from_path(&path).unwrap();
+    assert_eq!(read.metadata.modified, read.metadata.created);
+}
+
+#[test]
 fn the_same_content_gives_the_same_bytes() {
     let package = sample();
     assert_eq!(package.to_bytes().unwrap(), package.to_bytes().unwrap());

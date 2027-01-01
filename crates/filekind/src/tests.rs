@@ -128,14 +128,14 @@ fn macros_inside_a_document_with_a_harmless_extension_are_found() {
     );
     let mut old = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec();
     old.resize(200_000, 0);
-    assert_eq!(of_bytes("a.xls", &old), None);
+    assert_eq!(of_bytes("a.doc", &old), None);
     // across the edge of a block of the reader
     let needle: Vec<u8> = "_VBA_PROJECT"
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
         .collect();
     old[65_530..65_530 + needle.len()].copy_from_slice(&needle);
-    assert_eq!(of_bytes("a.xls", &old), Some(Danger::Macros));
+    assert_eq!(of_bytes("a.doc", &old), Some(Danger::Macros));
     // a document under a password is in the old container and cannot be looked into
     let mut locked = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec();
     locked.resize(4_096, 0);
@@ -195,7 +195,7 @@ fn a_kind_the_suite_does_not_know_asks_like_a_dangerous_one() {
         "a.png",
         "a.tiff",
         "a.docx",
-        "a.xls",
+        "a.doc",
         "a.mp4",
         "a.mp3",
         "a.step",
@@ -211,11 +211,26 @@ fn a_kind_the_suite_does_not_know_asks_like_a_dangerous_one() {
 }
 
 #[test]
+fn every_old_spreadsheet_and_presentation_is_asked_about() {
+    for name in ["a.xls", "A.XLS", "a.xlt", "a.ppt", "a.pps", "a.pot"] {
+        assert_eq!(danger_of(name, b""), Some(Danger::Macros), "{name}");
+        assert_eq!(
+            of_bytes(name, b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
+            Some(Danger::Macros),
+            "{name}"
+        );
+    }
+    for name in ["a.doc", "a.xlsx", "a.pptx"] {
+        assert_eq!(danger_of(name, b""), None, "{name}");
+    }
+}
+
+#[test]
 fn a_zip_is_expected_only_behind_the_formats_that_are_one() {
     for name in [
         "a.docx",
         "a.ods",
-        "a.xls",
+        "a.doc",
         "a.3mf",
         "a.eh3d",
         "a.eh3dproj",

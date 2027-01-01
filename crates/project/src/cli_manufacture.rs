@@ -366,7 +366,7 @@ pub fn write_inventory(args: &[String]) -> Result<u8, Failure> {
         .write(true)
         .create_new(true)
         .open(&out)
-        .and_then(|mut f| f.write_all(inventory::cyclonedx(&components).as_bytes()))
+        .and_then(|mut f| f.write_all(&inventory::cyclonedx(&components)))
         .map_err(|e| Failure::Error(format!("{out}: {e}")))?;
     println!("wrote {out}: {} components", components.len());
     Ok(0)
