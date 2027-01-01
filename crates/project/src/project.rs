@@ -1933,7 +1933,9 @@ impl Project {
     }
 
     /// The key of an encrypted branch from its password. The derivation takes some time and memory, so a program makes it
-    /// once for a branch. A wrong password shows when a file is opened (`EH3D-PKG-023`).
+    /// once for a branch. A wrong password is refused here (`EH3D-PKG-023`), also for a branch with no file. A branch written
+    /// without a password check (see [`crate::branchcrypt`]) gives a key all the same, and a wrong password shows when a file is
+    /// opened.
     pub fn branch_key(&self, id: &str, password: &Password) -> Result<BranchKey> {
         let branch = self
             .branches

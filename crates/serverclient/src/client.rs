@@ -13,7 +13,7 @@ use crate::queue::{is_queueable, OfflineQueue, Queued, Rejected};
 use crate::secret::{MemoryStore, Secret, TokenStore};
 use crate::settings::Settings;
 use crate::transport::{
-    path_segment, FullReply, Reply, Request, RequestParts, TcpTransport, Transport,
+    path_segment, server_origin, FullReply, Reply, Request, RequestParts, TcpTransport, Transport,
 };
 use std::time::{Duration, Instant};
 
@@ -117,6 +117,18 @@ pub fn backoff(n: u32) -> Duration {
 
 fn is_idempotent(method: &str) -> bool {
     matches!(method, "GET" | "HEAD" | "PUT" | "DELETE" | "OPTIONS")
+}
+
+/// An order that holds or ends something that moves (a stop, a stop of everything, an emergency stop, the cancel or the pause of a job): it is sent
+/// before anything else, never after a renewal of the login.
+fn is_urgent(method: &str, path: &str) -> bool {
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    let last = path.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    method == "POST"
+        && matches!(
+            last,
+            "stop" | "stop-all" | "emergency-stop" | "emergency_stop" | "cancel" | "pause"
+        )
 }
 
 /// The client of one server.
@@ -277,10 +289,16 @@ impl Client {
         self
     }
 
-    /// Where the token is kept between runs. A token the store already has is taken up, unless the settings gave one.
+    /// The server the token belongs to ([`server_origin`] of `server_address`), empty when the address names none.
+    fn server(&self) -> String {
+        server_origin(&self.settings.server_address).unwrap_or_default()
+    }
+
+    /// Where the token is kept between runs. A token the store already has for this server is taken up, unless the settings gave one.
     pub fn with_store(mut self, store: Box<dyn TokenStore>) -> Client {
-        if self.token.is_none() {
-            self.token = store.load();
+        let server = self.server();
+        if self.token.is_none() && !server.is_empty() {
+            self.token = store.load(&server);
         }
         self.store = store;
         self
@@ -347,7 +365,8 @@ impl Client {
         self.token = None;
         self.session = None;
         self.expires_at = None;
-        self.store.clear();
+        let server = self.server();
+        self.store.clear(&server);
         self.link = Link::LoggedOut;
     }
 
@@ -543,10 +562,18 @@ impl Client {
             self.link = Link::LoggedOut;
             return Err(ClientError::Unauthorized { code: None });
         }
-        self.maybe_renew();
+        let urgent = is_urgent(method, path);
+        if !urgent {
+            self.maybe_renew();
+        }
         let request = self.build(method, path, body, true);
         let reply = self.send_retrying(&request)?;
-        self.check(reply, true)
+        let answer = self.check(reply, true);
+        if urgent && answer.is_ok() {
+            // the order has left and was taken: only now is there time for the login
+            self.maybe_renew();
+        }
+        answer
     }
 
     /// A request with header lines and/or a body of bytes (`If-Match`, a file), to a route that needs the login. The parts are checked first
@@ -563,13 +590,19 @@ impl Client {
             self.link = Link::LoggedOut;
             return Err(ClientError::Unauthorized { code: None });
         }
-        self.maybe_renew();
+        let urgent = is_urgent(method, path);
+        if !urgent {
+            self.maybe_renew();
+        }
         let mut request = self.build(method, path, parts.text(), true);
         request.body_bytes = parts.bytes().map(<[u8]>::to_vec);
         request.headers = parts.headers().to_vec();
         request.single_try = parts.is_single_try();
         let reply = self.send_retrying_full(&request)?;
         if reply.status < 400 {
+            if urgent {
+                self.maybe_renew();
+            }
             return Ok(reply);
         }
         // `check` turns every status of 400 or more into the error it is (a 401 makes the client forget the token)
@@ -681,7 +714,8 @@ impl Client {
             expires_s,
         };
         let secret = Secret::new(token);
-        self.store_warning = self.store.save(&secret).err();
+        let server = self.server();
+        self.store_warning = self.store.save(&server, &secret).err();
         self.token = Some(secret);
         self.expires_at = Some(self.clock.now_s() + expires_s);
         self.session = Some(session.clone());
