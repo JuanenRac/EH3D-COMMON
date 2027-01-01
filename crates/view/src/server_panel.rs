@@ -756,6 +756,8 @@ pub struct ServerPanel {
     tracker: LinkTracker,
     state: LinkState,
     who: Option<Session>,
+    /// The client holds a login of which the panel knows no user (a token kept from another run).
+    kept_login: bool,
 }
 
 impl ServerPanel {
@@ -769,7 +771,13 @@ impl ServerPanel {
             tracker: LinkTracker::default(),
             state: LinkState::Unknown,
             who: None,
+            kept_login: false,
         }
+    }
+
+    /// Whether the panel offers to close the session: there is a person logged in, or a token kept from another run.
+    pub fn offers_logout(&self) -> bool {
+        self.who.is_some() || self.kept_login
     }
 
     pub fn state(&self) -> LinkState {
@@ -789,6 +797,7 @@ impl ServerPanel {
         } else if !client.has_token() {
             self.who = None;
         }
+        self.kept_login = self.who.is_none() && client.has_token() && !client.is_token_fixed();
         if !client.has_token() {
             // a list of logins is of a person who is logged in
             self.sessions.clear();
@@ -884,7 +893,11 @@ impl ServerPanel {
             }
             Action::Logout => {
                 self.notice = match client.logout() {
-                    Ok(()) => Notice::None,
+                    // the server closed it, but the token is still kept on this computer
+                    Ok(()) => match client.store_warning() {
+                        Some(w) => Notice::Failed(ClientError::Config(w.to_string())),
+                        None => Notice::None,
+                    },
                     Err(e) => Notice::Failed(e),
                 };
                 self.tracker.forget_login();
@@ -958,6 +971,34 @@ mod tests {
     fn typed(panel: &mut ServerPanel, name: &str, password: &str) {
         panel.login.name = name.to_string();
         panel.login.password = password.to_string();
+    }
+
+    struct KeptToken;
+
+    impl sc::TokenStore for KeptToken {
+        fn load(&self, _: &str) -> Option<sc::Secret> {
+            Some(sc::Secret::new("kept-token"))
+        }
+        fn save(&self, _: &str, _: &sc::Secret) -> Result<(), String> {
+            Ok(())
+        }
+        fn clear(&self, _: &str) {}
+        fn try_clear(&self, _: &str) -> Result<(), String> {
+            Err("token file: locked".to_string())
+        }
+    }
+
+    #[test]
+    fn a_login_kept_from_another_run_can_be_closed_and_a_token_that_stays_is_told() {
+        let sim = SimServer::new();
+        let mut c = client(&sim).with_store(Box::new(KeptToken));
+        let mut panel = ServerPanel::new(&settings(), "phoenix-cnc");
+        panel.refresh(&c);
+        assert!(panel.who().is_none());
+        assert!(panel.offers_logout());
+        panel.handle(Action::Logout, &mut c);
+        assert!(!panel.offers_logout());
+        assert!(!panel.notice_text(Lang::En).is_empty());
     }
 
     #[test]

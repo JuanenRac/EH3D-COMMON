@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Server client (`eh3d-serverclient`):** a redirect is an error instead of an order taken (a queued value waits); a login kept from another run is renewed; a token that cannot be removed at logout is told (`TokenStore::try_clear`); turning the keychain off forgets what it kept, a locked keychain is not taken for "no token" and its tools have 30 s to answer.
+- **Server panel (`eh3d-view`):** a login kept from another run can be closed from the panel.
 - **Auxiliary node (`eh3d-auxnode`):** a link over TLS takes one of several pinned certificates written with commas, as `server_tls_pin` holds them, so that a server whose certificate is being replaced is still reached.
 - **Auxiliary node (`eh3d-auxnode`):** `refused_certificate` reads, from the error of a refused `https://` link, the fingerprint the node showed, so that a program can say that the certificate is missing or has changed.
 - **Auxiliary node (`eh3d-auxnode`):** a node written `https://host` is reached over TLS with its certificate pinned (`Link::with_certificate`); the token is sent only after the node showed that certificate. A node that keeps the connection open after its answer is read up to the length it says. `Link::open_stream` now returns `NodeStream`, and `Link` has the fields `tls` and `certificate`.

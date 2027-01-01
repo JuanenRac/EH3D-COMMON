@@ -148,7 +148,20 @@ pub struct Client {
     metrics: LinkMetrics,
     token_fixed: bool,
     last_refusal: Option<Refusal>,
+    /// The token came from the store and nothing is known yet about how long it lasts: the next request that can wait renews it once.
+    restored: bool,
+    /// The seconds a renewal gave to a login taken up from the store (there is no `session` for it).
+    lifetime_s: Option<u64>,
 }
+
+/// A status the server answers when it did what was asked: 2xx, and 304 for a request with a tag.
+fn is_success(status: u16) -> bool {
+    matches!(status, 200..=299 | 304)
+}
+
+/// What is said of a redirect: nothing was done.
+const REDIRECTED: &str =
+    "the server answered with a redirect: it is at another address and nothing was done";
 
 /// What `send_or_queue` did with a request.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -247,6 +260,8 @@ impl Client {
             metrics: LinkMetrics::default(),
             token_fixed,
             last_refusal: None,
+            restored: false,
+            lifetime_s: None,
         }
     }
 
@@ -299,6 +314,7 @@ impl Client {
         let server = self.server();
         if self.token.is_none() && !server.is_empty() {
             self.token = store.load(&server);
+            self.restored = self.token.is_some();
         }
         self.store = store;
         self
@@ -357,6 +373,8 @@ impl Client {
     pub fn set_token(&mut self, token: Secret) {
         self.session = None;
         self.expires_at = None;
+        self.restored = false;
+        self.lifetime_s = None;
         self.token = Some(token);
         self.link = Link::Unknown;
     }
@@ -365,8 +383,11 @@ impl Client {
         self.token = None;
         self.session = None;
         self.expires_at = None;
+        self.restored = false;
+        self.lifetime_s = None;
         let server = self.server();
-        self.store.clear(&server);
+        // a token that could not be removed comes back at the next start: `store_warning` says so
+        self.store_warning = self.store.try_clear(&server).err();
         self.link = Link::LoggedOut;
     }
 
@@ -494,9 +515,10 @@ impl Client {
             .map(|w| w.chars().take(MAX_WHY_CHARS).collect())
     }
 
-    /// An answer of 400 or more as the error it is; a 401 makes the client forget the token, unless the token is fixed.
+    /// An answer that is not a success (2xx, or 304) as the error it is; a 401 makes the client forget the token, unless the token is fixed.
+    /// A redirect is a `Server` error with its status: it is not followed and the server did nothing.
     fn check(&mut self, reply: Reply, forget_on_401: bool) -> Result<Reply, ClientError> {
-        if reply.status < 400 {
+        if is_success(reply.status) {
             return Ok(reply);
         }
         let (code, detail) = Client::code_and_detail(&reply);
@@ -526,7 +548,11 @@ impl Client {
             status => Err(ClientError::Server {
                 status,
                 code,
-                detail,
+                detail: if detail.is_empty() && (300..400).contains(&status) {
+                    REDIRECTED.to_string()
+                } else {
+                    detail
+                },
             }),
         }
     }
@@ -541,10 +567,21 @@ impl Client {
         if !self.auto_refresh {
             return;
         }
-        let (Some(left), Some(session)) = (self.remaining_s(), self.session.as_ref()) else {
+        if self.restored {
+            // a login of another run: its expiry is not kept, so it is renewed once and the server says how long it lasts
+            let renewed = self.refresh();
+            self.restored = matches!(renewed, Err(ClientError::Unreachable { .. }));
+            if let Ok(left) = renewed {
+                self.lifetime_s = Some(left);
+            }
+            return;
+        }
+        let lifetime = self.session.as_ref().map(|s| s.expires_s);
+        let (Some(left), Some(lifetime)) = (self.remaining_s(), lifetime.or(self.lifetime_s))
+        else {
             return;
         };
-        if left > 0 && left <= session.expires_s / 4 {
+        if left > 0 && left <= lifetime / 4 {
             // a renewal that does not work is not fatal here: the request goes on and the server says what it thinks of the login
             let _ = self.refresh();
         }
@@ -599,13 +636,13 @@ impl Client {
         request.headers = parts.headers().to_vec();
         request.single_try = parts.is_single_try();
         let reply = self.send_retrying_full(&request)?;
-        if reply.status < 400 {
+        if is_success(reply.status) {
             if urgent {
                 self.maybe_renew();
             }
             return Ok(reply);
         }
-        // `check` turns every status of 400 or more into the error it is (a 401 makes the client forget the token)
+        // `check` turns every other status into the error it is (a 401 makes the client forget the token)
         let plain = reply.clone().into_reply();
         self.check(plain, true).map(|_| reply)
     }
@@ -717,6 +754,8 @@ impl Client {
         let server = self.server();
         self.store_warning = self.store.save(&server, &secret).err();
         self.token = Some(secret);
+        self.restored = false;
+        self.lifetime_s = None;
         self.expires_at = Some(self.clock.now_s() + expires_s);
         self.session = Some(session.clone());
         self.link = Link::Connected;
@@ -850,7 +889,14 @@ impl Client {
         while let Some(item) = queue.pop_front() {
             match self.request(&item.method, &item.path, item.body.as_deref()) {
                 Ok(_) => report.sent += 1,
-                Err(e @ (ClientError::Unreachable { .. } | ClientError::Unauthorized { .. })) => {
+                // a redirect did nothing with the request either: it waits like the rest
+                Err(
+                    e @ (ClientError::Unreachable { .. }
+                    | ClientError::Unauthorized { .. }
+                    | ClientError::Server {
+                        status: 300..=399, ..
+                    }),
+                ) => {
                     queue.push_front(item);
                     report.stopped = Some(e);
                     break;

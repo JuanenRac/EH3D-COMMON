@@ -51,12 +51,17 @@ impl Drop for Secret {
 }
 
 /// Where a program keeps the token between runs. A program with a safer place of its own (the keychain, the Keystore, an encrypted file) writes
-/// its own implementation; the client only asks for these three things. `server` says which server the token belongs to
+/// its own implementation; the client only asks for these things. `server` says which server the token belongs to
 /// ([`crate::server_origin`] of the address): a token is given back only for the server it was saved for, or it would be sent to another one.
 pub trait TokenStore: Send {
     fn load(&self, server: &str) -> Option<Secret>;
     fn save(&self, server: &str, token: &Secret) -> Result<(), String>;
     fn clear(&self, server: &str);
+    /// Like [`TokenStore::clear`], saying when the token could not be removed. A store that can fail writes this one.
+    fn try_clear(&self, server: &str) -> Result<(), String> {
+        self.clear(server);
+        Ok(())
+    }
 }
 
 /// Keeps the token in memory only: nothing is written anywhere (the default).
@@ -129,7 +134,15 @@ impl TokenStore for FileStore {
         crate::keychain::write_private(&self.path, &text).map_err(|e| format!("token file: {e}"))
     }
 
-    fn clear(&self, _server: &str) {
-        let _ = std::fs::remove_file(&self.path);
+    fn clear(&self, server: &str) {
+        let _ = self.try_clear(server);
+    }
+
+    fn try_clear(&self, _server: &str) -> Result<(), String> {
+        match std::fs::remove_file(&self.path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("token file: the token could not be removed: {e}")),
+        }
     }
 }

@@ -425,8 +425,13 @@ fn contents(ui: &mut egui::Ui, panel: &mut ServerPanel, lang: Lang) -> Option<Ac
             if button(ui, true, tr(lang, ServerText::Logout)).clicked() {
                 action = Some(Action::Logout);
             }
-        } else if button(ui, true, tr(lang, ServerText::Login)).clicked() {
-            action = Some(Action::OpenLogin);
+        } else {
+            if button(ui, true, tr(lang, ServerText::Login)).clicked() {
+                action = Some(Action::OpenLogin);
+            }
+            if panel.offers_logout() && button(ui, true, tr(lang, ServerText::Logout)).clicked() {
+                action = Some(Action::Logout);
+            }
         }
     });
 
